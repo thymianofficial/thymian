@@ -7,6 +7,7 @@ import {
 } from '@thymian/core';
 
 import { generateRequestSampleForTransaction } from './generation/generate-request-sample.js';
+import { unsupportedContentTypeError } from './generation/unsampled-body.js';
 import type { HttpRequestSample } from './http-request-sample.js';
 import { requestSampleToRequestTemplate } from './request-sample-to-request-template.js';
 
@@ -74,11 +75,36 @@ export class RequestSampler {
    * than reported as missing: generation is a pure function of the transaction,
    * so an unprojected transaction is one nobody has asked for yet, not evidence
    * that something on disk is out of date.
+   *
+   * Raises `UnsupportedContentTypeError` when the Transaction declares a body
+   * the sampler cannot generate and `defineSample` did not supply one: sent
+   * without it — even an optional one — the request would no longer be the
+   * Operation its Selector names.
    */
   async sampleForTransaction(
     transaction: ThymianHttpTransaction,
     emitter: ThymianEmitter,
   ): Promise<HttpRequestTemplate> {
+    const { request, unsampledBody } = await this.draftForTransaction(
+      transaction,
+      emitter,
+    );
+
+    if (unsampledBody !== undefined) {
+      throw unsupportedContentTypeError(unsampledBody);
+    }
+
+    return request;
+  }
+
+  /**
+   * The shaped draft, and why it has no body if it should have one. What
+   * `sampler show` prints: a partial request is still worth looking at.
+   */
+  async draftForTransaction(
+    transaction: ThymianHttpTransaction,
+    emitter: ThymianEmitter,
+  ): Promise<{ request: HttpRequestTemplate; unsampledBody?: string }> {
     let sample = this.samples.get(transaction.transactionId);
 
     if (!sample) {
@@ -91,10 +117,12 @@ export class RequestSampler {
       this.samples.set(transaction.transactionId, sample);
     }
 
-    const draft = structuredClone(requestSampleToRequestTemplate(sample));
+    const request = structuredClone(requestSampleToRequestTemplate(sample));
 
-    await this.shape?.(draft, transaction.transactionId);
+    await this.shape?.(request, transaction.transactionId);
 
-    return draft;
+    return sample.unsampledBody !== undefined && request.body === undefined
+      ? { request, unsampledBody: sample.unsampledBody }
+      : { request };
   }
 }

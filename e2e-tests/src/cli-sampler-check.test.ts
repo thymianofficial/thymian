@@ -491,4 +491,39 @@ export const seedLaunch = beforeEach('${READ}', async (request, ctx, utils) => {
       await server.close();
     }
   }, 180_000);
+  /**
+   * #826: a request body the sampler cannot generate skips its Transaction,
+   * and the rest of the run still happens.
+   */
+  it('skips a transaction whose body cannot be sampled, and checks the rest', async () => {
+    copyFixturesToTempDir(
+      join(fixturesDir, 'sampler-unsamplable'),
+      getTempDir(),
+    );
+
+    const port = await getAvailablePort();
+    const server = fastify();
+
+    server.get('/items', async () => ({ items: [] }));
+
+    await server.listen({ port, host: '0.0.0.0' });
+
+    try {
+      const report = reportOf((await check(getTempDir(), port)).stdout);
+
+      expect(
+        transaction(report, 'POST /uploads (application/octet-stream) -> 201'),
+      ).toMatchObject({
+        outcome: 'skipped',
+        reason:
+          'Thymian cannot sample a application/octet-stream request body yet; supply one with a defineSample hook on this selector.',
+      });
+      expect(
+        transaction(report, 'GET /items -> 200 (application/json)').outcome,
+      ).toBe('passed');
+      expect(report.summary).toMatchObject({ passed: 1, skipped: 1, total: 2 });
+    } finally {
+      await server.close();
+    }
+  }, 180_000);
 });

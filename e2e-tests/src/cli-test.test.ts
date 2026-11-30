@@ -161,6 +161,32 @@ describe('thymian test', () => {
     }
   }, 180_000);
 
+  it('should finish when a request body cannot be sampled (#826)', async () => {
+    const { server, targetUrl } = await setupTestEnvironment(
+      'sampler-unsamplable',
+      getTempDir(),
+      (s) => {
+        s.get('/items', async () => ({ items: [] }));
+        s.post('/uploads', async (_req, reply) => reply.status(201).send());
+      },
+    );
+
+    try {
+      const result = await execThymianRawAsync(
+        ['test', '--target-url', targetUrl],
+        { cwd: getTempDir(), allowFailure: true },
+      );
+
+      // Not a tool error: the unsamplable upload is a skipped case, and every
+      // other test still runs.
+      expect(result.exitCode).not.toBe(2);
+      expect(result.output).not.toContain('UnsupportedContentTypeError');
+      expect(result.stdout).toContain('Summary:');
+    } finally {
+      await server.close();
+    }
+  }, 180_000);
+
   it('should run with nothing on disk and materialize no samples', async () => {
     const { server, targetUrl } = await setupTestEnvironment(
       'dynamic-test',

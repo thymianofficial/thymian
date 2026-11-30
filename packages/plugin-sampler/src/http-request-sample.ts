@@ -23,6 +23,11 @@ export type HttpRequestSample = {
   pathParameters: Record<string, ContentSource>;
   query: Record<string, ContentSource>;
   body?: ContentSource;
+  /**
+   * Why `body` is missing although the Transaction declares one: no strategy
+   * can generate its media type. A `defineSample` hook can still supply it.
+   */
+  unsampledBody?: string;
 };
 
 export function isFileContentSource(

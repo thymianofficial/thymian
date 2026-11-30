@@ -1,0 +1,129 @@
+import { lastValueFrom, of } from 'rxjs';
+import { describe, expect, it, vi } from 'vitest';
+
+import type {
+  HttpTestCase,
+  HttpTestCaseStep,
+  HttpTestContext,
+  PipelineItem,
+} from '../../../src/http-testing/http-test/index.js';
+import { generateRequests } from '../../../src/http-testing/operators/generate-requests.operator.js';
+import {
+  type HttpRequestTemplate,
+  ThymianBaseError,
+  type ThymianHttpTransaction,
+} from '../../../src/index.js';
+
+const SOURCE = {
+  transactionId: 'tx-upload',
+} as unknown as ThymianHttpTransaction;
+
+const TEMPLATE: HttpRequestTemplate = {
+  origin: 'http://localhost:3000',
+  path: '/uploads',
+  pathParameters: {},
+  method: 'POST',
+  query: {},
+  authorize: false,
+  headers: {},
+  cookies: {},
+};
+
+function makeItem(
+  sampleRequest: HttpTestContext['sampleRequest'],
+): PipelineItem<HttpTestCase<[HttpTestCaseStep]>> {
+  const current = {
+    start: 0,
+    status: 'running',
+    name: 'case',
+    steps: [{ type: 'single', source: SOURCE, transactions: [] }],
+    results: [],
+  } as unknown as HttpTestCase<[HttpTestCaseStep]>;
+
+  const ctx = {
+    logger: { warn: vi.fn(), debug: vi.fn() },
+    sampleRequest,
+    skip: (skipped: HttpTestCase, reason?: string) => {
+      skipped.status = 'skipped';
+      skipped.reason = reason;
+      return { current: skipped, ctx };
+    },
+  } as unknown as HttpTestContext;
+
+  return { current, ctx };
+}
+
+function unsupportedContentType(): ThymianBaseError {
+  return new ThymianBaseError(
+    'Thymian cannot sample a multipart/form-data request body yet; supply one with a defineSample hook on this selector.',
+    {
+      name: 'UnsupportedContentTypeError',
+      severity: 'warn',
+      suggestions: ['A multipart body needs its own boundary.'],
+    },
+  );
+}
+
+describe('generateRequests operator', () => {
+  it('adds the sampled request template to the step', async () => {
+    const result = await lastValueFrom(
+      of(makeItem(async () => TEMPLATE)).pipe(generateRequests()),
+    );
+
+    expect(result.current.status).toBe('running');
+    expect(result.current.steps[0]?.transactions).toEqual([
+      { requestTemplate: TEMPLATE, source: SOURCE },
+    ]);
+  });
+
+  it('skips the case, naming the reason, when the request cannot be sampled', async () => {
+    const result = await lastValueFrom(
+      of(
+        makeItem(async () => {
+          throw unsupportedContentType();
+        }),
+      ).pipe(generateRequests()),
+    );
+
+    expect(result.current.status).toBe('skipped');
+    expect(result.current.reason).toBe(unsupportedContentType().message);
+    expect(result.current.results).toEqual([
+      {
+        type: 'invalid-transaction',
+        message: unsupportedContentType().message,
+        transaction: SOURCE,
+        timestamp: expect.any(Number),
+        details: 'A multipart body needs its own boundary.',
+      },
+    ]);
+  });
+
+  it('skips the case when the request cannot be serialized as described', async () => {
+    const result = await lastValueFrom(
+      of(
+        makeItem(async () => {
+          throw new ThymianBaseError('Missing value for path parameter "id".', {
+            name: 'RequestSerializationError',
+          });
+        }),
+      ).pipe(generateRequests()),
+    );
+
+    expect(result.current.status).toBe('skipped');
+    expect(result.current.reason).toBe(
+      'Missing value for path parameter "id".',
+    );
+  });
+
+  it('lets any other sampling failure end the pipeline', async () => {
+    await expect(
+      lastValueFrom(
+        of(
+          makeItem(async () => {
+            throw new Error('the sampler broke');
+          }),
+        ).pipe(generateRequests()),
+      ),
+    ).rejects.toThrow('the sampler broke');
+  });
+});

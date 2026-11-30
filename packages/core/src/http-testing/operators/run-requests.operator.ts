@@ -2,7 +2,7 @@ import { mergeMap, type MonoTypeOperatorFunction } from 'rxjs';
 
 import {
   errorSuggestions,
-  isRequestSerializationError,
+  isUnbuildableRequestError,
   thymianHttpTransactionToString,
 } from '../../index.js';
 import {
@@ -167,7 +167,7 @@ export function runRequests<
         try {
           transaction.request = serializeRequest(transaction);
         } catch (e) {
-          if (!isRequestSerializationError(e)) {
+          if (!isUnbuildableRequestError(e)) {
             throw e;
           }
 
