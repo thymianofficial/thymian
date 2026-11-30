@@ -6,7 +6,6 @@ import {
   type HttpTestCaseResult,
   type HttpTestHooks,
   isTestableTransaction,
-  isThymianError,
   type Logger,
   serializeRequest,
   ThymianBaseError,
@@ -14,6 +13,7 @@ import {
   type ThymianHttpTransaction,
 } from '@thymian/core';
 
+import { isUnsupportedContentTypeError } from '../generation/unsampled-body.js';
 import type { Selector } from '../selectors/selector.js';
 import { defaultResponseSeedError } from '../selectors/selector-errors.js';
 import { TransactionCatalog } from '../selectors/transaction-catalog.js';
@@ -383,7 +383,7 @@ export class HookRunner {
     try {
       return await this.ports.sampleRequest(transaction);
     } catch (e) {
-      if (isThymianError(e) && e.name === 'UnsupportedContentTypeError') {
+      if (isUnsupportedContentTypeError(e)) {
         throw new ThymianBaseError(
           `The seed "${selector}" cannot be sent: ${e.message}`,
           { ...e.options, name: e.name },
