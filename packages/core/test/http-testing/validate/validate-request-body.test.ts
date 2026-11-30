@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
 import type { ThymianHttpRequest } from '../../../src/format/nodes/http-request.node.js';
-import { validateJsonRequestBody } from '../../../src/http-testing/validate/validate-request-body.js';
+import {
+  validateBodyForRequest,
+  validateJsonRequestBody,
+} from '../../../src/http-testing/validate/validate-request-body.js';
 
-function createRequest(schema: unknown): ThymianHttpRequest {
+function createRequest(
+  schema: unknown,
+  mediaType = 'application/json',
+): ThymianHttpRequest {
   return {
     type: 'http-request',
     host: 'localhost',
@@ -17,7 +23,7 @@ function createRequest(schema: unknown): ThymianHttpRequest {
     pathParameters: {},
     bodyRequired: true,
     body: schema as ThymianHttpRequest['body'],
-    mediaType: 'application/json',
+    mediaType,
     label: '',
     sourceName: '',
   };
@@ -107,6 +113,47 @@ describe('validateJsonRequestBody', () => {
         type: 'info',
         message: 'No request body schema is provided.',
         details: '',
+        timestamp: expect.any(Number),
+      },
+    ]);
+  });
+});
+
+describe('validateBodyForRequest', () => {
+  it.each([
+    'multipart/form-data',
+    'application/x-www-form-urlencoded',
+    'text/plain',
+    'application/xml',
+    'application/octet-stream',
+  ])(
+    'skips a %s body, naming the media type and Thymian as the limit',
+    (mediaType) => {
+      const results = validateBodyForRequest(
+        'name=Ada',
+        createRequest({ type: 'object' }, mediaType),
+      );
+
+      expect(results).toStrictEqual([
+        {
+          type: 'skip',
+          message: `Skipped: Thymian cannot validate ${mediaType} request bodies yet.`,
+          timestamp: expect.any(Number),
+        },
+      ]);
+    },
+  );
+
+  it('still validates a JSON body', () => {
+    const results = validateBodyForRequest(
+      '{"name":"Ada"}',
+      createRequest({ type: 'object' }, 'application/problem+json'),
+    );
+
+    expect(results).toStrictEqual([
+      {
+        type: 'assertion-success',
+        message: 'Valid request body.',
         timestamp: expect.any(Number),
       },
     ]);
