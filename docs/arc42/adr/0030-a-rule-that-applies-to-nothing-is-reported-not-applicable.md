@@ -70,6 +70,9 @@ is not a failure: it never changes the exit status ([ADR-0015](0015-cli-exit-sta
   without a reason is counted only, and is hidden under `rule`/`severity` grouping the way
   `passed` is. The summary counts `notApplicable` beside `failed`, `skipped` and `passed`.
   It has its own symbol and its own bucket under `severity` grouping, never `skipped`'s.
+  _(Amended by
+  [ADR-0032](0032-the-cli-does-not-list-not-applicable-executions.md) for the CLI, which
+  lists no `notApplicable` execution; the stored report and the markdown are unchanged.)_
 - **Schema.** The report schema's status enum gains `notApplicable`. An older Thymian rejects
   a report that contains it; Thymian is pre-1.0, and a release note says so.
 - **`rules-testing`** derives its status type from `ExecutionStatus['kind']`, takes a
@@ -118,11 +121,14 @@ is not a failure: it never changes the exit status ([ADR-0015](0015-cli-exit-sta
   `appliesTo` that makes a case `notApplicable`.
 - [ADR-0028](0028-rule-context-calls-judge-the-live-status.md): amended here; a pair its live
   re-check rejects is `notApplicable`, not a `rule-skip`.
+- [ADR-0032](0032-the-cli-does-not-list-not-applicable-executions.md): amends _Rendering_
+  for the CLI, which lists no `notApplicable` execution.
 
 ---
 
 ## Status History
 
-| Date       | Status   | Notes                       |
-| ---------- | -------- | --------------------------- |
-| 2026-11-23 | Accepted | Initial draft (ticket #780) |
+| Date       | Status   | Notes                                                                                                                                   |
+| ---------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-11-23 | Accepted | Initial draft (ticket #780)                                                                                                             |
+| 2026-11-30 | Amended  | Decision, _Rendering_: the CLI lists no `notApplicable` execution ([ADR-0032](0032-the-cli-does-not-list-not-applicable-executions.md)) |
