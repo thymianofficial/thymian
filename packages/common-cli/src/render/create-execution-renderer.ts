@@ -61,6 +61,17 @@ export type RenderExecutionForRun<T extends Groupable> = (
   toolRun: ToolRun,
 ) => string[];
 
+/**
+ * Whether the terminal lists an execution as a row of its own: what a report
+ * lists, minus every `notApplicable` execution, rule-level or case-level. The
+ * stored report and the markdown keep them (ADR-0032).
+ */
+function isListedInTerminal(execution: Groupable): boolean {
+  return (
+    isListedExecution(execution) && execution.status.kind !== 'notApplicable'
+  );
+}
+
 export function createExecutionsRenderer<T extends Groupable>(
   groupBy: GroupExecutionsFn<T>,
   renderHeading: RenderGroupHeadingFn<T>,
@@ -85,7 +96,7 @@ export function createExecutionsRenderer<T extends Groupable>(
 
     const lines: string[] = [];
     for (const [key, group] of Object.entries(sortGroups(groups))) {
-      if (!group.some(isListedExecution)) {
+      if (!group.some(isListedInTerminal)) {
         continue;
       }
 
@@ -98,7 +109,7 @@ export function createExecutionsRenderer<T extends Groupable>(
       lines.push('');
 
       for (const execution of group) {
-        if (!isListedExecution(execution)) {
+        if (!isListedInTerminal(execution)) {
           continue;
         }
 
@@ -200,9 +211,9 @@ const ruleHeading: RenderGroupHeadingFn<Groupable> = (
 /** `severity`: the severity symbol, then the pluralized severity word. */
 const severityHeading: RenderGroupHeadingFn<Groupable> = (key) => {
   const label = ux.colorize('underline', pluralizeSeverity(key).toUpperCase());
-  // Keys here are always severity words or the `skipped`/`notApplicable`
-  // buckets; those have a symbol but no severity color, so they are rendered
-  // uncolored.
+  // Keys here are always severity words or the `skipped` bucket (the
+  // `notApplicable` one never gets a heading, ADR-0032); those have a symbol
+  // but no severity color, so they are rendered uncolored.
   return isStatusWithoutSeverity(key)
     ? `${SEVERITY_SYMBOLS[key]} ${label}`
     : ux.colorize(
@@ -266,8 +277,8 @@ function endpointEntryRenderer<T extends Groupable>(
  * `rule`/`severity` entry: the group heading already carries the rule or
  * severity, so each violation leads with its location (the identity endpoint
  * grouping used to supply) and the reason. Under severity grouping it also
- * names the violated rule. Skipped and not-applicable executions are marked
- * with their own glyph.
+ * names the violated rule. Skipped executions are marked with their own glyph;
+ * `notApplicable` ones never reach here (ADR-0032).
  */
 function groupedEntryRenderer<T extends Groupable>(
   renderDetails: RenderExecutionDetailsFn<T>,
