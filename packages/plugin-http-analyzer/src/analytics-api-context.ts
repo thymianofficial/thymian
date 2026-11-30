@@ -188,9 +188,9 @@ export class AnalyticsApiContext implements AnalyzeContext {
    * URL), the first request node of its method and path for an Undocumented
    * Request (labelled with the observed method, path and media type, since no
    * selector spells what was sent), or the recorded pair's label for an
-   * unknown operation. A pair the
-   * format cannot be asked about (a duplicated Content-Type, an origin that is
-   * no URL) keeps its label too: where a result is shown must not end the run.
+   * unknown operation. A pair the format cannot be asked about (a duplicated
+   * Content-Type, an origin that is no URL) keeps its label too: where a result
+   * is shown must not end the run.
    */
   private locate(
     request: HttpRequest,
