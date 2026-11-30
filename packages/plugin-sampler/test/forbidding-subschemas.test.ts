@@ -224,6 +224,18 @@ describe('dropForbiddenAlternatives', () => {
     },
   );
 
+  it.each(['default', 'const', 'example', 'examples', 'enum'])(
+    'should leave the data in %s alone',
+    (keyword) => {
+      const data = { properties: { enabled: false }, anyOf: [false, 1] };
+      const schema = {
+        [keyword]: keyword === 'examples' || keyword === 'enum' ? [data] : data,
+      };
+
+      expect(dropForbiddenAlternatives(schema)).toEqual(schema);
+    },
+  );
+
   it('should drop a forbidden property even when it is required', () => {
     expect(
       dropForbiddenAlternatives({

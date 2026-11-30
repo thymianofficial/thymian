@@ -95,6 +95,18 @@ export function forbiddingSubschemasToBoolean(input: unknown): unknown {
 const ALTERNATIVES_KEYWORDS = new Set(['anyOf', 'oneOf']);
 
 /**
+ * The keywords holding instance data rather than a schema. A key named
+ * `properties` or `anyOf` in there is data, and a `false` there is a value.
+ */
+const DATA_KEYWORDS = new Set([
+  'const',
+  'default',
+  'enum',
+  'example',
+  'examples',
+]);
+
+/**
  * Drops what a schema forbids before it reaches `openapi-sampler`, which
  * misreads a forbidding subschema (`false` as well as `{ not: {} }`) at two
  * positions:
@@ -112,7 +124,8 @@ const ALTERNATIVES_KEYWORDS = new Set(['anyOf', 'oneOf']);
  * is a literal `false` or any object whose `not` is `{}`, whatever its
  * siblings; no `$ref` is followed. The walk reaches every depth and, like
  * {@link forbiddingSubschemasToBoolean}, never takes a member of a name map
- * for a keyword.
+ * for a keyword. It leaves instance data (`default`, `example`, …) alone,
+ * since `false` is a common value there.
  *
  * Known gaps: a forbidding subschema in `prefixItems` (samples `[null, 0]`),
  * in `contains` (samples `[null]`) and in `if`/`then` (samples `{}`) still
@@ -133,7 +146,9 @@ export function dropForbiddenAlternatives(input: unknown): unknown {
   const out: Record<string, unknown> = {};
 
   for (const [key, value] of Object.entries(input)) {
-    if (NAME_MAP_KEYWORDS.has(key) && isRecord(value)) {
+    if (DATA_KEYWORDS.has(key)) {
+      out[key] = value;
+    } else if (NAME_MAP_KEYWORDS.has(key) && isRecord(value)) {
       out[key] = Object.fromEntries(
         Object.entries(value)
           .filter(([, member]) => key !== 'properties' || !isForbidding(member))
