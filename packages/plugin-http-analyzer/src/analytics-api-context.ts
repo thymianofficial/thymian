@@ -9,6 +9,7 @@ import {
   type CommonHttpRuleCriteria,
   createRegExpFromOriginWildcard,
   expandHttpParticipantRoles,
+  getContentType,
   type GroupedCommonHttpRuleCriteria,
   type HttpFilterExpression,
   type HttpParticipantRole,
@@ -147,13 +148,19 @@ export class AnalyticsApiContext implements AnalyzeContext {
     }
 
     // A recorded pair to an operation the specification does not describe is
-    // not secured. An undocumented response still belongs to its operation.
+    // not secured. An undocumented response still belongs to its operation;
+    // an Undocumented Request is secured as its method and path are.
     this.repository.answerIsSecuredWith((request, response) => {
       const resolution = this.format.resolveTransaction(request, response);
-      return (
-        resolution.kind !== 'unknown-operation' &&
-        this.format.requestIsSecured(resolution.requestId)
-      );
+
+      switch (resolution.kind) {
+        case 'unknown-operation':
+          return false;
+        case 'undocumented-request':
+          return this.format.requestIsSecured(resolution.requestIds[0]);
+        default:
+          return this.format.requestIsSecured(resolution.requestId);
+      }
     });
   }
 
@@ -178,9 +185,12 @@ export class AnalyticsApiContext implements AnalyzeContext {
    * Where a recorded pair lands in the specification: the matched Transaction,
    * the matched operation's request node for an Undocumented Response (no
    * label, so the report names the operation's selector, not the recorded
-   * URL), or the recorded pair's label for an unknown operation. A pair the
-   * format cannot be asked about (a duplicated Content-Type, an origin that is
-   * no URL) keeps its label too: where a result is shown must not end the run.
+   * URL), the first request node of its method and path for an Undocumented
+   * Request (labelled with the observed method, path and media type, since no
+   * selector spells what was sent), or the recorded pair's label for an
+   * unknown operation. A pair the format cannot be asked about (a duplicated
+   * Content-Type, an origin that is no URL) keeps its label too: where a result
+   * is shown must not end the run.
    */
   private locate(
     request: HttpRequest,
@@ -207,6 +217,14 @@ export class AnalyticsApiContext implements AnalyzeContext {
         };
       case 'undocumented-response':
         return { elementType: 'node', elementId: resolution.requestId };
+      case 'undocumented-request':
+        return {
+          elementType: 'node',
+          elementId: resolution.requestIds[0],
+          label: `${request.method.toUpperCase()} ${
+            new URL(request.path, request.origin).pathname
+          } (${getContentType(request.headers, 'none')})`,
+        };
       case 'unknown-operation':
         return label;
     }

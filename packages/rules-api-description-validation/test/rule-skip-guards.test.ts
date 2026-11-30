@@ -296,6 +296,225 @@ describe('undocumented response (node location on the request node)', () => {
   );
 });
 
+// An Undocumented Request reaches a rule as a node location on the first
+// request node of its method and path (ADR-0027, amended 2026-11-30).
+describe('undocumented request (node location on the first request node)', () => {
+  const format = new ThymianFormat();
+  const [requestId, , transactionId] = format.addHttpTransaction(
+    {
+      type: 'http-request',
+      host: 'api.example.com',
+      port: 443,
+      protocol: 'https',
+      path: '/v2/clock/{id}',
+      method: 'post',
+      headers: {
+        'x-api-key': { required: true, schema: { type: 'string' } },
+      },
+      queryParameters: {
+        tz: { required: true, schema: { type: 'string' } },
+      },
+      cookies: {},
+      pathParameters: {
+        id: { required: true, schema: { type: 'integer' } },
+      },
+      mediaType: 'application/json',
+      bodyRequired: true,
+      body: { type: 'object', properties: { time: { type: 'string' } } },
+    },
+    {
+      type: 'http-response',
+      headers: {},
+      mediaType: 'application/json',
+      statusCode: 200,
+    },
+    'test-source',
+  );
+
+  // Violates every parameter rule: no header, no query and a non-integer path
+  // parameter; its media type matches no request node.
+  const request: HttpRequest = {
+    origin: 'https://api.example.com',
+    path: '/v2/clock/abc',
+    method: 'POST',
+    headers: { 'content-type': 'text/plain' },
+    body: 'noon',
+  };
+  const response: HttpResponse = {
+    statusCode: 200,
+    headers: { 'content-type': 'application/json' },
+    body: '{}',
+    trailers: {},
+    duration: 0,
+  };
+  const nodeLocation: RuleViolationLocation = {
+    elementType: 'node',
+    elementId: requestId,
+    label: 'POST /v2/clock/abc (text/plain)',
+  };
+
+  function run(
+    rule: (typeof rules)[number]['rule'],
+    location: RuleViolationLocation,
+    recorded: HttpRequest = request,
+  ) {
+    const ctx = {
+      format,
+      validateHttpTransactions: ({
+        violatedWhen,
+      }: {
+        violatedWhen: (
+          req: HttpRequest,
+          res: HttpResponse,
+          location: RuleViolationLocation,
+        ) => RuleFnResult[];
+      }) => violatedWhen(recorded, response, location),
+    };
+
+    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+    return rule.analyzeRule!(ctx as never) as Promise<RuleFnResult[]>;
+  }
+
+  const parameterRules = requestRules.filter(
+    ({ rule }) => rule !== requestBodyRule,
+  );
+
+  it.each(parameterRules)(
+    '$ruleName validates against the request node',
+    async ({ rule }) => {
+      const documented = await run(rule, {
+        elementType: 'edge',
+        elementId: transactionId,
+      });
+      const undocumented = await run(rule, nodeLocation);
+
+      expect(documented[0]?.violation).toBeDefined();
+      expect(
+        undocumented.map(({ violation, findings }) => ({
+          violation,
+          findings,
+        })),
+      ).toEqual(
+        documented.map(({ violation, findings }) => ({ violation, findings })),
+      );
+      expect(undocumented[0]?.location).toEqual(nodeLocation);
+    },
+  );
+
+  it.each([
+    ...requestRules.filter(({ rule }) => rule === requestBodyRule),
+    ...responseRules,
+  ])(
+    '$ruleName skips naming the undocumented request',
+    async ({ rule, ruleTitle }) => {
+      expect(await run(rule, nodeLocation)).toEqual([
+        {
+          location: nodeLocation,
+          findings: [
+            {
+              kind: 'rule-skip',
+              title: ruleTitle,
+              message:
+                'Skipped: the request media type text/plain is not documented for POST /v2/clock/{id}.',
+            },
+          ],
+        },
+      ]);
+    },
+  );
+
+  it.each([
+    ...requestRules.filter(({ rule }) => rule === requestBodyRule),
+    ...responseRules,
+  ])(
+    '$ruleName skips naming a request without a Content-Type as (none)',
+    async ({ rule }) => {
+      const results = await run(rule, nodeLocation, {
+        ...request,
+        headers: {},
+      });
+
+      expect(results[0]?.findings[0]?.message).toBe(
+        'Skipped: the request media type (none) is not documented for POST /v2/clock/{id}.',
+      );
+    },
+  );
+});
+
+// A request without a body or Content-Type, sent where the body is required,
+// is a missing body, not an Undocumented Request (ADR-0027).
+describe('a required request body that was not sent', () => {
+  const format = new ThymianFormat();
+  const [, , transactionId] = format.addHttpTransaction(
+    {
+      type: 'http-request',
+      host: 'api.example.com',
+      port: 443,
+      protocol: 'https',
+      path: '/v2/clock',
+      method: 'post',
+      headers: {},
+      queryParameters: {},
+      cookies: {},
+      pathParameters: {},
+      mediaType: 'application/json',
+      bodyRequired: true,
+      body: { type: 'object' },
+    },
+    {
+      type: 'http-response',
+      headers: {},
+      mediaType: 'application/json',
+      statusCode: 200,
+    },
+    'test-source',
+  );
+
+  it('is reported by the request-body rule', async () => {
+    const location: RuleViolationLocation = {
+      elementType: 'edge',
+      elementId: transactionId,
+    };
+    const request: HttpRequest = {
+      origin: 'https://api.example.com',
+      path: '/v2/clock',
+      method: 'POST',
+      headers: {},
+    };
+    const response: HttpResponse = {
+      statusCode: 200,
+      headers: { 'content-type': 'application/json' },
+      trailers: {},
+      duration: 0,
+    };
+
+    expect(format.resolveTransaction(request, response)).toMatchObject({
+      kind: 'matched',
+      transactionId,
+    });
+
+    const results = (await requestBodyRule.analyzeRule?.({
+      format,
+      validateHttpTransactions: ({
+        violatedWhen,
+      }: {
+        violatedWhen: (
+          req: HttpRequest,
+          res: HttpResponse,
+          location: RuleViolationLocation,
+        ) => RuleFnResult[];
+      }) => violatedWhen(request, response, location),
+    } as never)) as RuleFnResult[];
+
+    expect(results[0]?.violation).toBeDefined();
+    expect(results[0]?.findings).toEqual([
+      expect.objectContaining({
+        title: 'Request body is required but not provided.',
+      }),
+    ]);
+  });
+});
+
 // #826: a request body Thymian cannot validate is reported as skipped, not as
 // a pass with an informational note.
 describe('a request body Thymian cannot validate', () => {
