@@ -2519,7 +2519,7 @@ const coverage: CoverageRecord<typeof units> = defineCoverage({
         test: {
           verdict: 'impossible',
           reason: 'condition-not-producible',
-          note: "Likely a mis-declaration, not a real impossibility: this is the identical hop-by-hop connection-option mechanism as sender-must-send-upgrade-connection-option (routing batch, #171) -- fully within Thymian's own control as the client, needing no server cooperation. See thymianofficial/thymian-workspace#186.",
+          note: "Under re-examination in thymianofficial/thymian-workspace#186: the obligation is on the sender of TE, which in test is Thymian itself, so this cell likely belongs under participant-not-reachable rather than declaring test. Unlike Upgrade, Thymian's HTTP client (undici) does accept a TE request header and a te connection option.",
         },
       },
     },
