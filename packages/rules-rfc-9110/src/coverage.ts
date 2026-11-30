@@ -961,16 +961,10 @@ const coverage: CoverageRecord<typeof units> = defineCoverage({
           reason: 'not-representable',
           note: "This rule's filter (requestHeader('upgrade')) is an HttpFilterExpression; static's own validateHttpTransactions needs a plain predicate function, an incompatible shape.",
         },
-        // Likely a mis-declaration, not a real impossibility: same shape as
-        // client-may-send-upgrade-header (#170) -- Thymian fully controls
-        // whether and how it lists Upgrade in Connection when it sends the
-        // header, and server-must-send-upgrade-header-in-101-response
-        // already declares test for a closely related check in this same
-        // package. Filed as thymianofficial/thymian-workspace#171.
         test: {
           verdict: 'impossible',
-          reason: 'condition-not-producible',
-          note: 'The shared .rule() handler is not yet exercised under test. Likely a mis-declaration rather than a structural impossibility — see thymianofficial/thymian-workspace#171.',
+          reason: 'participant-not-reachable',
+          note: "The obligation is on the sender of Upgrade, and in test the request's sender is Thymian: a verdict would judge the request Thymian built from the specification, not the API under test. Thymian's HTTP client (undici) also refuses to send an Upgrade request header at all.",
         },
       },
     },
@@ -1014,17 +1008,12 @@ const coverage: CoverageRecord<typeof units> = defineCoverage({
           reason: 'not-representable',
           note: "The override handler uses validateHttpTransactions with an HttpFilterExpression (and(requestHeader('upgrade'), statusCode(101))); static's own version of the same method needs a plain predicate function instead.",
         },
-        // Unlike client-may-send-upgrade-header (#170) and sender-must-
-        // send-upgrade-connection-option (#171), this needs the *server*
-        // to genuinely agree to switch protocols with an automated test
-        // client -- not just Thymian sending a header it fully controls.
-        // Thymian's test harness can request an upgrade but cannot compel
-        // a real server to complete the handshake on demand, which is what
-        // this rule needs to observe (the response side of a real switch).
+        // The obligation is on the server, which test reaches (so not participant-not-reachable);
+        // what test cannot produce is a completed switch.
         test: {
           verdict: 'impossible',
           reason: 'condition-not-producible',
-          note: 'Completing a genuine protocol-switch handshake needs the server to agree to switch with an automated test client on demand, which Thymian cannot compel — unlike simply sending an Upgrade request, which Thymian fully controls.',
+          note: "Completing a genuine protocol switch needs the server to agree on demand, which Thymian cannot compel; separately, Thymian's HTTP client (undici) cannot send an Upgrade request header at all.",
         },
       },
     },
@@ -2530,7 +2519,7 @@ const coverage: CoverageRecord<typeof units> = defineCoverage({
         test: {
           verdict: 'impossible',
           reason: 'condition-not-producible',
-          note: "Likely a mis-declaration, not a real impossibility: this is the identical hop-by-hop connection-option mechanism as sender-must-send-upgrade-connection-option (routing batch, #171) -- fully within Thymian's own control as the client, needing no server cooperation. See thymianofficial/thymian-workspace#186.",
+          note: "Under re-examination in thymianofficial/thymian-workspace#186: the obligation is on the sender of TE, which in test is Thymian itself, so this cell likely belongs under participant-not-reachable rather than declaring test. Unlike Upgrade, Thymian's HTTP client (undici) does send a TE request header, but it accepts a Connection header only to drop it, so it cannot send the te connection option either.",
         },
       },
     },
