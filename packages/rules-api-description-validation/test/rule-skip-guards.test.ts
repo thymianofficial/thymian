@@ -441,6 +441,80 @@ describe('undocumented request (node location on the first request node)', () =>
   );
 });
 
+// A request without a body or Content-Type, sent where the body is required,
+// is a missing body, not an Undocumented Request (ADR-0027).
+describe('a required request body that was not sent', () => {
+  const format = new ThymianFormat();
+  const [, , transactionId] = format.addHttpTransaction(
+    {
+      type: 'http-request',
+      host: 'api.example.com',
+      port: 443,
+      protocol: 'https',
+      path: '/v2/clock',
+      method: 'post',
+      headers: {},
+      queryParameters: {},
+      cookies: {},
+      pathParameters: {},
+      mediaType: 'application/json',
+      bodyRequired: true,
+      body: { type: 'object' },
+    },
+    {
+      type: 'http-response',
+      headers: {},
+      mediaType: 'application/json',
+      statusCode: 200,
+    },
+    'test-source',
+  );
+
+  it('is reported by the request-body rule', async () => {
+    const location: RuleViolationLocation = {
+      elementType: 'edge',
+      elementId: transactionId,
+    };
+    const request: HttpRequest = {
+      origin: 'https://api.example.com',
+      path: '/v2/clock',
+      method: 'POST',
+      headers: {},
+    };
+    const response: HttpResponse = {
+      statusCode: 200,
+      headers: { 'content-type': 'application/json' },
+      trailers: {},
+      duration: 0,
+    };
+
+    expect(format.resolveTransaction(request, response)).toMatchObject({
+      kind: 'matched',
+      transactionId,
+    });
+
+    const results = (await requestBodyRule.analyzeRule?.({
+      format,
+      validateHttpTransactions: ({
+        violatedWhen,
+      }: {
+        violatedWhen: (
+          req: HttpRequest,
+          res: HttpResponse,
+          location: RuleViolationLocation,
+        ) => RuleFnResult[];
+      }) => violatedWhen(request, response, location),
+    } as never)) as RuleFnResult[];
+
+    expect(results[0]?.violation).toBeDefined();
+    expect(results[0]?.findings).toEqual([
+      expect.objectContaining({
+        title: 'Request body is required but not provided.',
+      }),
+    ]);
+  });
+});
+
 // #826: a request body Thymian cannot validate is reported as skipped, not as
 // a pass with an informational note.
 describe('a request body Thymian cannot validate', () => {
