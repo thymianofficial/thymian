@@ -71,8 +71,9 @@ ADR-0030 for the CLI only.
 
 **Neutral:**
 
-- Core's `notApplicable` symbol and the status renderer's `notApplicable` branch stay; the
-  markdown formatter uses them, and the CLI's branches are no longer reached.
+- Core's `notApplicable` symbol stays; the markdown formatter uses it. The CLI's own
+  `notApplicable` branches (in its status renderer and its `severity` heading) stay too, for
+  an exhaustive switch over `ExecutionStatus`, but are no longer reached.
 
 ## Related
 
