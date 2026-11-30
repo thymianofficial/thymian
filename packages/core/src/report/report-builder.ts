@@ -405,21 +405,25 @@ export function httpTestResultToRuleFindings(
           title: result.message,
           message: result.details ?? result.message,
         } satisfies RuleFinding;
-      // `timeout`/`skip`/`invalid-transaction` are produced only by the test
-      // runner, never by the lint/analyze rule path that consumes this helper.
-      // They are mapped defensively to `informational` so no information is lost
-      // if that assumption ever changes (test-case outcomes are `status` now).
+      // A validator that cannot judge what it was given — a request body in a
+      // media type Thymian cannot validate yet — says so with a `skip`. That
+      // is the rule-skip signal: the execution is skipped, not passed.
+      case 'skip':
+        return {
+          kind: 'rule-skip',
+          title: result.message,
+          message: result.reason ?? result.message,
+          reason: result.reason ?? result.message,
+        } satisfies RuleFinding;
+      // `timeout`/`invalid-transaction` are produced only by the test runner,
+      // never by the lint/analyze rule path that consumes this helper. They are
+      // mapped defensively to `informational` so no information is lost if that
+      // assumption ever changes (test-case outcomes are `status` now).
       case 'timeout':
         return {
           kind: 'informational',
           title: result.message,
           message: result.message,
-        } satisfies RuleFinding;
-      case 'skip':
-        return {
-          kind: 'informational',
-          title: result.message,
-          message: result.reason ?? result.message,
         } satisfies RuleFinding;
       case 'invalid-transaction':
         return {

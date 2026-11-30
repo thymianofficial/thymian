@@ -96,6 +96,18 @@ export function validateBodyForRequest(
     return validateJsonRequestBody(body, request);
   }
 
+  // A pass here would claim a conformance nobody checked. A skip says the
+  // limit is Thymian's, not the API's.
+  if (request.mediaType) {
+    return [
+      {
+        type: 'skip',
+        message: `Skipped: Thymian cannot validate ${request.mediaType} request bodies yet.`,
+        timestamp: Date.now(),
+      },
+    ];
+  }
+
   return [
     {
       type: 'info',
