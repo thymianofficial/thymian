@@ -2,8 +2,8 @@ import {
   errorSuggestions,
   type HttpTestCase,
   type HttpTestCaseResult,
-  isRequestSerializationError,
   isTestableTransaction,
+  isUnbuildableRequestError,
   type TestableThymianHttpTransaction,
   type ThymianFormat,
   type ThymianHttpTransaction,
@@ -154,7 +154,8 @@ const FALLBACK: Record<Outcome, string> = {
 /**
  * The outcome of a Transaction whose attempt threw.
  *
- * A request that could not be built from the description is a Transaction that
+ * A request that could not be built from the description — a missing path
+ * parameter, or a body the sampler cannot generate — is a Transaction that
  * cannot be executed *as described* — a skip. Anything else that throws broke
  * the attempt itself, which is what `errored` is for: a hook defect, a refused
  * connection, a body that will not serialize.
@@ -166,7 +167,7 @@ export function checkedFromError(
   return {
     selector: selectorOf(transaction),
     expectedStatus: transaction.thymianRes.statusCode,
-    outcome: isRequestSerializationError(error) ? 'skipped' : 'errored',
+    outcome: isUnbuildableRequestError(error) ? 'skipped' : 'errored',
     reason: error instanceof Error ? error.message : String(error),
     details: errorSuggestions(error),
   };
