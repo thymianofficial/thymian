@@ -12,6 +12,7 @@ import {
 import {
   missingElementMessage,
   requestAt,
+  ruleSkip,
   undocumentedRequestMessage,
   unknownOperationSkip,
 } from './graph-location.js';
@@ -59,18 +60,11 @@ export default httpRule(NAME)
           ctx.format.resolveTransaction(request, response).kind ===
             'undocumented-request'
         ) {
-          return [
-            {
-              location,
-              findings: [
-                {
-                  title: NAME,
-                  kind: 'rule-skip',
-                  message: undocumentedRequestMessage(request, thymianReq),
-                },
-              ],
-            },
-          ];
+          return ruleSkip(
+            location,
+            NAME,
+            undocumentedRequestMessage(request, thymianReq),
+          );
         }
 
         const results = validateBodyForRequest(request.body, thymianReq);

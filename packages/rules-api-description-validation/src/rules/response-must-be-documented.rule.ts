@@ -11,6 +11,7 @@ import {
 
 import {
   requestAt,
+  ruleSkip,
   undocumentedRequestMessage,
   unknownOperationSkip,
 } from './graph-location.js';
@@ -52,18 +53,11 @@ export default httpRule(NAME)
         const operation = requestAt(ctx.format, location);
 
         if (resolution.kind === 'undocumented-request' && operation) {
-          return [
-            {
-              location,
-              findings: [
-                {
-                  title: NAME,
-                  kind: 'rule-skip',
-                  message: undocumentedRequestMessage(request, operation),
-                },
-              ],
-            },
-          ];
+          return ruleSkip(
+            location,
+            NAME,
+            undocumentedRequestMessage(request, operation),
+          );
         }
 
         if (resolution.kind !== 'undocumented-response' || !operation) {
