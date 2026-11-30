@@ -2519,7 +2519,7 @@ const coverage: CoverageRecord<typeof units> = defineCoverage({
         test: {
           verdict: 'impossible',
           reason: 'condition-not-producible',
-          note: "Under re-examination in thymianofficial/thymian-workspace#186: the obligation is on the sender of TE, which in test is Thymian itself, so this cell likely belongs under participant-not-reachable rather than declaring test. Unlike Upgrade, Thymian's HTTP client (undici) does accept a TE request header and a te connection option.",
+          note: "Under re-examination in thymianofficial/thymian-workspace#186: the obligation is on the sender of TE, which in test is Thymian itself, so this cell likely belongs under participant-not-reachable rather than declaring test. Unlike Upgrade, Thymian's HTTP client (undici) does send a TE request header, but it accepts a Connection header only to drop it, so it cannot send the te connection option either.",
         },
       },
     },
