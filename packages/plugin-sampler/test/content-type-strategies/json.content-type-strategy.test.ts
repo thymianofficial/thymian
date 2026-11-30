@@ -136,5 +136,31 @@ describe('JsonContentTypeStrategy', () => {
         expect(await generator.generate(schema)).toEqual({ $content: [0] });
       });
     });
+
+    describe('forbidden alternatives', () => {
+      it('should leave out a property the schema forbids', async () => {
+        const schema: ThymianSchema = {
+          type: 'object',
+          properties: { a: { not: {} }, b: { type: 'integer' } },
+        };
+
+        expect(await generator.generate(schema)).toEqual({
+          $content: { b: 0 },
+        });
+      });
+
+      it.each(['anyOf', 'oneOf'] as const)(
+        'should sample %s from a branch that admits values',
+        async (keyword) => {
+          const schema: ThymianSchema = {
+            [keyword]: [{ not: {} }, { type: 'string' }],
+          };
+
+          expect(await generator.generate(schema)).toEqual({
+            $content: 'string',
+          });
+        },
+      );
+    });
   });
 });
