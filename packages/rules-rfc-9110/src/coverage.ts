@@ -1008,17 +1008,12 @@ const coverage: CoverageRecord<typeof units> = defineCoverage({
           reason: 'not-representable',
           note: "The override handler uses validateHttpTransactions with an HttpFilterExpression (and(requestHeader('upgrade'), statusCode(101))); static's own version of the same method needs a plain predicate function instead.",
         },
-        // Unlike client-may-send-upgrade-header (#170) and sender-must-
-        // send-upgrade-connection-option (#171), this needs the *server*
-        // to genuinely agree to switch protocols with an automated test
-        // client -- not just Thymian sending a header it fully controls.
-        // Thymian's test harness can request an upgrade but cannot compel
-        // a real server to complete the handshake on demand, which is what
-        // this rule needs to observe (the response side of a real switch).
+        // The obligation is on the server, which test reaches (so not participant-not-reachable);
+        // what test cannot produce is a completed switch.
         test: {
           verdict: 'impossible',
           reason: 'condition-not-producible',
-          note: 'Completing a genuine protocol-switch handshake needs the server to agree to switch with an automated test client on demand, which Thymian cannot compel — unlike simply sending an Upgrade request, which Thymian fully controls.',
+          note: "Completing a genuine protocol switch needs the server to agree on demand, which Thymian cannot compel; separately, Thymian's HTTP client (undici) cannot send an Upgrade request header at all.",
         },
       },
     },
