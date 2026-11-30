@@ -84,8 +84,11 @@ signature and becomes the wrapper that returns only a full match _(Amended
      a missing body and `""` are both no body, and `Content-Length` is not
      consulted. A request with no body, where the request body is optional,
      is documented: it matches the first declared request node whose body is
-     optional. A request with a body but no `Content-Type` is undocumented,
-     spelled `(none)`.
+     optional. A request with no body and no `Content-Type`, where the
+     request body is required, matches the first declared request node: a
+     missing body is a body problem, reported by the request-body rule, not a
+     media-type problem. A request with a body but no `Content-Type` is
+     undocumented, spelled `(none)`.
 
    _(Amended 2026-11-30; see Status History.)_
 
