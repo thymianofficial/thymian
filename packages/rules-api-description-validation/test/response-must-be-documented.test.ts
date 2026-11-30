@@ -269,6 +269,42 @@ describe(NAME, () => {
     ]);
   });
 
+  it('skips an Undocumented Request, naming it', async () => {
+    const format = new ThymianFormat();
+    format.addHttpTransaction(
+      createHttpRequest({
+        method: 'POST',
+        path: '/v2/clock',
+        host: 'api.example.com',
+        mediaType: 'application/json',
+      }),
+      createHttpResponse({ statusCode: 415, mediaType: 'text/plain' }),
+      'test-source',
+    );
+    const transaction = recorded('POST', 415, 'text/plain');
+    transaction.request.data.headers = { 'content-type': 'text/plain' };
+    transaction.request.data.body = 'noon';
+
+    const results = await analyze(format, [transaction]);
+
+    expect(results).toEqual([
+      {
+        location: expect.objectContaining({
+          elementType: 'node',
+          label: 'POST /v2/clock (text/plain)',
+        }),
+        findings: [
+          {
+            title: NAME,
+            kind: 'rule-skip',
+            message:
+              'Skipped: the request media type text/plain is not documented for POST /v2/clock.',
+          },
+        ],
+      },
+    ]);
+  });
+
   it('fires once per recorded transaction', async () => {
     const { format } = specification();
 
