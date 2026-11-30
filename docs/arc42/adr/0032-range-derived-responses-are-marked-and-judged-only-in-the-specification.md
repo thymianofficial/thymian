@@ -61,8 +61,9 @@ Three placements follow from "judges only the specification":
 - **`default` nodes.** It is a status filter in ADR-0027's sense: "explicitly documented" means
   documented under its own code, and a `default` response has none. It never matches a
   `default` node; `not(explicitlyDocumented())` does.
-- **Inside `responseWith(…)`** it always judges the declared response nodes, in every context,
-  because `responseWith` asks what the specification declares.
+- **Inside `responseWith(…)`** it always judges the declared response nodes, in `Lint` and
+  `Test`, because `responseWith` asks what the specification declares. `Analyze` cannot translate
+  `responseWith(…)` and throws on it, whatever it nests.
 - **In the OpenAPI load-time operation filter** it is always `true`. There each response filter
   asks whether an operation has some such response, and `statusCode(n)` already sees only
   explicitly documented codes.

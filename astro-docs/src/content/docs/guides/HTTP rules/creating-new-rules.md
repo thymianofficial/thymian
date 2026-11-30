@@ -135,7 +135,7 @@ ctx.validateCommonHttpTransactions({
 So the rule above stays silent in `lint` on an operation that documents only `4XX`, sends no request for it in `test`, and still reports a recorded `402` in `analyze`, whatever the specification documents.
 
 - A `default` response documents no code, so `explicitlyDocumented()` is false on it, like every status filter, and `not(explicitlyDocumented())` matches it.
-- Inside `responseWith(…)`, the filter always judges the responses the specification declares, in every command: `responseWith(and(statusCode(405), explicitlyDocumented()))` means "the operation documents 405 under its own code".
+- Inside `responseWith(…)`, in `lint` and `test`, the filter always judges the responses the specification declares: `responseWith(and(statusCode(405), explicitlyDocumented()))` means "the operation documents 405 under its own code". `analyze` does not support `responseWith(…)`: a rule using it there throws `HTTP filter expression "hasResponse" is not supported for SQL translation.`
 - It is opt-in: no other status filter changes its meaning. Whether a range counts is a decision per rule.
 - It cannot be a `groupBy` key, see [UnsupportedGroupByExpression](/references/errors/unsupported-group-by-expression/).
 

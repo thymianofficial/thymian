@@ -280,7 +280,8 @@ export const successfulStatusCode = () => statusCodeRange(200, 299);
  * false on a range-derived or `default` node, and against an observed response
  * (a recorded pair in `analyze`, the live response in `test`) it is always
  * true, because the server really sent that status. Nested in
- * `responseWith(…)`, it judges the declared response nodes in every context.
+ * `responseWith(…)`, it judges the declared response nodes in `lint` and
+ * `test`; `analyze` does not support `responseWith(…)` and throws.
  */
 export const explicitlyDocumented = (): ResponseFilterExpression => ({
   type: 'explicitlyDocumented',
