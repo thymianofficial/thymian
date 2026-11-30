@@ -1,8 +1,7 @@
-import {
-  isThymianError,
-  type Parameter,
-  type ThymianFormat,
-  type ThymianHttpTransaction,
+import type {
+  Parameter,
+  ThymianFormat,
+  ThymianHttpTransaction,
 } from '@thymian/core';
 
 import type {
@@ -10,7 +9,10 @@ import type {
   HttpRequestSample,
 } from '../../http-request-sample.js';
 import type { ContentSourceGenerator } from '../content-source-generator.js';
-import { unsampledBodyReason } from '../unsampled-body.js';
+import {
+  isUnsupportedContentTypeError,
+  unsampledBodyReason,
+} from '../unsampled-body.js';
 
 export class DefaultRequestGenerator {
   constructor(
@@ -48,7 +50,7 @@ export class DefaultRequestGenerator {
           body,
         );
       } catch (e) {
-        if (!isThymianError(e) || e.name !== 'UnsupportedContentTypeError') {
+        if (!isUnsupportedContentTypeError(e)) {
           throw e;
         }
 

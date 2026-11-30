@@ -117,12 +117,12 @@ export class RequestSampler {
       this.samples.set(transaction.transactionId, sample);
     }
 
-    const request = structuredClone(requestSampleToRequestTemplate(sample));
+    const draft = structuredClone(requestSampleToRequestTemplate(sample));
 
-    await this.shape?.(request, transaction.transactionId);
+    await this.shape?.(draft, transaction.transactionId);
 
-    return sample.unsampledBody !== undefined && request.body === undefined
-      ? { request, unsampledBody: sample.unsampledBody }
-      : { request };
+    return sample.unsampledBody !== undefined && draft.body === undefined
+      ? { request: draft, unsampledBody: sample.unsampledBody }
+      : { request: draft };
   }
 }

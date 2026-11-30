@@ -1,4 +1,4 @@
-import { ThymianBaseError } from '@thymian/core';
+import { isThymianError, ThymianBaseError } from '@thymian/core';
 
 /**
  * Why the sampler left a request body out: no content-type strategy can
@@ -33,4 +33,11 @@ export function unsupportedContentTypeError(message: string): ThymianBaseError {
     ref: 'https://thymian.dev/references/errors/unsupported-content-type-error/',
     severity: 'warn',
   });
+}
+
+/** Whether `error` is the sampler's {@link unsupportedContentTypeError}. */
+export function isUnsupportedContentTypeError(
+  error: unknown,
+): error is ThymianBaseError {
+  return isThymianError(error) && error.name === 'UnsupportedContentTypeError';
 }
