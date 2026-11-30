@@ -2,7 +2,10 @@ import type { ThymianSchema } from '@thymian/core';
 import { sample } from 'openapi-sampler';
 
 import type { ContentSource } from '../../http-request-sample.js';
-import { forbiddingSubschemasToBoolean } from '../forbidding-subschemas.js';
+import {
+  dropForbiddenAlternatives,
+  forbiddingSubschemasToBoolean,
+} from '../forbidding-subschemas.js';
 import type { ContentTypeStrategy } from './content-type-strategy.js';
 
 type SamplerSchema = Parameters<typeof sample>[0];
@@ -13,8 +16,8 @@ export class XmlContentTypeStrategy implements ContentTypeStrategy {
   }
 
   async generate(schema: ThymianSchema): Promise<ContentSource> {
-    const samplerSchema = forbiddingSubschemasToBoolean(
-      schema,
+    const samplerSchema = dropForbiddenAlternatives(
+      forbiddingSubschemasToBoolean(schema),
     ) as SamplerSchema;
 
     return {

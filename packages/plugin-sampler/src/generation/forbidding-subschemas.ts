@@ -89,6 +89,103 @@ export function forbiddingSubschemasToBoolean(input: unknown): unknown {
 }
 
 /**
+ * The keywords holding a list of alternatives, where a forbidding branch can
+ * be dropped without changing what the schema admits.
+ */
+const ALTERNATIVES_KEYWORDS = new Set(['anyOf', 'oneOf']);
+
+/**
+ * The keywords holding instance data rather than a schema. A key named
+ * `properties` or `anyOf` in there is data, and a `false` there is a value.
+ */
+const DATA_KEYWORDS = new Set([
+  'const',
+  'default',
+  'enum',
+  'example',
+  'examples',
+]);
+
+/**
+ * Drops what a schema forbids before it reaches `openapi-sampler`, which
+ * misreads a forbidding subschema (`false` as well as `{ not: {} }`) at two
+ * positions:
+ *
+ * - a member of `properties`: sampled as `null` (or `{}`), although the
+ *   property must be absent. The member is dropped; `required` is left as it
+ *   is, even when it names the dropped property.
+ * - a branch of `anyOf`/`oneOf`: the sampler takes the first branch, and a
+ *   forbidding one samples as `{}`. The branch is dropped, which is correct for
+ *   `oneOf` too: a branch that matches nothing never counts toward "exactly
+ *   one". When every branch is forbidding, the keyword is left untouched, as
+ *   an empty `anyOf`/`oneOf` is not valid JSON Schema.
+ *
+ * Sample path only: the type emitter never sees this. A forbidding subschema
+ * is a literal `false` or any object whose `not` is `{}`, whatever its
+ * siblings; no `$ref` is followed. The walk reaches every depth and, like
+ * {@link forbiddingSubschemasToBoolean}, never takes a member of a name map
+ * for a keyword. It leaves instance data (`default`, `example`, …) alone,
+ * since `false` is a common value there.
+ *
+ * Known gaps: a forbidding subschema in `prefixItems` (samples `[null, 0]`),
+ * in `contains` (samples `[null]`) and in `if`/`then` (samples `{}`) still
+ * samples wrong; `allOf` with a forbidding member is not handled either.
+ *
+ * Delete this function, and its calls in the content-type strategies, once
+ * `openapi-sampler` handles forbidding subschemas itself.
+ */
+export function dropForbiddenAlternatives(input: unknown): unknown {
+  if (Array.isArray(input)) {
+    return input.map(dropForbiddenAlternatives);
+  }
+
+  if (!isRecord(input)) {
+    return input;
+  }
+
+  const out: Record<string, unknown> = {};
+
+  for (const [key, value] of Object.entries(input)) {
+    if (DATA_KEYWORDS.has(key)) {
+      out[key] = value;
+    } else if (NAME_MAP_KEYWORDS.has(key) && isRecord(value)) {
+      out[key] = Object.fromEntries(
+        Object.entries(value)
+          .filter(([, member]) => key !== 'properties' || !isForbidding(member))
+          .map(([name, member]) => [name, dropForbiddenAlternatives(member)]),
+      );
+    } else if (
+      ALTERNATIVES_KEYWORDS.has(key) &&
+      Array.isArray(value) &&
+      value.some((branch) => !isForbidding(branch))
+    ) {
+      out[key] = value
+        .filter((branch) => !isForbidding(branch))
+        .map(dropForbiddenAlternatives);
+    } else {
+      out[key] = dropForbiddenAlternatives(value);
+    }
+  }
+
+  return out;
+}
+
+/**
+ * Whether a schema admits no value, in any shape the spec author may have
+ * written: `false`, or an object whose `not` is `{}`, whatever its siblings.
+ * Broader than {@link forbidsEverything}, which must stay exact because the
+ * type emitter reads its result.
+ */
+function isForbidding(schema: unknown): boolean {
+  return (
+    schema === false ||
+    (isRecord(schema) &&
+      isRecord(schema['not']) &&
+      Object.keys(schema['not']).length === 0)
+  );
+}
+
+/**
  * Whether a schema is a forbidding subschema: one that admits no value at
  * all, in the shape normalization emits (`{ not: {} }`).
  */
