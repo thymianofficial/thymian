@@ -90,6 +90,14 @@ code documented explicitly takes precedence over the range.
 _Avoid_: implicit response (collides with the implicit HEAD), generic response (sounds like
 `default`)
 
+**Undocumented Request**:
+A recorded request whose method and path, at its origin, the `API Specification` declares,
+but whose media type matches none of the `Operation`s declared there. It has no `Operation`,
+so its response is never an `Undocumented Response`. Not the same as an unknown operation,
+where not even the method and path are declared.
+_Avoid_: unsupported media type (a 415 is the server's verdict, not the specification's),
+unknown media type, unmatched request
+
 ### Recorded traffic
 
 **Trace**:
