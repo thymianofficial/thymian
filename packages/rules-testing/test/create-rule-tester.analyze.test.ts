@@ -1098,15 +1098,25 @@ describe('createRuleTester(rule).runAnalyze(format)', () => {
       )
       .done();
     const format = createThymianFormat();
-    // The label names the response's media type but not the request's.
+    // The label names the response's media type but not the request's. The
+    // bodies are required: a bodiless recording to an optional body matches
+    // the first optional one, whatever its Content-Type (ADR-0027).
     const launchCreatedFromJson = addTransaction(
       format,
-      createPostRequest({ path: '/launches', mediaType: 'application/json' }),
+      createPostRequest({
+        path: '/launches',
+        mediaType: 'application/json',
+        bodyRequired: true,
+      }),
       createCreatedResponse(),
     );
     const launchCreatedFromXml = addTransaction(
       format,
-      createPostRequest({ path: '/launches', mediaType: 'application/xml' }),
+      createPostRequest({
+        path: '/launches',
+        mediaType: 'application/xml',
+        bodyRequired: true,
+      }),
       createCreatedResponse(),
     );
 
