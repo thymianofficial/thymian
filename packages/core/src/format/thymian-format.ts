@@ -792,6 +792,12 @@ export class ThymianFormat {
       return { kind: 'operation', requestId: bodyless[0] };
     }
 
+    // No body and no Content-Type where the body is required is a missing body,
+    // not a media-type problem: the first declared request node reports it.
+    if (!hasBody && !reqMediaType) {
+      return { kind: 'operation', requestId: requestIds[0] };
+    }
+
     let best: { specificity: number; ids: string[] } = {
       specificity: -1,
       ids: [],

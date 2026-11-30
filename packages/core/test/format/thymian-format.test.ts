@@ -1017,11 +1017,35 @@ describe('ThymianFormat', () => {
           ),
         ).toMatchObject({ kind: 'matched', requestId: reqId });
         expect(
-          format.resolveTransaction(sent(undefined, ''), observedResponse(400)),
+          format.resolveTransaction(
+            sent('text/plain', ''),
+            observedResponse(415),
+          ),
         ).toEqual({
           kind: 'undocumented-request',
           requestIds: [reqId],
           documentedMediaTypes: ['application/json'],
+        });
+      });
+
+      it('matches a request without a body or Content-Type to the first declared node when the request body is required', () => {
+        const format = new ThymianFormat();
+        const [jsonReqId] = format.addHttpTransaction(
+          requestNode({ bodyRequired: true }),
+          responseNode(200),
+          'src',
+        );
+        format.addHttpTransaction(
+          requestNode({ mediaType: 'application/xml', bodyRequired: true }),
+          responseNode(200),
+          'src',
+        );
+
+        expect(
+          format.resolveTransaction(sent(undefined, ''), observedResponse(400)),
+        ).toMatchObject({
+          kind: 'undocumented-response',
+          requestId: jsonReqId,
         });
       });
     });
