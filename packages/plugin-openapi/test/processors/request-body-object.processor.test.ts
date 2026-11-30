@@ -112,11 +112,32 @@ describe('processRequestBodyObjet', () => {
     ]);
   });
 
-  it('skips unsupported media types such as multipart/form-data or application/x-www-form-urlencoded', () => {
+  it('yields one request node per media type, multipart and form ones included', () => {
     const mockRequestBodyObject: OpenAPIV3_1.RequestBodyObject = {
+      required: true,
       content: {
-        'multipart/form-data': {},
-        'application/x-www-form-urlencoded': {},
+        'application/json': { schema: { type: 'object' } },
+        'multipart/form-data': {
+          schema: {
+            type: 'object',
+            properties: {
+              file: { type: 'string', contentMediaType: 'image/png' },
+              tags: { type: 'array', items: { type: 'string' } },
+            },
+          },
+          encoding: {
+            file: { contentType: 'image/png' },
+            tags: { style: 'form', explode: true },
+          },
+        },
+        'multipart/mixed': { schema: { type: 'object' } },
+        'application/x-www-form-urlencoded': {
+          schema: {
+            type: 'object',
+            properties: { name: { type: 'string' } },
+          },
+          encoding: { name: { style: 'form', explode: false } },
+        },
       },
     };
 
@@ -128,7 +149,37 @@ describe('processRequestBodyObjet', () => {
       emptyDocument,
     );
 
-    expect(result).toEqual([]);
+    expect(result.map((node) => node.mediaType)).toEqual([
+      'application/json',
+      'multipart/form-data',
+      'multipart/mixed',
+      'application/x-www-form-urlencoded',
+    ]);
+    expect(result.every((node) => node.bodyRequired)).toBe(true);
+
+    const [json, formData, mixed, urlEncoded] = result;
+
+    expect(json?.encoding).toBeUndefined();
+    expect(formData?.encoding).toEqual({
+      file: {
+        contentType: 'image/png',
+        headers: {},
+        serializationStyle: { style: 'form', explode: true },
+      },
+      tags: {
+        contentType: undefined,
+        headers: {},
+        serializationStyle: { style: 'form', explode: true },
+      },
+    });
+    expect(mixed?.encoding).toEqual({});
+    expect(urlEncoded?.encoding).toEqual({
+      name: {
+        contentType: undefined,
+        headers: {},
+        serializationStyle: { style: 'form', explode: false },
+      },
+    });
   });
 
   it('looks up the location by path template and method', () => {
