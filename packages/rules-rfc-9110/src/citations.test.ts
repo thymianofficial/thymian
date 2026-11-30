@@ -68,7 +68,8 @@ describe('the citation guard (thymianofficial/thymian-workspace#165)', () => {
   // The snapshot is checked in so the suite runs offline and does not depend
   // on rfc-editor.org being reachable. It holds only the heading ids a
   // citation may use (`name-*` and `section-<number>`), not paragraph or index
-  // ids. If the renderer changes, regenerate it from the package root with:
+  // ids, and is split on `\r?\n` because Windows checkouts convert it to CRLF.
+  // If the renderer changes, regenerate it from the package root with:
   //
   //   curl -s https://www.rfc-editor.org/rfc/rfc9110.html | grep -oE 'id="(section-[0-9A-Z][0-9.]*|name-[^"]*)"' | sed 's/id="//;s/"$//' | sort -u > test/rfc9110-anchors.txt
   it('cites an anchor the document actually publishes, for every rule that carries a citation', async () => {
@@ -77,7 +78,7 @@ describe('the citation guard (thymianofficial/thymian-workspace#165)', () => {
         new URL('../test/rfc9110-anchors.txt', import.meta.url),
         'utf-8',
       )
-        .split('\n')
+        .split(/\r?\n/)
         .filter((line) => line !== ''),
     );
     const rules = await loadRules('@thymian/rules-rfc-9110');
