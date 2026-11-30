@@ -35,7 +35,7 @@ function responseNode(
   };
 }
 
-function matches(response: ThymianHttpResponse): boolean {
+function matchesExplicitlyDocumented(response: ThymianHttpResponse): boolean {
   const filter = responseScopeHttpFilterToTransactionFilter(
     explicitlyDocumented(),
   );
@@ -46,15 +46,21 @@ function matches(response: ThymianHttpResponse): boolean {
 describe('responseScopeHttpFilterToTransactionFilter', () => {
   it('rejects a range-derived response for explicitlyDocumented()', () => {
     expect(
-      matches(responseNode({ statusCode: 402, derivedFromRange: '4XX' })),
+      matchesExplicitlyDocumented(
+        responseNode({ statusCode: 402, derivedFromRange: '4XX' }),
+      ),
     ).toBe(false);
   });
 
   it('rejects the default response for explicitlyDocumented()', () => {
-    expect(matches(responseNode({ statusCode: 'default' }))).toBe(false);
+    expect(
+      matchesExplicitlyDocumented(responseNode({ statusCode: 'default' })),
+    ).toBe(false);
   });
 
   it('accepts a response documented under its own code for explicitlyDocumented()', () => {
-    expect(matches(responseNode({ statusCode: 402 }))).toBe(true);
+    expect(matchesExplicitlyDocumented(responseNode({ statusCode: 402 }))).toBe(
+      true,
+    );
   });
 });
