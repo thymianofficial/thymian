@@ -82,9 +82,17 @@ describeRuleContextScenarios({
           });
         }
 
-        return resolution.kind === 'undocumented-response'
-          ? { elementType: 'node', elementId: resolution.requestId }
-          : label;
+        switch (resolution.kind) {
+          case 'undocumented-response':
+            return { elementType: 'node', elementId: resolution.requestId };
+          case 'undocumented-request':
+            return expect.objectContaining({
+              elementType: 'node',
+              elementId: resolution.requestIds[0],
+            });
+          case 'unknown-operation':
+            return label;
+        }
       },
     };
   },
@@ -238,5 +246,63 @@ describe('analyze: staged matching of a recorded pair', () => {
     expect(
       context.validateHttpTransactions(authorization(), constant(true)),
     ).toHaveLength(1);
+  });
+
+  describe('an Undocumented Request', () => {
+    function sending(contentType: string | undefined): HttpRequest {
+      return {
+        ...recordedRequest,
+        path: '/v2/clock?verbose=true',
+        headers: contentType ? { 'content-type': contentType } : {},
+      };
+    }
+
+    it('locates it at the request node, headed by the observed request and media type', async () => {
+      const { format, requestId, locations } = await analyze(
+        recordedResponse(415),
+        [{ statusCode: 200 }],
+        { request: sending('text/plain') },
+      );
+
+      expect(locations).toEqual([
+        {
+          elementType: 'node',
+          elementId: requestId,
+          label: 'POST /v2/clock (text/plain)',
+        },
+      ]);
+      expect(
+        // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+        resolveViolationLocation(locations[0]!, format, 'some-rule').heading,
+      ).toBe('POST /v2/clock (text/plain)');
+    });
+
+    it('spells a missing Content-Type as (none)', async () => {
+      const { requestId, locations } = await analyze(
+        recordedResponse(400),
+        [{ statusCode: 200 }],
+        { request: sending(undefined) },
+      );
+
+      expect(locations).toEqual([
+        {
+          elementType: 'node',
+          elementId: requestId,
+          label: 'POST /v2/clock (none)',
+        },
+      ]);
+    });
+
+    it('answers authorization() from its method and path', async () => {
+      const { context } = await analyze(
+        recordedResponse(415),
+        [{ statusCode: 200 }],
+        { secured: true, request: sending('text/plain') },
+      );
+
+      expect(
+        context.validateHttpTransactions(authorization(), constant(true)),
+      ).toHaveLength(1);
+    });
   });
 });
