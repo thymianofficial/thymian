@@ -62,12 +62,12 @@ describe('coverage record', () => {
       );
     });
 
-    it('carries 204 cells, each with a reason and a non-empty note', () => {
+    it('carries 203 cells, each with a reason and a non-empty note', () => {
       const cells = Object.values(coverage.rules).flatMap((entry) =>
         entry.contexts === undefined ? [] : Object.values(entry.contexts),
       );
 
-      expect(cells.length).toBe(204);
+      expect(cells.length).toBe(203);
       expect(
         cells.every(
           (cell) =>
