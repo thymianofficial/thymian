@@ -14,7 +14,7 @@ import {
 
 import {
   missingElementMessage,
-  undocumentedSkip,
+  undocumentedNodeSkip,
   unknownOperationSkip,
 } from './graph-location.js';
 
@@ -41,7 +41,7 @@ export default httpRule(NAME)
         }
 
         if (location.elementType === 'node') {
-          return undocumentedSkip(
+          return undocumentedNodeSkip(
             ctx.format,
             location,
             request,

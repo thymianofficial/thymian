@@ -41,6 +41,15 @@ export function missingElementMessage(location: GraphLocation): string {
   return `Can't find ${element} with given ID ${location.elementId} in Thymian format.`;
 }
 
+/** A rule's result that skips the recorded pair at `location`. */
+export function ruleSkip(
+  location: RuleViolationLocation,
+  title: string,
+  message: string,
+): RuleFnResult[] {
+  return [{ location, findings: [{ title, kind: 'rule-skip', message }] }];
+}
+
 /**
  * A rule's result on a recorded pair whose operation the API description does
  * not know: a skip at the pair's label.
@@ -49,18 +58,11 @@ export function unknownOperationSkip(
   location: string,
   title: string,
 ): RuleFnResult[] {
-  return [
-    {
-      location,
-      findings: [
-        {
-          title,
-          kind: 'rule-skip',
-          message: `No matching endpoint found in corresponding API description document.`,
-        },
-      ],
-    },
-  ];
+  return ruleSkip(
+    location,
+    title,
+    'No matching endpoint found in corresponding API description document.',
+  );
 }
 
 /** A request node's method and path, without its media type: `POST /v2/clock`. */
@@ -95,7 +97,7 @@ export function undocumentedResponseMessage(response: HttpResponse): string {
  * Undocumented Request is never resolved. The report already groups it under
  * its operation.
  */
-export function undocumentedSkip(
+export function undocumentedNodeSkip(
   format: ThymianFormat,
   location: GraphLocation,
   request: HttpRequest,
@@ -115,5 +117,5 @@ export function undocumentedSkip(
     message = undocumentedResponseMessage(response);
   }
 
-  return [{ location, findings: [{ title, kind: 'rule-skip', message }] }];
+  return ruleSkip(location, title, message);
 }
