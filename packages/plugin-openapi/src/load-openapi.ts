@@ -229,7 +229,14 @@ export async function loadOpenApi(
     ? getRelativePath(finalValue, cwd)
     : undefined;
 
-  const plugins = [parseJson(), parseYaml(), readFilesPlugin, fetchUrls()];
+  const fetchUrlsPlugin = fetchUrls();
+  // A spec loaded by URL gets no file loader, so nothing in a remote document can make the bundler read a local file.
+  const plugins = [
+    parseJson(),
+    parseYaml(),
+    ...(fetchUrlsPlugin.validate(value) ? [] : [readFilesPlugin]),
+    fetchUrlsPlugin,
+  ];
 
   try {
     return {
