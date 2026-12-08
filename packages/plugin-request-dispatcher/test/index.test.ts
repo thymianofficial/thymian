@@ -117,6 +117,54 @@ describe('a request that cannot be dispatched', () => {
     }
   });
 
+  it('raises RequestOriginMismatchError unwrapped, at warn severity, for a path that resolves to another host', async () => {
+    const thymian = new Thymian(new NoopLogger());
+
+    thymian.register(dispatcherPlugin, {});
+
+    const [port, otherPort] = await Promise.all([
+      getClosedPort(),
+      getClosedPort(),
+    ]);
+    const path = `/\\127.0.0.1:${otherPort}/x`;
+    const errors: ThymianErrorEvent<'RequestOriginMismatchError'>[] = [];
+
+    await thymian.ready();
+
+    const subscription = thymian.emitter.onError((event) => {
+      errors.push(event as ThymianErrorEvent<'RequestOriginMismatchError'>);
+    });
+
+    try {
+      // Not wrapped in RequestDispatchError: the caller is shown this message,
+      // and it is the one that names the path and both origins.
+      const rejection: unknown = await thymian.emitter
+        .emitAction('core.request.dispatch', {
+          request: {
+            origin: `http://127.0.0.1:${port}`,
+            path,
+            method: 'GET',
+          },
+        })
+        .catch((e: unknown) => e);
+
+      expect(rejection).toMatchObject({ name: 'RequestOriginMismatchError' });
+
+      const { message } = rejection as Error;
+
+      expect(message).toContain(JSON.stringify(path));
+      expect(message).toContain(`http://127.0.0.1:${port}`);
+      expect(message).toContain(`http://127.0.0.1:${otherPort}`);
+
+      expect(errors).toHaveLength(1);
+      expect(errors[0]?.error.name).toBe('RequestOriginMismatchError');
+      expect(errors[0]?.error.options.severity).toBe('warn');
+    } finally {
+      subscription.unsubscribe();
+      await thymian.close();
+    }
+  });
+
   it('never closes a Thymian.run over one refused connection', async () => {
     const thymian = new Thymian(new NoopLogger());
 
