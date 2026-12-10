@@ -1,5 +1,5 @@
 import { realpath, stat } from 'node:fs/promises';
-import { dirname, isAbsolute, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 
 import type { LoaderPlugin } from '@scalar/json-magic/bundle';
 import { fetchUrls, readFiles } from '@scalar/json-magic/bundle/plugins/node';
@@ -79,9 +79,10 @@ async function realpathOrUndefined(path: string): Promise<string | undefined> {
   }
 }
 
+// A relative path is shown with '/', the way a $ref spells it, on every platform.
 function displayPath(path: string, cwd: string): string {
   const rel = relative(cwd, path);
-  return rel === '' || isAbsolute(rel) ? path : rel;
+  return rel === '' || isAbsolute(rel) ? path : rel.split(sep).join('/');
 }
 
 export type ConfinedReadFilesOptions = {
