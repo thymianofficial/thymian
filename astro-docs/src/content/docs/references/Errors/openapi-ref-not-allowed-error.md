@@ -31,8 +31,16 @@ reports, or the requests `thymian test` sends, and from making requests to inter
 If the referenced file or URL is not one you expect, do not widen the limits: inspect the
 document instead.
 
-If it is trusted, either move the referenced file into the project, or allow it in the options of
-`@thymian/plugin-openapi` in your `thymian.config.yaml`:
+If the file is inside your project but Thymian still refuses it, check which directory counts as
+the working directory. It defaults to the directory you run Thymian from; set it with the `--cwd`
+flag. Relative `--spec` paths resolve against it too:
+
+```bash
+thymian test --cwd path/to/project --spec openapi:specs/openapi.yaml
+```
+
+If the file is trusted and lies outside the project, either move it into the project, or allow it
+in the options of `@thymian/plugin-openapi` in your `thymian.config.yaml`:
 
 ```yaml
 plugins:

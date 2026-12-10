@@ -154,9 +154,14 @@ describe('$ref confinement (GHSA-mfg6-jmhf-7cmh)', () => {
 
   describe('file $refs', () => {
     it('refuses a ../ traversal out of the project at a schema position', async () => {
-      await expectRefused(
+      const error = await expectRefused(
         load(specWithSchemaRef('../outside/outside.json')),
         /^Refusing to load '\.\.\/outside\/outside\.json': a \$ref may only point to files inside/,
+      );
+      expect(error.options.suggestions).toContainEqual(
+        expect.stringContaining(
+          `The working directory is '${project}'. If that is not your project directory, set it with the --cwd flag`,
+        ),
       );
     });
 

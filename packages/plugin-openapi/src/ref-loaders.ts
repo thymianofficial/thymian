@@ -118,6 +118,7 @@ export function confinedReadFiles(
       `Refusing to load '${shown}': a $ref may only point to files inside the working directory or the directories allowed in the OpenAPI plugin options.`,
       [
         'Move the referenced file into the project directory.',
+        `The working directory is '${options.cwd}'. If that is not your project directory, set it with the --cwd flag (relative --spec paths resolve against it too).`,
         'If the file is trusted, add its directory to "externalRefs.allowedDirectories" in the options of @thymian/plugin-openapi.',
       ],
     );
