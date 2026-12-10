@@ -25,6 +25,11 @@ import { locMapperForFile } from './loc-mapper/loc-mapper-for-file.js';
 import { NoopLocMapper } from './loc-mapper/noop-loc-mapper.js';
 import type { ServerInfo } from './processors/extract-server-info.js';
 import { OpenapiProcessor } from './processors/openapi.processor.js';
+import {
+  createRefLoaders,
+  type ExternalRefOptions,
+  isRefNotAllowedError,
+} from './ref-loaders.js';
 
 function getRelativePath(filePath: string, cwd: string): string {
   try {
@@ -213,13 +218,14 @@ function createToolErrorResult(
 export async function loadOpenApi(
   value: string,
   cwd: string = process.cwd(),
+  externalRefs: ExternalRefOptions = {},
 ): Promise<{
   document: Record<string, unknown>;
   filePath: string | undefined;
 }> {
-  const readFilesPlugin = readFiles();
-  // the validate function of the readFiles plugin returns undefined if the value is not a local file
-  const isFileValue = readFilesPlugin.validate(value);
+  // json-magic's own validate functions tell a local file and a URL apart from inline content
+  const isFileValue = readFiles().validate(value);
+  const isUrlValue = fetchUrls().validate(value);
   const finalValue =
     !isFileValue || (isFileValue && isAbsolute(value))
       ? value
@@ -229,13 +235,26 @@ export async function loadOpenApi(
     ? getRelativePath(finalValue, cwd)
     : undefined;
 
-  const fetchUrlsPlugin = fetchUrls();
-  // A spec loaded by URL gets no file loader, so nothing in a remote document can make the bundler read a local file.
+  // The document the user named is trusted; every file or URL it references is confined by
+  // these loaders (GHSA-mfg6-jmhf-7cmh).
+  const loaders = await createRefLoaders(
+    {
+      cwd,
+      root: isFileValue
+        ? { kind: 'file', path: finalValue }
+        : isUrlValue
+          ? { kind: 'url', url: value }
+          : { kind: 'inline' },
+    },
+    externalRefs,
+  );
+  // A spec loaded by URL gets no file loader, so nothing in a remote document can make the bundler
+  // read a local file (GHSA-m3jg-q4h4-hxv6).
   const plugins = [
     parseJson(),
     parseYaml(),
-    ...(fetchUrlsPlugin.validate(value) ? [] : [readFilesPlugin]),
-    fetchUrlsPlugin,
+    ...(isUrlValue ? [] : [loaders.files]),
+    loaders.urls,
   ];
 
   try {
@@ -254,6 +273,10 @@ export async function loadOpenApi(
       filePath: isFileValue ? finalValue : undefined,
     };
   } catch (e) {
+    if (isRefNotAllowedError(e)) {
+      throw e;
+    }
+
     if (isFileValue && !(await fileExists(finalValue))) {
       throw new ThymianBaseError(
         `OpenAPI file not found: ${relativePath ?? value}`,
@@ -292,8 +315,9 @@ export async function loadAndUpgrade(
   cwd: string = process.cwd(),
   logger: Logger,
   validateSpecs = false,
+  externalRefs: ExternalRefOptions = {},
 ): Promise<LoadResult> {
-  const { document, filePath } = await loadOpenApi(value, cwd);
+  const { document, filePath } = await loadOpenApi(value, cwd, externalRefs);
   const relativePath = filePath ? getRelativePath(filePath, cwd) : undefined;
 
   const sourceLabel = formatSourceLabel(relativePath);
@@ -373,6 +397,7 @@ export async function validateOpenApi(
     cwd: string;
     logger?: Logger;
     sourceName?: string;
+    externalRefs?: ExternalRefOptions;
   },
 ): Promise<SpecValidationResult> {
   const logger = options.logger ?? new NoopLogger();
@@ -380,7 +405,11 @@ export async function validateOpenApi(
   let source = options.sourceName ?? value;
 
   try {
-    const loadResult = await loadOpenApi(value, options.cwd);
+    const loadResult = await loadOpenApi(
+      value,
+      options.cwd,
+      options.externalRefs,
+    );
     const { document } = loadResult;
     filePath = loadResult.filePath;
     const relativePath = filePath
@@ -497,6 +526,7 @@ export async function loadAndTransform(
     format?: ThymianFormat;
     sourceName?: string;
     validateSpecs?: boolean;
+    externalRefs?: ExternalRefOptions;
   },
 ): Promise<[OpenAPI.Document, ThymianFormat, string | undefined]> {
   const loadResult = await loadAndUpgrade(
@@ -504,6 +534,7 @@ export async function loadAndTransform(
     options.cwd,
     options.logger,
     options.validateSpecs,
+    options.externalRefs,
   );
   const relativePath = loadResult.filePath
     ? getRelativePath(loadResult.filePath, options.cwd)

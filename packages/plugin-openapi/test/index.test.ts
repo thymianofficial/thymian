@@ -11,15 +11,7 @@ describe('OpenApi plugin', () => {
       cwd: join(import.meta.dirname, '..'),
     });
 
-    await thymian
-      .register(openApiPlugin, {
-        descriptions: [
-          {
-            source: 'test/fixtures/petstore-v2.yaml',
-          },
-        ],
-      })
-      .ready();
+    await thymian.register(openApiPlugin).ready();
 
     const formats = await thymian.emitter.emitAction('core.format.load', {
       inputs: [

@@ -1106,6 +1106,8 @@ describe('load-openapi', () => {
           JSON.stringify(documentWithUrlRef),
           process.cwd(),
           new NoopLogger(),
+          false,
+          { allowedOrigins: ['https://nonexistent.invalid'] },
         );
         expect.fail('Error should have been thrown');
       } catch (error) {
