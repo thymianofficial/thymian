@@ -26,13 +26,13 @@ jobs:
     if: "github.event_name == 'push' && !contains(github.event.head_commit.message, '[skip-canary]')"
     steps:
       - name: Check out repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           filter: tree:0
 
       - name: Setup node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: npm
@@ -74,7 +74,7 @@ jobs:
           echo "Using tag: $TAG"
 
       - name: Check out repository at release tag
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           ref: ${{ steps.determine-tag.outputs.tag }}
           fetch-depth: 0
@@ -87,7 +87,7 @@ jobs:
           git checkout FETCH_HEAD -- scripts/release.ts
 
       - name: Setup node
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
           cache: npm
