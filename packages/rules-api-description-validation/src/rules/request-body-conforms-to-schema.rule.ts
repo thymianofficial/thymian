@@ -12,6 +12,8 @@ import {
 import {
   missingElementMessage,
   requestAt,
+  ruleSkip,
+  undocumentedRequestMessage,
   unknownOperationSkip,
 } from './graph-location.js';
 
@@ -27,7 +29,7 @@ export default httpRule(NAME)
       appliesTo: constant(true),
       violatedWhen: (
         request: HttpRequest,
-        _response: HttpResponse,
+        response: HttpResponse,
         location: RuleViolationLocation,
       ): RuleFnResult[] => {
         if (typeof location === 'string') {
@@ -49,6 +51,20 @@ export default httpRule(NAME)
               ],
             },
           ];
+        }
+
+        // A body sent as a media type the description does not document never
+        // claimed to follow the node's schema (an Undocumented Request).
+        if (
+          location.elementType === 'node' &&
+          ctx.format.resolveTransaction(request, response).kind ===
+            'undocumented-request'
+        ) {
+          return ruleSkip(
+            location,
+            NAME,
+            undocumentedRequestMessage(request, thymianReq),
+          );
         }
 
         const results = validateBodyForRequest(request.body, thymianReq);

@@ -1,6 +1,8 @@
 import {
   encodeMediaType,
+  formatRequestSelector,
   getContentType,
+  type HttpRequest,
   type HttpResponse,
   isNodeType,
   type RuleFnResult,
@@ -14,7 +16,8 @@ export type GraphLocation = Exclude<RuleViolationLocation, string>;
 
 /**
  * The request node a location names. An edge is a matched Transaction, so its
- * request; a node is the matched operation of an **Undocumented Response**
+ * request; a node is the matched operation of an **Undocumented Response**, or
+ * the first request node of an **Undocumented Request**'s method and path
  * (ADR-0027), so the request node itself.
  */
 export function requestAt(
@@ -38,6 +41,15 @@ export function missingElementMessage(location: GraphLocation): string {
   return `Can't find ${element} with given ID ${location.elementId} in Thymian format.`;
 }
 
+/** A rule's result that skips the recorded pair at `location`. */
+export function ruleSkip(
+  location: RuleViolationLocation,
+  title: string,
+  message: string,
+): RuleFnResult[] {
+  return [{ location, findings: [{ title, kind: 'rule-skip', message }] }];
+}
+
 /**
  * A rule's result on a recorded pair whose operation the API description does
  * not know: a skip at the pair's label.
@@ -46,18 +58,29 @@ export function unknownOperationSkip(
   location: string,
   title: string,
 ): RuleFnResult[] {
-  return [
-    {
-      location,
-      findings: [
-        {
-          title,
-          kind: 'rule-skip',
-          message: `No matching endpoint found in corresponding API description document.`,
-        },
-      ],
-    },
-  ];
+  return ruleSkip(
+    location,
+    title,
+    'No matching endpoint found in corresponding API description document.',
+  );
+}
+
+/** A request node's method and path, without its media type: `POST /v2/clock`. */
+export function methodAndPath(operation: ThymianHttpRequest): string {
+  return formatRequestSelector({ ...operation, mediaType: '' });
+}
+
+/** The media type a recorded request was sent with, `(none)` without one. */
+export function requestMediaType(request: HttpRequest): string {
+  return getContentType(request.headers, '(none)');
+}
+
+/** The skip message of a body or response rule on an Undocumented Request. */
+export function undocumentedRequestMessage(
+  request: HttpRequest,
+  operation: ThymianHttpRequest,
+): string {
+  return `Skipped: the request media type ${requestMediaType(request)} is not documented for ${methodAndPath(operation)}.`;
 }
 
 /** The skip message of a response-scoped rule on an Undocumented Response. */
@@ -69,29 +92,30 @@ export function undocumentedResponseMessage(response: HttpResponse): string {
 }
 
 /**
- * A response-scoped rule's result on an Undocumented Response: a skip naming
- * the response. The report already groups it under its operation.
+ * A response-scoped rule's result on a node location: a skip naming the
+ * Undocumented Request or the Undocumented Response it is. The response of an
+ * Undocumented Request is never resolved. The report already groups it under
+ * its operation.
  */
-export function undocumentedResponseSkip(
+export function undocumentedNodeSkip(
   format: ThymianFormat,
   location: GraphLocation,
+  request: HttpRequest,
   response: HttpResponse,
   title: string,
 ): RuleFnResult[] {
-  const hasRequest = requestAt(format, location) !== undefined;
+  const operation = requestAt(format, location);
+  let message: string;
 
-  return [
-    {
-      location,
-      findings: [
-        {
-          title,
-          kind: 'rule-skip',
-          message: hasRequest
-            ? undocumentedResponseMessage(response)
-            : missingElementMessage(location),
-        },
-      ],
-    },
-  ];
+  if (!operation) {
+    message = missingElementMessage(location);
+  } else if (
+    format.resolveTransaction(request, response).kind === 'undocumented-request'
+  ) {
+    message = undocumentedRequestMessage(request, operation);
+  } else {
+    message = undocumentedResponseMessage(response);
+  }
+
+  return ruleSkip(location, title, message);
 }

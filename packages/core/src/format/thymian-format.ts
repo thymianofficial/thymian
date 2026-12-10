@@ -80,9 +80,13 @@ export interface ThymianEdges {
  * Matching resolves the operation first, then the response within it:
  *
  * - `unknown-operation`: no single Transaction can be looked up. Either no
- *   request node matches method, path, origin and request media type, or
- *   several match at the same tier, or, within the one operation, more than
- *   one documented response claims the pair. An ambiguous match is no match.
+ *   request node matches method, path and origin, or several method and path
+ *   groups match at the same tier, or equally specific request media types tie,
+ *   or, within the one operation, more than one documented response claims the
+ *   pair. An ambiguous match is no match.
+ * - `undocumented-request`: the method and path are documented, the request
+ *   media type is not (an **Undocumented Request**). It has no operation, so
+ *   its response is never resolved.
  * - `undocumented-response`: the operation is documented, the response is not
  *   (an **Undocumented Response**). `undocumented` says whether no response
  *   covers the status, or the status is covered (concretely, or by `default`)
@@ -91,6 +95,13 @@ export interface ThymianEdges {
  */
 export type TransactionResolution =
   | { kind: 'unknown-operation' }
+  | {
+      kind: 'undocumented-request';
+      /** The request nodes of the matched method and path, in declaration order. */
+      requestIds: [string, ...string[]];
+      /** The request media types those nodes document; empty ones left out. */
+      documentedMediaTypes: string[];
+    }
   | {
       kind: 'undocumented-response';
       requestId: string;
@@ -171,6 +182,26 @@ export function thymianHttpResponseToLabel(
       : `${statusCode} ${phrase.toUpperCase()}`;
 
   return res.mediaType ? label + ` - ${res.mediaType}` : label;
+}
+
+/**
+ * How specific a declared request media type is, as OpenAPI ranks media-type
+ * ranges: an exact `type/subtype` over a subtype range (`type/*`) over the full
+ * range. No media type (no request body declared) matches anything, so it
+ * ranks below them all.
+ */
+function mediaTypeSpecificity(mediaType: string): number {
+  if (!mediaType) {
+    return 0;
+  }
+
+  const [type = '', subtype = ''] = mediaType.split(';')[0]?.split('/') ?? [];
+
+  if (type.includes('*')) {
+    return 1;
+  }
+
+  return subtype.includes('*') ? 2 : 3;
 }
 
 export class ThymianFormat {
@@ -585,23 +616,33 @@ export class ThymianFormat {
   }
 
   /**
-   * Resolves a recorded pair in two stages (ADR-0027). First the operation:
-   * method, path, origin and request media type, tried as exact path, then
-   * strict template, then template with any origin; more than one candidate at
-   * a tier is no match. Then the response, among that operation's responses
-   * only: a concrete status equal to the observed one (a media-type miss there
-   * does not fall back to `default`), else `default` by media type, else the
-   * status is undocumented.
+   * Resolves a recorded pair in three stages (ADR-0027). First the method and
+   * path: method, path and origin, tried as exact path, then strict template,
+   * then template with any origin; more than one method and path at a tier is
+   * no match. Then the operation, by request media type within that method and
+   * path only; a miss is an Undocumented Request and does not fall through to a
+   * later tier. Then the response, among that operation's responses only: a
+   * concrete status equal to the observed one (a media-type miss there does not
+   * fall back to `default`), else `default` by media type, else the status is
+   * undocumented.
    */
   resolveTransaction(
     req: HttpRequest,
     res: HttpResponse,
   ): TransactionResolution {
-    const requestId = this.resolveOperation(req);
+    const requestIds = this.resolveMethodAndPath(req);
 
-    if (!requestId) {
+    if (!requestIds) {
       return { kind: 'unknown-operation' };
     }
+
+    const operation = this.resolveOperation(req, requestIds);
+
+    if (operation.kind !== 'operation') {
+      return operation;
+    }
+
+    const { requestId } = operation;
 
     const resMediaType = getContentType(res.headers);
     const responses = this.getHttpResponsesOf(requestId);
@@ -658,18 +699,23 @@ export class ThymianFormat {
     };
   }
 
-  /** Stage 1 of {@link resolveTransaction}: the one matching request node. */
-  private resolveOperation(req: HttpRequest): string | undefined {
-    const reqMediaType = getContentType(req.headers);
+  /**
+   * Stage 1 of {@link resolveTransaction}: the request nodes of the one method
+   * and path the request matches, in declaration order.
+   */
+  private resolveMethodAndPath(
+    req: HttpRequest,
+  ): [string, ...string[]] | undefined {
     const reqOriginUrl = normalizeUrl(req.origin);
     const reqPath = new URL(req.path, reqOriginUrl).pathname;
     const matchesTemplate = (thymianReq: ThymianHttpRequest): boolean =>
       !!match(thymianReq.path.replaceAll(/{([^}]+)}/gi, ':$1'))(reqPath);
-    const matchingRequests = (
+    // Nodes grouped by method and path at their origin, in declaration order.
+    const matchingGroups = (
       matchesPath: (thymianReq: ThymianHttpRequest) => boolean,
       ignoreOrigin = false,
-    ): string[] =>
-      this.graph.reduceNodes((matches, id, node) => {
+    ): Map<string, [string, ...string[]]> =>
+      this.graph.reduceNodes((groups, id, node) => {
         if (
           isNodeType(node, 'http-request') &&
           equalsIgnoreCase(node.method, req.method) &&
@@ -678,14 +724,20 @@ export class ThymianFormat {
             equalsIgnoreCase(
               thymianRequestToOrigin(node),
               reqOriginUrl.toString(),
-            )) &&
-          matchesMediaType(node, reqMediaType)
+            ))
         ) {
-          matches.push(id);
+          const key = `${thymianRequestToOrigin(node).toLowerCase()} ${node.path}`;
+          const group = groups.get(key);
+
+          if (group) {
+            group.push(id);
+          } else {
+            groups.set(key, [id]);
+          }
         }
 
-        return matches;
-      }, [] as string[]);
+        return groups;
+      }, new Map<string, [string, ...string[]]>());
 
     const tiers: {
       matchesPath: (thymianReq: ThymianHttpRequest) => boolean;
@@ -700,14 +752,87 @@ export class ThymianFormat {
     ];
 
     for (const { matchesPath, ignoreOrigin } of tiers) {
-      const matches = matchingRequests(matchesPath, ignoreOrigin);
+      const groups = [...matchingGroups(matchesPath, ignoreOrigin).values()];
 
-      if (matches.length > 0) {
-        return matches.length === 1 ? matches[0] : undefined;
+      if (groups.length > 0) {
+        return groups.length === 1 ? groups[0] : undefined;
       }
     }
 
     return undefined;
+  }
+
+  /**
+   * Stage 2 of {@link resolveTransaction}: the one request node, among those of
+   * one method and path, that documents the request's media type.
+   */
+  private resolveOperation(
+    req: HttpRequest,
+    requestIds: [string, ...string[]],
+  ):
+    | { kind: 'operation'; requestId: string }
+    | Extract<
+        TransactionResolution,
+        { kind: 'unknown-operation' | 'undocumented-request' }
+      > {
+    const nodes = requestIds.map(
+      (id) => [id, this.getNode<ThymianHttpRequest>(id)] as const,
+    );
+    // Read first: a request with several Content-Types cannot be matched.
+    const reqMediaType = getContentType(req.headers);
+    const hasBody = typeof req.body === 'string' && req.body !== '';
+
+    // No body where the request body is optional (or absent) is documented,
+    // whatever Content-Type the request carries.
+    const bodyless = hasBody
+      ? undefined
+      : nodes.find(([, node]) => !node?.mediaType || !node.bodyRequired);
+
+    if (bodyless) {
+      return { kind: 'operation', requestId: bodyless[0] };
+    }
+
+    // No body and no Content-Type where the body is required is a missing body,
+    // not a media-type problem: the first declared request node reports it.
+    if (!hasBody && !reqMediaType) {
+      return { kind: 'operation', requestId: requestIds[0] };
+    }
+
+    let best: { specificity: number; ids: string[] } = {
+      specificity: -1,
+      ids: [],
+    };
+
+    for (const [id, node] of nodes) {
+      if (!node || !matchesMediaType(node, reqMediaType)) {
+        continue;
+      }
+
+      const specificity = mediaTypeSpecificity(node.mediaType);
+
+      if (specificity > best.specificity) {
+        best = { specificity, ids: [id] };
+      } else if (specificity === best.specificity) {
+        best.ids.push(id);
+      }
+    }
+
+    if (best.ids.length === 1 && best.ids[0]) {
+      return { kind: 'operation', requestId: best.ids[0] };
+    }
+
+    if (best.ids.length > 1) {
+      // Equally specific declarations tie; an ambiguous match is no match.
+      return { kind: 'unknown-operation' };
+    }
+
+    return {
+      kind: 'undocumented-request',
+      requestIds,
+      documentedMediaTypes: [
+        ...new Set(nodes.flatMap(([, node]) => node?.mediaType || [])),
+      ],
+    };
   }
 
   matchHtpRequestByUrl(url: string): MatchResult | undefined {

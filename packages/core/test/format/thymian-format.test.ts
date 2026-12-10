@@ -440,6 +440,7 @@ describe('ThymianFormat', () => {
           headers: {
             'content-type': 'text/plain',
           },
+          body: 'hello',
         },
         {
           statusCode: 200,
@@ -814,6 +815,239 @@ describe('ThymianFormat', () => {
       expect(
         format.matchTransaction(observedRequest(), observedResponse(500)),
       ).toBeUndefined();
+    });
+
+    describe('request media type (Undocumented Request)', () => {
+      function sent(contentType: string | undefined, body = '{}') {
+        return observedRequest({
+          headers: contentType ? { 'content-type': contentType } : {},
+          body,
+        });
+      }
+
+      it('reports an undocumented request media type with the request nodes and their documented media types', () => {
+        const format = new ThymianFormat();
+        const [jsonReqId] = format.addHttpTransaction(
+          requestNode(),
+          responseNode(200),
+          'src',
+        );
+        const [xmlReqId] = format.addHttpTransaction(
+          requestNode({ mediaType: 'application/xml' }),
+          responseNode(200),
+          'src',
+        );
+
+        expect(
+          format.resolveTransaction(sent('text/plain'), observedResponse(415)),
+        ).toEqual({
+          kind: 'undocumented-request',
+          requestIds: [jsonReqId, xmlReqId],
+          documentedMediaTypes: ['application/json', 'application/xml'],
+        });
+        expect(
+          format.matchTransaction(sent('text/plain'), observedResponse(200)),
+        ).toBeUndefined();
+      });
+
+      it('does not fall through to a template that documents the media type', () => {
+        const format = new ThymianFormat();
+        const [concreteReqId] = format.addHttpTransaction(
+          requestNode({ path: '/users/me' }),
+          responseNode(200),
+          'src',
+        );
+        format.addHttpTransaction(
+          requestNode({ path: '/users/{id}', mediaType: 'text/plain' }),
+          responseNode(200),
+          'src',
+        );
+
+        expect(
+          format.resolveTransaction(
+            { ...sent('text/plain'), path: '/users/me' },
+            observedResponse(200),
+          ),
+        ).toEqual({
+          kind: 'undocumented-request',
+          requestIds: [concreteReqId],
+          documentedMediaTypes: ['application/json'],
+        });
+      });
+
+      it('resolves overlapping media-type ranges to the most specific declaration', () => {
+        const format = new ThymianFormat();
+        format.addHttpTransaction(
+          requestNode({ mediaType: '*/*' }),
+          responseNode(200),
+          'src',
+        );
+        format.addHttpTransaction(
+          requestNode({ mediaType: 'application/*' }),
+          responseNode(200),
+          'src',
+        );
+        const [jsonReqId, jsonResId, jsonTransactionId] =
+          format.addHttpTransaction(requestNode(), responseNode(200), 'src');
+        const [anyReqId] = format.graph.filterNodes(
+          (_, node) => node.type === 'http-request' && node.mediaType === '*/*',
+        );
+
+        expect(
+          format.resolveTransaction(
+            sent('application/json'),
+            observedResponse(200),
+          ),
+        ).toEqual({
+          kind: 'matched',
+          transactionId: jsonTransactionId,
+          requestId: jsonReqId,
+          responseId: jsonResId,
+        });
+        expect(
+          format.resolveTransaction(sent('text/plain'), observedResponse(200)),
+        ).toMatchObject({ kind: 'matched', requestId: anyReqId });
+      });
+
+      it('treats a tie between equally specific declarations as no match', () => {
+        const format = new ThymianFormat();
+        format.addHttpTransaction(
+          requestNode({ mediaType: 'application/*', description: 'one' }),
+          responseNode(200),
+          'src',
+        );
+        format.addHttpTransaction(
+          requestNode({ mediaType: 'application/*', description: 'two' }),
+          responseNode(200),
+          'src',
+        );
+        format.addHttpTransaction(
+          requestNode({ mediaType: '*/*' }),
+          responseNode(200),
+          'src',
+        );
+
+        expect(
+          format.resolveTransaction(
+            sent('application/json'),
+            observedResponse(200),
+          ),
+        ).toEqual({ kind: 'unknown-operation' });
+      });
+
+      it('keeps a method and path ambiguous across origins unknown, even when only one documents the media type', () => {
+        const format = new ThymianFormat();
+        format.addHttpTransaction(
+          requestNode({ host: 'a.example.com' }),
+          responseNode(200),
+          'src',
+        );
+        format.addHttpTransaction(
+          requestNode({ host: 'b.example.com', mediaType: 'text/plain' }),
+          responseNode(200),
+          'src',
+        );
+
+        expect(
+          format.resolveTransaction(
+            { ...sent('text/plain'), origin: 'https://other.example.com' },
+            observedResponse(200),
+          ),
+        ).toEqual({ kind: 'unknown-operation' });
+      });
+
+      it('matches a request without a body to the first declared optional request body', () => {
+        const format = new ThymianFormat();
+        format.addHttpTransaction(
+          requestNode({ mediaType: 'application/xml', bodyRequired: true }),
+          responseNode(200),
+          'src',
+        );
+        const [jsonReqId] = format.addHttpTransaction(
+          requestNode({ bodyRequired: false }),
+          responseNode(200),
+          'src',
+        );
+        format.addHttpTransaction(
+          requestNode({ mediaType: 'text/plain', bodyRequired: false }),
+          responseNode(200),
+          'src',
+        );
+
+        for (const request of [
+          observedRequest({ headers: {} }),
+          observedRequest({ headers: { 'content-type': 'image/png' } }),
+          observedRequest({ headers: {}, body: '' }),
+        ]) {
+          expect(
+            format.resolveTransaction(request, observedResponse(200)),
+          ).toMatchObject({ kind: 'matched', requestId: jsonReqId });
+        }
+      });
+
+      it('reports a request with a body but no Content-Type as undocumented', () => {
+        const format = new ThymianFormat();
+        const [reqId] = format.addHttpTransaction(
+          requestNode({ bodyRequired: false }),
+          responseNode(200),
+          'src',
+        );
+
+        expect(
+          format.resolveTransaction(sent(undefined), observedResponse(400)),
+        ).toEqual({
+          kind: 'undocumented-request',
+          requestIds: [reqId],
+          documentedMediaTypes: ['application/json'],
+        });
+      });
+
+      it('matches a request without a body by its Content-Type when the request body is required', () => {
+        const format = new ThymianFormat();
+        const [reqId] = format.addHttpTransaction(
+          requestNode({ bodyRequired: true }),
+          responseNode(200),
+          'src',
+        );
+
+        expect(
+          format.resolveTransaction(
+            sent('application/json', ''),
+            observedResponse(200),
+          ),
+        ).toMatchObject({ kind: 'matched', requestId: reqId });
+        expect(
+          format.resolveTransaction(
+            sent('text/plain', ''),
+            observedResponse(415),
+          ),
+        ).toEqual({
+          kind: 'undocumented-request',
+          requestIds: [reqId],
+          documentedMediaTypes: ['application/json'],
+        });
+      });
+
+      it('matches a request without a body or Content-Type to the first declared node when the request body is required', () => {
+        const format = new ThymianFormat();
+        const [jsonReqId] = format.addHttpTransaction(
+          requestNode({ bodyRequired: true }),
+          responseNode(200),
+          'src',
+        );
+        format.addHttpTransaction(
+          requestNode({ mediaType: 'application/xml', bodyRequired: true }),
+          responseNode(200),
+          'src',
+        );
+
+        expect(
+          format.resolveTransaction(sent(undefined, ''), observedResponse(400)),
+        ).toMatchObject({
+          kind: 'undocumented-response',
+          requestId: jsonReqId,
+        });
+      });
     });
   });
 
