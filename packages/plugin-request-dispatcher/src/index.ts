@@ -1,7 +1,10 @@
 import { ThymianBaseError, type ThymianPlugin } from '@thymian/core';
 import PQueue from 'p-queue';
 
-import { dispatchHttpRequest } from './dispatch.js';
+import {
+  dispatchHttpRequest,
+  isRequestOriginMismatchError,
+} from './dispatch.js';
 
 export interface HttpRequestError extends Error {
   code: string;
@@ -55,6 +58,15 @@ export const dispatcherPlugin: ThymianPlugin<SamplerPluginOptions> = {
           // this action still throw — telling the caller this Transaction
           // failed — without ending the command for every Transaction after
           // it.
+
+          // Passed on as it is, already at `warn`: wrapped in
+          // RequestDispatchError below, the caller would be shown that error's
+          // message, which names neither the path nor the origin it resolved
+          // to.
+          if (isRequestOriginMismatchError(e)) {
+            return ctx.error(e);
+          }
+
           if (isHttpRequestError(e) && e.code === 'ECONNREFUSED') {
             return ctx.error(
               new ThymianBaseError(`Server ${request.origin} is unavailable.`, {

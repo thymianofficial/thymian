@@ -1,5 +1,9 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import * as http from 'node:http';
-import { join } from 'node:path';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import {
   constant,
@@ -8,11 +12,20 @@ import {
   type ThymianFormat,
 } from '@thymian/core';
 import type { OpenAPIV3_1 } from 'openapi-types';
-import { beforeAll, describe, expect, it, vitest } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vitest,
+} from 'vitest';
 import yaml from 'yaml';
 
 import {
   loadAndUpgrade,
+  loadOpenApi,
   openapiToThymianFormat,
   validateOpenApi,
 } from '../src/load-openapi.js';
@@ -1167,6 +1180,153 @@ describe('load-openapi', () => {
           'OpenAPIDereferenceError',
         );
       }
+    });
+  });
+
+  describe('spec loaded by URL', () => {
+    const marker = 'THYMIAN_LOCAL_FILE_MARKER';
+    let localDir: string;
+    let server: http.Server | undefined;
+    let requests: string[];
+
+    const specWith = (schemas: Record<string, unknown>) => ({
+      openapi: '3.1.0',
+      info: { title: 'Test', version: '1.0.0' },
+      paths: {},
+      components: { schemas },
+    });
+
+    async function serve(documents: Record<string, unknown>): Promise<string> {
+      requests = [];
+      server = http.createServer((req, res) => {
+        requests.push(req.url ?? '');
+        const document = documents[req.url ?? ''];
+
+        if (document === undefined) {
+          res.writeHead(404).end();
+          return;
+        }
+
+        res
+          .writeHead(200, { 'Content-Type': 'application/json' })
+          .end(JSON.stringify(document));
+      });
+
+      const listening = new Promise((resolve) =>
+        server?.on('listening', resolve),
+      );
+      server.listen(0, '127.0.0.1');
+      await listening;
+
+      return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    }
+
+    beforeAll(async () => {
+      // forward slashes, so that the path reads the same in a $id or $ref on every platform
+      localDir = (await mkdtemp(join(tmpdir(), 'thymian-load-openapi-')))
+        .split(sep)
+        .join('/');
+      await writeFile(join(localDir, 'conf.yaml'), `secret: ${marker}\n`);
+    });
+
+    afterEach(async () => {
+      server?.closeAllConnections();
+      await new Promise((resolve) =>
+        server ? server.close(resolve) : resolve(undefined),
+      );
+      server = undefined;
+      vitest.restoreAllMocks();
+    });
+
+    afterAll(async () => {
+      await rm(localDir, { recursive: true, force: true });
+    });
+
+    it.each([
+      [
+        'a relative $ref beside a local $id',
+        () => ({ $id: `${localDir}/x`, $ref: 'conf.yaml' }),
+      ],
+      [
+        'a relative $ref below a local $id',
+        () => ({
+          $id: `${localDir}/x`,
+          properties: { leak: { $ref: 'conf.yaml' } },
+        }),
+      ],
+      [
+        'an absolute path $ref beside a local $id',
+        () => ({ $id: '/x', $ref: `${localDir}/conf.yaml` }),
+      ],
+      ['an absolute path $ref', () => ({ $ref: `${localDir}/conf.yaml` })],
+      [
+        'a file: URL $ref',
+        () => ({ $ref: pathToFileURL(join(localDir, 'conf.yaml')).href }),
+      ],
+      [
+        'a relative $ref beside a file: URL $id',
+        () => ({
+          $id: pathToFileURL(join(localDir, 'x')).href,
+          $ref: 'conf.yaml',
+        }),
+      ],
+    ])('does not read a local file through %s', async (_, schema) => {
+      vitest.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const origin = await serve({
+        '/openapi.json': specWith({ Leak: schema() }),
+      });
+
+      const { document } = await loadOpenApi(`${origin}/openapi.json`);
+
+      expect(JSON.stringify(document)).not.toContain(marker);
+    });
+
+    it('reports a $ref to a local file as a reference that could not be loaded', async () => {
+      vitest.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const origin = await serve({
+        '/openapi.json': specWith({
+          Leak: { $id: `${localDir}/x`, $ref: 'conf.yaml' },
+        }),
+      });
+
+      await expect(
+        loadAndUpgrade(
+          `${origin}/openapi.json`,
+          process.cwd(),
+          new NoopLogger(),
+        ),
+      ).rejects.toMatchObject({
+        options: { name: 'OpenAPIDereferenceError' },
+        message:
+          "Referenced file could not be loaded: 'conf.yaml' (resolved relative to the document containing the $ref).",
+      });
+    });
+
+    it('fetches a relative $ref from the server the spec came from', async () => {
+      const origin = await serve({
+        '/api/openapi.json': specWith({
+          User: { $ref: 'schemas/user.json#/User' },
+        }),
+        '/api/schemas/user.json': {
+          User: { type: 'object', title: 'FetchedUser' },
+        },
+      });
+
+      const { document } = await loadOpenApi(`${origin}/api/openapi.json`);
+
+      expect(requests).toEqual(['/api/openapi.json', '/api/schemas/user.json']);
+      expect(JSON.stringify(document)).toContain('FetchedUser');
+    });
+
+    it('still reads a relative file $ref of a spec loaded from a local file', async () => {
+      await writeFile(
+        join(localDir, 'openapi.json'),
+        JSON.stringify(specWith({ Conf: { $ref: 'conf.yaml' } })),
+      );
+
+      const { document } = await loadOpenApi(join(localDir, 'openapi.json'));
+
+      expect(JSON.stringify(document)).toContain(marker);
     });
   });
 

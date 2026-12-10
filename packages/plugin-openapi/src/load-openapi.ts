@@ -248,7 +248,14 @@ export async function loadOpenApi(
     },
     externalRefs,
   );
-  const plugins = [parseJson(), parseYaml(), loaders.files, loaders.urls];
+  // A spec loaded by URL gets no file loader, so nothing in a remote document can make the bundler
+  // read a local file (GHSA-m3jg-q4h4-hxv6).
+  const plugins = [
+    parseJson(),
+    parseYaml(),
+    ...(isUrlValue ? [] : [loaders.files]),
+    loaders.urls,
+  ];
 
   try {
     return {
