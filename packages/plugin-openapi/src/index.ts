@@ -11,6 +11,13 @@ import type { OpenAPI } from 'openapi-types';
 
 import { loadAndTransform, validateOpenApi } from './load-openapi.js';
 import type { ServerInfo } from './processors/extract-server-info.js';
+import type { ExternalRefOptions } from './ref-loaders.js';
+
+export type { ExternalRefOptions } from './ref-loaders.js';
+
+export type OpenApiPluginOptions = {
+  externalRefs?: ExternalRefOptions;
+};
 
 declare module '@thymian/core' {
   interface ThymianHttpRequest {
@@ -61,16 +68,68 @@ export const defaultServerInfo: ServerInfo = {
   basePath: '',
 };
 
-export const openApiPlugin: ThymianPlugin = {
+export const openApiPlugin: ThymianPlugin<OpenApiPluginOptions> = {
   name: '@thymian/plugin-openapi',
   version: '0.x',
+  options: {
+    type: 'object',
+    nullable: true,
+    properties: {
+      externalRefs: {
+        type: 'object',
+        nullable: true,
+        additionalProperties: false,
+        description:
+          'Limits on the files and URLs a $ref in an OpenAPI document may load. The document passed with --spec is always loaded; these limits apply to what it references.',
+        properties: {
+          allowedDirectories: {
+            type: 'array',
+            nullable: true,
+            items: { type: 'string' },
+            description:
+              'Directories a file $ref may resolve into, besides the working directory and the directory of the referencing --spec file. Relative entries resolve against the working directory. Defaults to [].',
+          },
+          allowedOrigins: {
+            type: 'array',
+            nullable: true,
+            items: { type: 'string' },
+            description:
+              'Origins (scheme://host[:port]) a URL $ref may be fetched from, besides the origin of a --spec URL. Every redirect must stay on an allowed origin. Defaults to [], so URL $refs are refused.',
+          },
+          maxSize: {
+            type: 'integer',
+            minimum: 1,
+            nullable: true,
+            description:
+              'Largest referenced file or response body in bytes. Defaults to 33554432 (32 MiB).',
+          },
+          timeout: {
+            type: 'integer',
+            minimum: 1,
+            nullable: true,
+            description:
+              'Milliseconds a URL $ref may take, redirects and body included. Defaults to 10000.',
+          },
+          maxRedirects: {
+            type: 'integer',
+            minimum: 0,
+            nullable: true,
+            description: 'Redirects a URL $ref may follow. Defaults to 5.',
+          },
+        },
+      },
+    },
+  },
   plugin: async (emitter, logger, opts) => {
+    const externalRefs = opts.externalRefs ?? {};
+
     emitter.onAction('openapi.transform', async ({ content, filter }, ctx) => {
       const [, thymianFormat] = await loadAndTransform(content, {
         logger,
         serverInfo: defaultServerInfo,
         cwd: opts.cwd,
         filter: filter ?? constant(true),
+        externalRefs,
       });
 
       ctx.reply(thymianFormat.export());
@@ -114,6 +173,7 @@ export const openApiPlugin: ThymianPlugin = {
               cwd: opts.cwd,
               filter: constant(true),
               validateSpecs,
+              externalRefs,
             },
           );
           format = thymianFormat;
@@ -152,6 +212,7 @@ export const openApiPlugin: ThymianPlugin = {
             cwd: opts.cwd,
             logger,
             sourceName: description.sourceName,
+            externalRefs,
           }),
         );
       }
