@@ -8,10 +8,12 @@ import {
   isTestableTransaction,
   type Logger,
   serializeRequest,
+  ThymianBaseError,
   ThymianFormat,
   type ThymianHttpTransaction,
 } from '@thymian/core';
 
+import { isUnsupportedContentTypeError } from '../generation/unsampled-body.js';
 import type { Selector } from '../selectors/selector.js';
 import { defaultResponseSeedError } from '../selectors/selector-errors.js';
 import { TransactionCatalog } from '../selectors/transaction-catalog.js';
@@ -366,6 +368,33 @@ export class HookRunner {
   }
 
   /**
+   * The generated request a seed starts from.
+   *
+   * A seed whose body the sampler cannot generate raises the same
+   * `UnsupportedContentTypeError` the run would, so the calling Transaction is
+   * skipped rather than errored (ADR-0024). Its message gains the seed's
+   * Selector: every surface names the *calling* Transaction, and "this
+   * selector" would otherwise point at the wrong one.
+   */
+  private async sampleSeed(
+    selector: Selector,
+    transaction: ThymianHttpTransaction,
+  ): Promise<HttpRequestTemplate> {
+    try {
+      return await this.ports.sampleRequest(transaction);
+    } catch (e) {
+      if (isUnsupportedContentTypeError(e)) {
+        throw new ThymianBaseError(
+          `The seed "${selector}" cannot be sent: ${e.message}`,
+          { ...e.options, name: e.name },
+        );
+      }
+
+      throw e;
+    }
+  }
+
+  /**
    * Send a request to another Transaction, addressed by its Selector.
    *
    * By default the nested request runs the target's own
@@ -393,7 +422,7 @@ export class HookRunner {
 
     const nested: SelectorChain = [...chain, selector];
     const template = applyArgs(
-      await this.ports.sampleRequest(transaction),
+      await this.sampleSeed(selector, transaction),
       args,
     );
 

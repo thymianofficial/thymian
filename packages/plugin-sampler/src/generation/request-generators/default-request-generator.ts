@@ -9,6 +9,10 @@ import type {
   HttpRequestSample,
 } from '../../http-request-sample.js';
 import type { ContentSourceGenerator } from '../content-source-generator.js';
+import {
+  isUnsupportedContentTypeError,
+  unsampledBodyReason,
+} from '../unsampled-body.js';
 
 export class DefaultRequestGenerator {
   constructor(
@@ -34,10 +38,24 @@ export class DefaultRequestGenerator {
     };
 
     if (this.shouldGenerateBody() && this.transaction.thymianReq.body) {
-      requestSample.body = await this.contentGenerator.generate(
-        this.transaction.thymianReq.mediaType,
-        this.transaction.thymianReq.body,
-      );
+      const { mediaType, body } = this.transaction.thymianReq;
+
+      // Left out and remembered rather than raised: a body no strategy can
+      // generate is one Transaction's problem, and raising it here ended the
+      // whole projection — every command — on the first such body (ADR-0024).
+      // Whether it is still a problem is decided after `defineSample` ran.
+      try {
+        requestSample.body = await this.contentGenerator.generate(
+          mediaType,
+          body,
+        );
+      } catch (e) {
+        if (!isUnsupportedContentTypeError(e)) {
+          throw e;
+        }
+
+        requestSample.unsampledBody = unsampledBodyReason(mediaType);
+      }
     }
 
     return requestSample;

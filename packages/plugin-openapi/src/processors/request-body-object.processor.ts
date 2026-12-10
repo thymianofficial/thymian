@@ -41,56 +41,55 @@ export function processRequestBodyObjet(
     ];
   }
 
-  return (
-    Object.entries(requestBodyObject.content ?? {})
-      // form encoded content as well as multipart types are very complex to handle and will be skipped at first
-      .filter(
-        ([mediaType]) =>
-          !/^multipart\/.*/i.test(mediaType) &&
-          mediaType !== 'application/x-www-form-urlencoded',
-      )
-      .map(([mediaType, mediaTypeObject]) => {
-        const isMultipart = /^multipart\/.*/i.test(mediaType);
-        const addEncoding =
-          mediaType === 'application/x-www-form-urlencoded' || isMultipart;
+  // Every declared media type is a request node, multipart and form ones
+  // included: a recorded upload must match the Operation that documents it.
+  // Neither is validated or sampled yet — the request-body rule skips them and
+  // the sampler leaves a body it cannot generate to a `defineSample` hook — so
+  // the `encoding` the description gives is kept for whoever does.
+  return Object.entries(requestBodyObject.content ?? {}).map(
+    ([mediaType, mediaTypeObject]) => {
+      const isMultipart = /^multipart\/.*/i.test(mediaType);
+      const addEncoding =
+        mediaType === 'application/x-www-form-urlencoded' || isMultipart;
 
-        const { schema } = processMediaTypeObject(
-          mediaTypeObject,
-          document,
-          addEncoding,
-          isMultipart,
-        );
+      const { schema, encoding } = processMediaTypeObject(
+        mediaTypeObject,
+        document,
+        addEncoding,
+        isMultipart,
+      );
 
-        const sourceLocation = locMapper.locationForOperation(
-          context.pathTemplate,
-          context.method,
-        );
+      const sourceLocation = locMapper.locationForOperation(
+        context.pathTemplate,
+        context.method,
+      );
 
-        return {
-          type: 'http-request',
-          host: context.host,
-          port: context.port,
-          protocol: context.protocol,
-          path: context.path,
-          method: context.method,
-          description: requestBodyObject.description,
-          bodyRequired: requestBodyObject.required ?? false,
-          body: schema,
-          mediaType,
-          extensions: {
-            openapi: {
-              operationId: context.operationId,
-            },
+      return {
+        type: 'http-request',
+        host: context.host,
+        port: context.port,
+        protocol: context.protocol,
+        path: context.path,
+        method: context.method,
+        description: requestBodyObject.description,
+        bodyRequired: requestBodyObject.required ?? false,
+        body: schema,
+        mediaType,
+        ...(encoding ? { encoding } : {}),
+        extensions: {
+          openapi: {
+            operationId: context.operationId,
           },
-          sourceLocation,
-          queryParameters: parameters.queryParameters,
-          cookies: parameters.cookies,
-          pathParameters: parameters.pathParameters,
-          headers: {
-            ...parameters.headers,
-            // ...headers, TODO
-          },
-        } satisfies PartialBy<ThymianHttpRequest, 'label' | 'sourceName'>;
-      })
+        },
+        sourceLocation,
+        queryParameters: parameters.queryParameters,
+        cookies: parameters.cookies,
+        pathParameters: parameters.pathParameters,
+        headers: {
+          ...parameters.headers,
+          // ...headers, TODO
+        },
+      } satisfies PartialBy<ThymianHttpRequest, 'label' | 'sourceName'>;
+    },
   );
 }
