@@ -61,6 +61,11 @@ export function runRequests<
         );
       }
 
+      // A body Thymian cannot validate skips the case, but only once the whole
+      // step has run: a later transaction may still fail it, and a failure
+      // outranks a skip. The reason is the first skip's message.
+      let skipReason: string | undefined;
+
       for (const [transactionIdx, transaction] of step.transactions.entries()) {
         if (options.origin) {
           transaction.requestTemplate = {
@@ -297,27 +302,37 @@ export function runRequests<
             );
           }
 
+          for (const r of results) {
+            if (r.type === 'assertion-failure') {
+              r.transaction = transaction.source;
+            }
+
+            if (r.type === 'assertion-failure' || r.type === 'skip') {
+              // Tag the result with its position so the report can trace it
+              // back to the exact step and HTTP transaction (mirrors
+              // expectForTransactions). Without a location, buildTestStep
+              // can't associate the detail with a step and drops it.
+              r.location = { stepIdx, transactionIdx };
+            }
+          }
+
           const valid = !results.some((r) => r.type === 'assertion-failure');
 
           if (!valid) {
-            current.results.push(
-              ...results.map((r) => {
-                if (r.type === 'assertion-failure') {
-                  r.transaction = transaction.source;
-                  // Tag the failure with its position so the report can trace it
-                  // back to the exact step and HTTP transaction (mirrors
-                  // expectForTransactions). Without a location, buildTestStep
-                  // can't associate the detail with a step and drops it.
-                  r.location = { stepIdx, transactionIdx };
-                }
-
-                return r;
-              }),
-            );
+            current.results.push(...results);
 
             return ctx.fail(current);
           }
+
+          const skips = results.filter((r) => r.type === 'skip');
+
+          current.results.push(...skips);
+          skipReason ??= skips[0]?.message;
         }
+      }
+
+      if (skipReason !== undefined) {
+        return ctx.skip(current, skipReason);
       }
     } else {
       ctx.logger.warn(
