@@ -61,10 +61,11 @@ is not a failure: it never changes the exit status ([ADR-0015](0015-cli-exit-sta
   `ctx.httpTest` pipeline has no `appliesTo` and is never `notApplicable`.
 - **The reason says why.** A rule-level `notApplicable` names one of two causes: the input
   has no transaction the rule applies to, or `skipOrigins` excluded every one that it did.
-- **Its subject, in `Test`.** A `TestCaseExecution` with `steps: []` and a name saying what
-  was empty. The model is not changed for it. `Lint` and `Analyze` decide their own subject
-  when they adopt this decision: a custom location, or a new location variant for the whole
-  input.
+- **Its subject.** In `Test`, a `TestCaseExecution` with `steps: []` and a name saying what
+  was empty. In `Lint` and `Analyze`, a `custom` location whose value is that same name, so
+  every context shows one heading for it. Neither the model nor the report schema changes for
+  it: there every `notApplicable` is rule-level, so the status alone marks it, and a location
+  variant for the whole input would widen the schema a second time.
 - **Rendering.** A `notApplicable` with a reason gets a row with that reason: the rule-level
   one, and a case-level one, which takes the row ADR-0028's skip had. A case-level one
   without a reason is counted only, and is hidden under `rule`/`severity` grouping the way
@@ -123,6 +124,7 @@ is not a failure: it never changes the exit status ([ADR-0015](0015-cli-exit-sta
 
 ## Status History
 
-| Date       | Status   | Notes                       |
-| ---------- | -------- | --------------------------- |
-| 2026-11-23 | Accepted | Initial draft (ticket #780) |
+| Date       | Status   | Notes                                                                      |
+| ---------- | -------- | -------------------------------------------------------------------------- |
+| 2026-11-23 | Accepted | Initial draft (ticket #780)                                                |
+| 2026-12-11 | Accepted | Subject in `Lint` and `Analyze` settled: a `custom` location (ticket #796) |
