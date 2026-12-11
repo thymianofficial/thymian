@@ -50,6 +50,7 @@ vi.mock('@thymian/core', async () => {
     public ready = vi.fn(async () => undefined);
     public close = vi.fn(async () => undefined);
     public register = vi.fn();
+    public plugins: unknown[] = [];
     public run = vi.fn(async (fn: () => Promise<unknown>) => fn());
     public lint = vi.fn(async (input: unknown) => {
       mockState.lintInput = input;
@@ -71,7 +72,9 @@ vi.mock('@thymian/core', async () => {
   };
 });
 
+import ShowConfig from '../../src/commands/config/show.js';
 import Lint from '../../src/commands/lint.js';
+import ListPlugins from '../../src/commands/plugins/list.js';
 import Validate from '../../src/commands/validate.js';
 import { loadOclifConfig } from '../support/oclif-config.js';
 
@@ -466,6 +469,80 @@ describe('config resolution chain (integration)', () => {
         expect.stringContaining('thymian generate config'),
       );
       expect(mockState.runCalled).toBe(false);
+    });
+  });
+  // -------------------------------------------------------
+  // Commands that do not need a specification
+  // -------------------------------------------------------
+  describe('commands without a specification', () => {
+    let emptyDir: string;
+
+    beforeEach(() => {
+      emptyDir = join(tmpDir, 'no-spec-needed');
+      if (existsSync(emptyDir)) {
+        rmSync(emptyDir, { recursive: true });
+      }
+      mkdirSync(emptyDir, { recursive: true });
+    });
+
+    it('plugins list runs in a folder with no config and no spec', async () => {
+      const { error } = await captureOutput(async () => {
+        await ListPlugins.run(
+          ['--cwd', emptyDir, '--no-autoload'],
+          oclifConfig,
+        );
+      });
+
+      expect(error).toBeUndefined();
+      expect(exitSpy).not.toHaveBeenCalledWith(2);
+      expect(ux.stderr).not.toHaveBeenCalledWith(
+        expect.stringContaining('No specification found'),
+      );
+    });
+
+    it('config show prints an empty specifications list in a folder with no config and no spec', async () => {
+      const { error, stdout } = await captureOutput(async () => {
+        await ShowConfig.run(
+          ['--cwd', emptyDir, '--yaml', '--no-autoload'],
+          oclifConfig,
+        );
+      });
+
+      expect(error).toBeUndefined();
+      expect(exitSpy).not.toHaveBeenCalledWith(2);
+      expect(ux.stderr).not.toHaveBeenCalledWith(
+        expect.stringContaining('No specification found'),
+      );
+      expect(stdout).toContain('specifications: []');
+    });
+
+    it('config show does not mention an unconfigured spec file in the folder', async () => {
+      writeFileSync(
+        join(emptyDir, 'openapi.yaml'),
+        [
+          'openapi: 3.1.0',
+          'info:',
+          '  title: Found',
+          "  version: '1'",
+          'paths: {}',
+        ].join('\n'),
+      );
+
+      const { error, stdout, stderr } = await captureOutput(async () => {
+        await ShowConfig.run(
+          ['--cwd', emptyDir, '--yaml', '--no-autoload'],
+          oclifConfig,
+        );
+      });
+
+      expect(error).toBeUndefined();
+      expect(exitSpy).not.toHaveBeenCalledWith(2);
+      expect(stdout).toContain('specifications: []');
+      expect(stdout).not.toContain('openapi.yaml');
+      expect(stderr).not.toContain('openapi.yaml');
+      expect(ux.stderr).not.toHaveBeenCalledWith(
+        expect.stringContaining('openapi.yaml'),
+      );
     });
   });
 });
