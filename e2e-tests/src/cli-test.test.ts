@@ -387,7 +387,12 @@ describe('thymian test', () => {
     });
 
     expect(result.exitCode).toBe(2);
-    expect(result.output).toMatch(/No specification/i);
+    expect(result.stderr).toContain('No specification found');
+    // Where it searched, and both ways to fix it.
+    expect(result.stderr).toContain('thymian.config.yaml');
+    expect(result.stderr).toContain('or its subdirectories');
+    expect(result.stderr).toContain('thymian test --spec');
+    expect(result.stderr).toContain('thymian generate config');
   }, 180_000);
 
   // ─── Config-based targetUrl ───────────────────────────────────────

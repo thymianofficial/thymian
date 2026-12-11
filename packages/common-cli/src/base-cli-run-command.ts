@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { inspect } from 'node:util';
 
 import { Command, Flags, Interfaces, settings, ux } from '@oclif/core';
@@ -38,11 +40,15 @@ import { deepSet, optionFlag } from './flags/option-flag.js';
 import { ruleSetFlag } from './flags/rule-set-flag.js';
 import { specFlag } from './flags/spec-flag.js';
 import { trafficFlag } from './flags/traffic-flag.js';
-import { getConfig } from './get-config.js';
+import { configFilePath, getConfig } from './get-config.js';
 import type { ThymianSpecSearchResult } from './hooks/spec-search-hook.js';
 import type { ThymianTrafficSearchResult } from './hooks/traffic-search-hook.js';
 import type { ThymianConfig } from './thymian-config.js';
 import { writeErrorRecord } from './write-error-record.js';
+
+/** The tutorial section on recording traffic, named when none was found. */
+const RECORD_TRAFFIC_DOCS_URL =
+  'https://thymian.dev/tutorials/thymian-analyze-workflow/#record-a-har-file-in-your-browser';
 
 const PLUGIN_LOAD_ERROR_REF =
   'https://thymian.dev/references/errors/plugin-load-error/';
@@ -273,9 +279,23 @@ export abstract class BaseCliRunCommand<
         this.exit(2);
       } else {
         // Step F: No specifications found anywhere
+        const configFile = configFilePath({
+          configPath: this.flags.config,
+          cwd: this.flags.cwd,
+        });
+
+        ux.stderr('No specification found.');
         ux.stderr(
-          'No specification found. Provide a specification with --spec or create a configuration file.\n',
+          existsSync(configFile)
+            ? `  - The config file ${configFile} lists no specification.`
+            : `  - No config file at ${configFile}.`,
         );
+        ux.stderr(
+          `  - No specification files in ${resolve(this.flags.cwd)} or its subdirectories.\n`,
+        );
+        ux.stderr('Rerun with --spec to name a specification, for example:\n');
+        ux.stderr(`  $ thymian ${this.id} --spec openapi:./openapi.yaml\n`);
+        ux.stderr('Or generate a reusable config:\n');
         ux.stderr('  $ thymian generate config\n');
         this.exit(2);
       }
@@ -317,8 +337,13 @@ export abstract class BaseCliRunCommand<
         this.exit(2);
       } else {
         ux.stderr(
-          'No traffic found. Provide traffic with --traffic or add it to your configuration file.\n',
+          'No traffic found. Provide traffic with --traffic or add it to your configuration file, for example:\n',
         );
+        ux.stderr(`  $ thymian ${this.id} --traffic har:./traffic.har\n`);
+        ux.stderr(
+          'To record a HAR file, open your browser\'s DevTools, load the pages that call your API, and choose "Save all as HAR" in the Network tab.',
+        );
+        ux.stderr(`See ${RECORD_TRAFFIC_DOCS_URL}`);
         this.exit(2);
       }
     }
