@@ -2,8 +2,11 @@ import { isRecord } from '@thymian/core';
 
 /**
  * Where a schema nests another schema, by the shape of the position. Every
- * walk over a schema goes through {@link mapSubschemas}, which reads this
+ * preparation pass walks through {@link mapSubschemas}, which reads this
  * table, so adding a keyword here is the one edit that teaches all of them.
+ * Two walks do not: `reflectExamples` decides for itself which edges carry
+ * examples, and `toDraft07` rewrites `$ref` blindly, literals included, for
+ * the reason its comment gives.
  *
  * A walk has to be keyword-aware rather than a blind key filter: `id` is a
  * name keyword in a SCHEMA position and an ordinary property NAME inside
@@ -45,16 +48,13 @@ const NESTED_SCHEMA = {
 
 /**
  * A copy of `node` with `fn` applied to each of its immediate subschemas, at
- * every position {@link NESTED_SCHEMA} names. It does not recurse: a pass does
+ * every position the position table names. It does not recurse: a pass does
  * its own rewrite of a node, where it sees the siblings, and recurses by
  * handing itself in as `fn`.
  *
  * A node that is not an object (`true`, `false`, an array) is returned as is.
  */
-export function mapSubschemas(
-  node: unknown,
-  fn: (schema: unknown) => unknown,
-): unknown {
+export function mapSubschemas<T>(node: T, fn: (schema: unknown) => unknown): T {
   if (!isRecord(node)) {
     return node;
   }
@@ -85,5 +85,5 @@ export function mapSubschemas(
     }
   }
 
-  return out;
+  return out as T;
 }

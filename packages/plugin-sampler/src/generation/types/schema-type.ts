@@ -37,7 +37,7 @@ const UNKNOWN: GeneratedType = { declarations: [], type: 'unknown' };
  * A tuple is translated too, see {@link tupleToDraft07}.
  */
 function toDraft07(schema: unknown): unknown {
-  return translateNode(refsToDefinitions(schema));
+  return nodesToDraft07(refsToDefinitions(schema));
 }
 
 /** Points every `$ref` string at `definitions`, at any depth. */
@@ -93,12 +93,12 @@ function tupleToDraft07(node: Record<string, unknown>): void {
  * The positional half of {@link toDraft07}: walks the 2020-12 shape first and
  * translates each node after its subschemas.
  */
-function translateNode(input: unknown): unknown {
+function nodesToDraft07(input: unknown): unknown {
   if (!isRecord(input)) {
     return input;
   }
 
-  const walked = mapSubschemas(input, translateNode) as Record<string, unknown>;
+  const walked = mapSubschemas(input, nodesToDraft07);
   const out: Record<string, unknown> = {};
 
   for (const [key, value] of Object.entries(walked)) {
@@ -107,8 +107,9 @@ function translateNode(input: unknown): unknown {
 
   tupleToDraft07(out);
 
-  // A top-level `$ref` beside `definitions` is what a description produces when
-  // a body is exactly one named schema, and the emitter cannot compile that
+  // A `$ref` beside `definitions` (checked at every node, met in practice at
+  // the root) is what a description produces when a body is exactly one named
+  // schema, and the emitter cannot compile that
   // shape: wrapping the reference in an `allOf` says the same thing in a shape
   // it can.
   if ('$ref' in out && 'definitions' in out) {
