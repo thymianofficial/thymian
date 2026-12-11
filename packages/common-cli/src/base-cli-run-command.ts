@@ -33,6 +33,12 @@ import { ruleSetFlag } from './flags/rule-set-flag.js';
 import { specFlag } from './flags/spec-flag.js';
 import { trafficFlag } from './flags/traffic-flag.js';
 import { getConfig } from './get-config.js';
+import {
+  deriveOutcome,
+  emitNextSteps,
+  type PassedFlags,
+  passedFlags,
+} from './hooks/next-steps-hook.js';
 import type { ThymianSpecSearchResult } from './hooks/spec-search-hook.js';
 import type { ThymianTrafficSearchResult } from './hooks/traffic-search-hook.js';
 import type { ThymianConfig } from './thymian-config.js';
@@ -97,6 +103,13 @@ export abstract class BaseCliRunCommand<
    * via --traffic flag → config → thymian.traffic-search hook → guidance.
    */
   static requiresTraffic = false;
+
+  /**
+   * Whether this command is an evaluation, whose Outcome is `clean-run`,
+   * `findings` or `tool-error` rather than `succeeded` or `failed`. Set by
+   * `lint`, `test`, `analyze`, `report convert` and `report merge`.
+   */
+  static isEvaluation = false;
 
   static override baseFlags = {
     verbose: Flags.boolean({
@@ -199,6 +212,9 @@ export abstract class BaseCliRunCommand<
   protected feedback?: Feedback;
   protected errorCache?: ErrorCache;
 
+  /** The flags the user passed on this run, once they are parsed. */
+  private passedFlags: PassedFlags = {};
+
   /**
    * Whether guidance output is enabled for this command run.
    * Resolved from `--guidance`/`--no-guidance` flag with TTY auto-detection fallback.
@@ -210,7 +226,7 @@ export abstract class BaseCliRunCommand<
 
     this.errorCache = ErrorCache.forCommand(this);
 
-    const { args, flags } = await this.parse({
+    const { args, flags, metadata } = await this.parse({
       flags: this.ctor.flags,
       baseFlags: (super.ctor as typeof BaseCliRunCommand).baseFlags,
       enableJsonFlag: this.ctor.enableJsonFlag,
@@ -219,6 +235,7 @@ export abstract class BaseCliRunCommand<
     });
     this.flags = flags as CommandFlags<T>;
     this.args = args as CommandArgs<T>;
+    this.passedFlags = passedFlags(flags, metadata);
     this.flags.debug = settings.debug || this.flags.debug;
 
     this.guidanceEnabled = this.flags.guidance ?? Boolean(process.stderr.isTTY);
@@ -376,6 +393,27 @@ export abstract class BaseCliRunCommand<
     }
 
     return super.catch(err);
+  }
+
+  /**
+   * oclif calls `finally()` after `catch()` on every run, a failed one
+   * included, which is why the end of a command is signalled here. oclif
+   * gives every run an id, though the type allows none.
+   */
+  protected override async finally(err: Error | undefined): Promise<void> {
+    if (this.id !== undefined) {
+      await emitNextSteps(this, {
+        commandId: this.id,
+        outcome: deriveOutcome(
+          (this.ctor as typeof BaseCliRunCommand).isEvaluation,
+          err,
+          process.exitCode,
+        ),
+        flags: this.passedFlags,
+      });
+    }
+
+    return super.finally(err);
   }
 
   protected printStackTraces(err: unknown): void {
