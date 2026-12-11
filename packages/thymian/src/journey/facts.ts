@@ -132,38 +132,42 @@ export const FACT_EVALUATORS: { [F in FactName]: FactEvaluator } = {
   'config-present': async (session) =>
     (await session.config()).kind !== 'absent',
 
+  // A passed flag needs no config, so it holds even when the config does not
+  // load. What comes from the config, or stands in for it, does not.
   'specification-found': async (session) => {
-    const config = await loadedConfig(session);
-
-    if (config === null) {
-      return false;
+    if (hasEntries(session.context.flags.spec)) {
+      return true;
     }
 
+    const config = await loadedConfig(session);
+
     return (
-      hasEntries(session.context.flags.spec) ||
-      hasEntries(config?.specifications) ||
-      (await session.context.searchSpecifications(session.cwd))
+      config !== null &&
+      (hasEntries(config?.specifications) ||
+        (await session.context.searchSpecifications(session.cwd)))
     );
   },
 
   'traffic-source-configured': async (session) => {
+    if (hasEntries(session.context.flags.traffic)) {
+      return true;
+    }
+
     const config = await loadedConfig(session);
 
-    return (
-      config !== null &&
-      (hasEntries(session.context.flags.traffic) || hasEntries(config?.traffic))
-    );
+    return config !== null && hasEntries(config?.traffic);
   },
 
   'target-api-configured': async (session) => {
-    const config = await loadedConfig(session);
     const passed = session.context.flags['target-url'];
 
-    return (
-      config !== null &&
-      ((typeof passed === 'string' && passed.length > 0) ||
-        Boolean(config?.targetUrl))
-    );
+    if (typeof passed === 'string' && passed.length > 0) {
+      return true;
+    }
+
+    const config = await loadedConfig(session);
+
+    return config !== null && Boolean(config?.targetUrl);
   },
 
   // Where `sampler init` writes the hooks: `<root>/hooks`, with the root at

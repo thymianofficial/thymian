@@ -93,4 +93,22 @@ describe('the Journey', () => {
       ).toBe(true);
     }
   });
+
+  it('marks as evaluations exactly the command classes its Steps call evaluations', async () => {
+    const own = STEPS.filter(
+      (step) => step.kind === 'command' && definedCommands.has(step.id),
+    ).filter((step) => !step.id.startsWith('sampler:'));
+
+    for (const step of own) {
+      const module = await import(
+        /* @vite-ignore */
+        join(packages, 'thymian', 'src', 'commands', ...step.id.split(':')) +
+          '.ts'
+      );
+
+      expect(module.default.isEvaluation, step.id).toBe(
+        'evaluation' in step && step.evaluation,
+      );
+    }
+  });
 });

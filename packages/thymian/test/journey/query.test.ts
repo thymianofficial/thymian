@@ -118,9 +118,32 @@ describe('Next Steps from Start', () => {
     withConfig('specifications: [\n');
     withSamplerHooks();
 
+    expect(lines(await ask('start'))).toEqual([
+      'thymian validate',
+      'start-api',
+      'record-traffic',
+    ]);
+  });
+
+  it('with a config that does not load, still counts the flags the user passed', async () => {
+    withConfig('specifications: [\n');
+
     expect(
-      lines(await ask('start', { flags: { 'target-url': 'http://api' } })),
-    ).toEqual(['thymian validate', 'start-api', 'record-traffic']);
+      lines(
+        await ask('start', {
+          flags: {
+            spec: [{ type: 'openapi', location: './api.yaml' }],
+            'target-url': 'http://localhost:3000',
+          },
+        }),
+      ),
+    ).toEqual([
+      'thymian validate',
+      'record-traffic',
+      'thymian lint',
+      'thymian test',
+      'thymian sampler init',
+    ]);
   });
 
   it('with a config that fails the schema, also counts it as present but not loaded', async () => {
