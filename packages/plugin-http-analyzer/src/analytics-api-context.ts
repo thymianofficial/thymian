@@ -7,6 +7,7 @@ import {
   type CommonHttpRequest,
   type CommonHttpResponse,
   type CommonHttpRuleCriteria,
+  constant,
   createRegExpFromOriginWildcard,
   expandHttpParticipantRoles,
   type GroupedCommonHttpRuleCriteria,
@@ -24,6 +25,7 @@ import {
   type Logger,
   matchesOrigin,
   not,
+  NOT_APPLICABLE_REASONS,
   or,
   type RuleFnResult,
   type RuleViolationGroupLocation,
@@ -34,6 +36,22 @@ import {
 } from '@thymian/core';
 
 import type { HttpTransactionRepository } from './db/http-transaction-repository.js';
+
+/** What the analytics context recorded while one rule ran. */
+export type HttpAnalyzerRuleDiagnostics = {
+  /**
+   * Set when no rule-context call's `appliesTo` accepted a recorded
+   * transaction, including when the rule made no call at all (ADR-0030).
+   */
+  notApplicable?: { reason: string };
+};
+
+function hasAny(rows: Iterable<unknown>): boolean {
+  for (const _ of rows) {
+    return true;
+  }
+  return false;
+}
 
 export interface AnalyticsApiContextOptions {
   repository: HttpTransactionRepository;
@@ -81,12 +99,16 @@ function legacyOptionsToObject(
   };
 }
 
-export class AnalyticsApiContext implements AnalyzeContext {
+export class AnalyticsApiContext implements AnalyzeContext<HttpAnalyzerRuleDiagnostics> {
   readonly repository: HttpTransactionRepository;
   readonly format: ThymianFormat;
   private readonly logger: Logger;
   private readonly roles?: HttpParticipantRole[];
   private readonly skippedOrigins: string[];
+  /** The `appliesTo` of every filtered call, to tell the cause of "applied to nothing". */
+  private readonly calledAppliesTo: HttpFilterExpression[] = [];
+  /** Whether any call's `appliesTo` accepted at least one recorded transaction. */
+  private acceptedAny = false;
 
   constructor(options: AnalyticsApiContextOptions);
   constructor(
@@ -157,8 +179,94 @@ export class AnalyticsApiContext implements AnalyzeContext {
     });
   }
 
-  getRuleExecutionDiagnostics(): undefined {
-    return undefined;
+  getRuleExecutionDiagnostics(): HttpAnalyzerRuleDiagnostics {
+    return this.acceptedAny
+      ? {}
+      : { notApplicable: { reason: this.notApplicableReason() } };
+  }
+
+  /**
+   * Records that a call stated `appliesTo` and whether it accepted a recorded
+   * transaction. `appliesTo` is `undefined` for a call that states none.
+   */
+  private record(
+    appliesTo: HttpFilterExpression | undefined,
+    accepted: boolean,
+  ): void {
+    if (appliesTo !== undefined) {
+      this.calledAppliesTo.push(appliesTo);
+    }
+    if (accepted) {
+      this.acceptedAny = true;
+    }
+  }
+
+  /**
+   * Records a filtered call. With a function `violatedWhen` the rows read are
+   * those `appliesTo` accepted. With a filter `violatedWhen` they are only
+   * those it also violated, so when none came back `appliesTo` is asked alone.
+   * The one-argument positional form's filter is its `appliesTo`.
+   */
+  private recordFiltered(
+    appliesTo: HttpFilterExpression,
+    violatedWhen: unknown,
+    readAny: boolean,
+  ): void {
+    this.record(
+      appliesTo,
+      readAny ||
+        (typeof violatedWhen !== 'function' &&
+          violatedWhen !== appliesTo &&
+          !this.acceptedAny &&
+          this.accepts(appliesTo)),
+    );
+  }
+
+  /**
+   * Whether `appliesTo` accepts a recorded transaction, with the rule's roles
+   * and, unless `withSkippedOrigins` is false, the `skipOrigins` exclusion.
+   */
+  private accepts(
+    appliesTo: HttpFilterExpression,
+    withSkippedOrigins = true,
+  ): boolean {
+    return hasAny(
+      this.repository.readTransactionsByHttpFilter(
+        withSkippedOrigins ? this.addOriginsToFilter(appliesTo) : appliesTo,
+        this.roles,
+      ),
+    );
+  }
+
+  /**
+   * Why the rule applied to nothing: `skipOrigins` excluded every match when
+   * one of its `appliesTo` accepts a recorded transaction without the origin
+   * exclusion. Only evaluated for a rule that applied to nothing.
+   */
+  private notApplicableReason(): string {
+    if (this.skippedOrigins.length === 0) {
+      return NOT_APPLICABLE_REASONS.noTransaction;
+    }
+
+    // With no filtered call to ask, the one thing known is whether the
+    // exclusion left any recorded transaction at all.
+    const excluded =
+      this.calledAppliesTo.length === 0
+        ? hasAny(
+            this.repository.readTransactionsByHttpFilter(constant(true)),
+          ) &&
+          !hasAny(
+            this.repository.readTransactionsByHttpFilter(
+              this.addOriginsToFilter(constant(true)),
+            ),
+          )
+        : this.calledAppliesTo.some((appliesTo) =>
+            this.accepts(appliesTo, false),
+          );
+
+    return excluded
+      ? NOT_APPLICABLE_REASONS.skipOrigins
+      : NOT_APPLICABLE_REASONS.noTransaction;
   }
 
   private addOriginsToFilter(
@@ -256,6 +364,8 @@ export class AnalyticsApiContext implements AnalyzeContext {
 
     const results: RuleFnResult[] = [];
 
+    let readAny = false;
+
     for (const {
       request,
       response,
@@ -263,6 +373,7 @@ export class AnalyticsApiContext implements AnalyzeContext {
       finalFilter,
       this.roles,
     )) {
+      readAny = true;
       const label = httpTransactionToLabel(request.data, response.data);
       results.push(
         ...validateFn(
@@ -278,6 +389,8 @@ export class AnalyticsApiContext implements AnalyzeContext {
         ),
       );
     }
+
+    this.recordFiltered(appliesTo, violatedWhen, readAny);
 
     return results;
   }
@@ -321,7 +434,10 @@ export class AnalyticsApiContext implements AnalyzeContext {
       this.roles,
     );
 
+    let groupedAny = false;
+
     for (const [key, transactions] of groups) {
+      groupedAny = true;
       const members = transactions.map(
         (t): [CommonHttpRequest, CommonHttpResponse, RuleViolationLocation] => {
           const label = httpTransactionToLabel(t.request.data, t.response.data);
@@ -348,6 +464,8 @@ export class AnalyticsApiContext implements AnalyzeContext {
         ),
       );
     }
+
+    this.record(appliesTo, groupedAny);
 
     return results;
   }
@@ -388,6 +506,8 @@ export class AnalyticsApiContext implements AnalyzeContext {
 
     const results: RuleFnResult[] = [];
 
+    let readAny = false;
+
     for (const {
       request,
       response,
@@ -395,6 +515,7 @@ export class AnalyticsApiContext implements AnalyzeContext {
       finalFilter,
       this.roles,
     )) {
+      readAny = true;
       const location = this.locate(
         request.data,
         response.data,
@@ -403,6 +524,8 @@ export class AnalyticsApiContext implements AnalyzeContext {
 
       results.push(...validateFn(request.data, response.data, location));
     }
+
+    this.recordFiltered(appliesTo, violatedWhen, readAny);
 
     return results;
   }
@@ -414,11 +537,13 @@ export class AnalyticsApiContext implements AnalyzeContext {
     const finalFilter = this.addOriginsToFilter(filter);
 
     const results: RuleFnResult[] = [];
+    let readAny = false;
 
     for (const transaction of this.repository.readTransactionsByHttpFilter(
       finalFilter,
       this.roles,
     )) {
+      readAny = true;
       const location = httpTransactionToLabel(
         transaction.request.data,
         transaction.response.data,
@@ -426,6 +551,8 @@ export class AnalyticsApiContext implements AnalyzeContext {
 
       results.push(...validate(transaction, location));
     }
+
+    this.record(filter, readAny);
 
     return results;
   }
@@ -435,10 +562,16 @@ export class AnalyticsApiContext implements AnalyzeContext {
   ): RuleFnResult[] {
     const results: RuleFnResult[] = [];
 
+    // A trace call states no `appliesTo`: a trace to judge stands in for it.
+    let tracedAny = false;
+
     for (const trace of this.repository.readAllHttpTraces()) {
+      tracedAny = true;
       const location = capturedTraceToString(trace);
       results.push(...validate(trace, location));
     }
+
+    this.record(undefined, tracedAny);
 
     return results;
   }

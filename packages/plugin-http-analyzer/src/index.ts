@@ -3,10 +3,12 @@ import { isAbsolute, join } from 'node:path';
 import {
   type CapturedTrace,
   type CapturedTransaction,
+  createAnalyzeExecution,
   createToolRun,
   type EvaluatedRuleViolation,
   executionsFromRunRulesResult,
   type Logger,
+  NOT_APPLICABLE_EXECUTION_NAME,
   type Rule,
   type RuleRunnerAdapter,
   type RulesConfiguration,
@@ -21,7 +23,10 @@ import {
   type ToolRun,
 } from '@thymian/core';
 
-import { AnalyticsApiContext } from './analytics-api-context.js';
+import {
+  AnalyticsApiContext,
+  type HttpAnalyzerRuleDiagnostics,
+} from './analytics-api-context.js';
 import { SqliteHttpTransactionRepository } from './db/sqlite-http-transaction-repository.js';
 
 export { AnalyticsApiContext } from './analytics-api-context.js';
@@ -76,7 +81,7 @@ function createAnalyzerAdapter(
   logger: Logger,
   format: ThymianFormat,
   repository: SqliteHttpTransactionRepository,
-): RuleRunnerAdapter<AnalyticsApiContext> {
+): RuleRunnerAdapter<AnalyticsApiContext, HttpAnalyzerRuleDiagnostics> {
   return {
     errorName: 'AnalyzeLinterError',
     mode: 'analytics',
@@ -95,7 +100,7 @@ function createAnalyzerAdapter(
 function createRuns(
   pluginName: string,
   format: ThymianFormat,
-  ruleResults: RunRulesResult,
+  ruleResults: RunRulesResult<HttpAnalyzerRuleDiagnostics>,
   _transactions: CapturedTransaction[] = [],
   rules: Rule[] = [],
   thymianFormatVersion?: string,
@@ -106,6 +111,26 @@ function createRuns(
     format,
     'analyze',
   );
+
+  // A rule that applied to no recorded transaction is reported once, with the
+  // reason the context recorded (ADR-0030). A result it still returned is
+  // reported instead.
+  for (const [ruleName, { diagnostics, ruleFnResult }] of Object.entries(
+    ruleResults,
+  )) {
+    if (diagnostics?.notApplicable && ruleFnResult.length === 0) {
+      executions.push(
+        createAnalyzeExecution({
+          location: { type: 'custom', value: NOT_APPLICABLE_EXECUTION_NAME },
+          ruleId: ruleName,
+          status: {
+            kind: 'notApplicable',
+            reason: diagnostics.notApplicable.reason,
+          },
+        }),
+      );
+    }
+  }
 
   const ruleDescriptors = rulesToRuleDescriptors(rules, 'analytics');
 

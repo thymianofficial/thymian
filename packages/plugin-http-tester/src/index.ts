@@ -17,6 +17,7 @@ import {
   isSingleHttpTestCaseStep,
   type Location,
   type Logger,
+  NOT_APPLICABLE_EXECUTION_NAME,
   type ReportHttpTransaction,
   resolveViolationLocation,
   type Rule,
@@ -40,7 +41,6 @@ import {
 import {
   HttpTestApiContext,
   type HttpTesterRuleDiagnostics,
-  NOT_APPLICABLE_EXECUTION_NAME,
   type RuleFnResultPlacement,
 } from './http-test-api-context.js';
 
@@ -48,10 +48,12 @@ export {
   HttpTestApiContext,
   type HttpTesterCallDiagnostics,
   type HttpTesterRuleDiagnostics,
-  NOT_APPLICABLE_EXECUTION_NAME,
-  NOT_APPLICABLE_REASONS,
   type RuleFnResultPlacement,
 } from './http-test-api-context.js';
+export {
+  NOT_APPLICABLE_EXECUTION_NAME,
+  NOT_APPLICABLE_REASONS,
+} from '@thymian/core';
 
 /**
  * A step-level rule violation is kept so a failed step stays visible, but
