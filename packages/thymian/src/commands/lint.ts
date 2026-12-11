@@ -12,6 +12,8 @@ import type {} from '@thymian/plugin-sampler';
 import type {} from '@thymian/plugin-websocket-proxy';
 
 export default class Lint extends BaseCliRunCommand<typeof Lint> {
+  static override isEvaluation = true;
+
   static override description =
     'Lint API specifications against configured rule sets.';
 

@@ -77,7 +77,8 @@
     "bin": "thymian",
     "commands": "./dist/commands",
     "hooks": {
-      "thymian.feedback": "./dist/hooks/feedback"
+      "thymian.feedback": "./dist/hooks/feedback",
+      "thymian.next-steps": "./dist/hooks/next-steps"
     },
     "dirname": "thymian",
     "topicSeparator": " ",

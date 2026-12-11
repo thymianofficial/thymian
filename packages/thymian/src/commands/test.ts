@@ -13,6 +13,8 @@ import type {} from '@thymian/plugin-sampler';
 import type {} from '@thymian/plugin-websocket-proxy';
 
 export default class Test extends BaseCliRunCommand<typeof Test> {
+  static override isEvaluation = true;
+
   static override description =
     'Test API specifications by running live requests against configured rule sets.';
 

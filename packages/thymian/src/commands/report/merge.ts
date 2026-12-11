@@ -7,6 +7,8 @@ import type { ReportInput, SpecificationInput } from '@thymian/core';
 import type {} from '@thymian/plugin-reporter';
 
 export default class ReportMerge extends BaseCliRunCommand<typeof ReportMerge> {
+  static override isEvaluation = true;
+
   static override description =
     'Merge multiple reports — Thymian JSON reports or convertible external formats — into one Thymian report.';
 
