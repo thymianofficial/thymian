@@ -25,7 +25,7 @@ import {
 
 import {
   AnalyticsApiContext,
-  type AnalyzerRuleDiagnostics,
+  type HttpAnalyzerRuleDiagnostics,
 } from './analytics-api-context.js';
 import { SqliteHttpTransactionRepository } from './db/sqlite-http-transaction-repository.js';
 
@@ -81,7 +81,7 @@ function createAnalyzerAdapter(
   logger: Logger,
   format: ThymianFormat,
   repository: SqliteHttpTransactionRepository,
-): RuleRunnerAdapter<AnalyticsApiContext, AnalyzerRuleDiagnostics> {
+): RuleRunnerAdapter<AnalyticsApiContext, HttpAnalyzerRuleDiagnostics> {
   return {
     errorName: 'AnalyzeLinterError',
     mode: 'analytics',
@@ -100,7 +100,7 @@ function createAnalyzerAdapter(
 function createRuns(
   pluginName: string,
   format: ThymianFormat,
-  ruleResults: RunRulesResult<AnalyzerRuleDiagnostics>,
+  ruleResults: RunRulesResult<HttpAnalyzerRuleDiagnostics>,
   _transactions: CapturedTransaction[] = [],
   rules: Rule[] = [],
   thymianFormatVersion?: string,

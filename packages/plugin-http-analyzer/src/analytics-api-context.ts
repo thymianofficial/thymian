@@ -38,7 +38,7 @@ import {
 import type { HttpTransactionRepository } from './db/http-transaction-repository.js';
 
 /** What the analytics context recorded while one rule ran. */
-export type AnalyzerRuleDiagnostics = {
+export type HttpAnalyzerRuleDiagnostics = {
   /**
    * Set when no rule-context call's `appliesTo` accepted a recorded
    * transaction, including when the rule made no call at all (ADR-0030).
@@ -99,7 +99,7 @@ function legacyOptionsToObject(
   };
 }
 
-export class AnalyticsApiContext implements AnalyzeContext<AnalyzerRuleDiagnostics> {
+export class AnalyticsApiContext implements AnalyzeContext<HttpAnalyzerRuleDiagnostics> {
   readonly repository: HttpTransactionRepository;
   readonly format: ThymianFormat;
   private readonly logger: Logger;
@@ -179,7 +179,7 @@ export class AnalyticsApiContext implements AnalyzeContext<AnalyzerRuleDiagnosti
     });
   }
 
-  getRuleExecutionDiagnostics(): AnalyzerRuleDiagnostics {
+  getRuleExecutionDiagnostics(): HttpAnalyzerRuleDiagnostics {
     return this.acceptedAny
       ? {}
       : { notApplicable: { reason: this.notApplicableReason() } };
