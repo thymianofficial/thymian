@@ -20,10 +20,11 @@ Thymian supports common content types out of the box:
 For a **request body**, this is not a defect of your API and it does not end the
 run. The sampler builds the rest of the request without the body. If nothing
 supplies one, the Transaction is `skipped` in `thymian test` and in
-`thymian sampler check`, and every other Transaction still runs. This applies to
-optional bodies as well: a request sent without its body would no longer be the
-Operation its Selector names. `thymian sampler show` prints the request without
-a body and a line giving the reason. With `--json`, the reason is in
+`thymian sampler check`, and every other Transaction still runs. A Seed aimed at
+such a Transaction skips the Transaction whose hook sent it, and the reason names
+the Seed. This applies to optional bodies as well: a request sent without its
+body would no longer be the Operation its Selector names. `thymian sampler show`
+prints the request without a body and a line giving the reason. With `--json`, the reason is in
 `unsampledBody`.
 
 ## The Solution

@@ -1,4 +1,14 @@
-import { isUnbuildableRequestError, ThymianBaseError } from '@thymian/core';
+import {
+  filterHttpTransactions,
+  generateRequests,
+  httpTest,
+  isUnbuildableRequestError,
+  mapToTestCase,
+  NoopLogger,
+  runRequests,
+  type TestableThymianHttpTransaction,
+  ThymianBaseError,
+} from '@thymian/core';
 import {
   createHttpRequest,
   createHttpResponse,
@@ -6,6 +16,7 @@ import {
 } from '@thymian/core-testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { createContext } from '../src/cli/create-context.js';
 import { type SamplerHarness, startSampler } from './plugin-harness.js';
 
 /**
@@ -170,16 +181,38 @@ export const seed = beforeEach(${JSON.stringify(LAUNCHES)}, async (request, ctx,
 
     const launches = format
       .getThymianHttpTransactions()
-      .find((t) => t.thymianReq.path === '/launches');
-
-    const error = await harness
-      .beforeRequest(launches?.transactionId ?? '', format)
-      .catch((e: unknown) => e);
-
-    expect(isUnbuildableRequestError(error)).toBe(true);
-    expect((error as ThymianBaseError).message).toBe(
-      `The seed "${MULTIPART}" cannot be sent: Thymian cannot sample a multipart/form-data request body yet; supply one with a defineSample hook on this selector. A multipart body supplied by a hook needs its own boundary parameter in the Content-Type header.`,
+      .find(
+        (t) => t.thymianReq.path === '/launches',
+      ) as TestableThymianHttpTransaction;
+    const test = httpTest('seed', (transactions) =>
+      transactions.pipe(
+        filterHttpTransactions(
+          (_req, reqId) => reqId === launches.thymianReqId,
+          (_res, resId) => resId === launches.thymianResId,
+        ),
+        mapToTestCase(),
+        generateRequests(),
+        runRequests({ checkResponse: false }),
+      ),
     );
+    const {
+      cases: [testCase],
+    } = await test(createContext(format, new NoopLogger(), harness.emitter));
+
+    const reason = `The seed "${MULTIPART}" cannot be sent: Thymian cannot sample a multipart/form-data request body yet; supply one with a defineSample hook on this selector. A multipart body supplied by a hook needs its own boundary parameter in the Content-Type header.`;
+
+    expect(testCase?.status).toBe('skipped');
+    expect(testCase?.reason).toBe(reason);
+    expect(
+      testCase?.results.filter((r) => r.type === 'invalid-transaction'),
+    ).toEqual([
+      expect.objectContaining({
+        message: reason,
+        details: expect.stringMatching(
+          /Raised by the beforeEach hook exported as "seed" from ".*seed\.ts"/,
+        ),
+      }),
+    ]);
     expect(harness.dispatched).toEqual([]);
   });
 
