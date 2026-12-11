@@ -25,6 +25,10 @@ export function validateResponses<
       return { current, ctx };
     }
 
+    // Failure outranks skip: a body Thymian cannot validate skips the case
+    // only when no transaction of the step failed.
+    let skipReason: string | undefined;
+
     for (const transaction of step.transactions) {
       if (!(transaction.response && hasThymianResId(transaction.source))) {
         continue;
@@ -51,6 +55,12 @@ export function validateResponses<
       if (!result.valid) {
         ctx.fail(current, 'Invalid response.');
       }
+
+      skipReason ??= result.results.find((r) => r.type === 'skip')?.message;
+    }
+
+    if (!isFailedTestCase(current) && skipReason !== undefined) {
+      return ctx.skip(current, skipReason);
     }
 
     return { current, ctx };
