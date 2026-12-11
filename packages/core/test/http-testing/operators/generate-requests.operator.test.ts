@@ -31,12 +31,20 @@ const TEMPLATE: HttpRequestTemplate = {
 
 function makeItem(
   sampleRequest: HttpTestContext['sampleRequest'],
+  grouped?: ThymianHttpTransaction[],
 ): PipelineItem<HttpTestCase<[HttpTestCaseStep]>> {
+  const step = grouped
+    ? {
+        type: 'grouped',
+        source: { key: 'group', transactions: grouped },
+        transactions: [],
+      }
+    : { type: 'single', source: SOURCE, transactions: [] };
   const current = {
     start: 0,
     status: 'running',
     name: 'case',
-    steps: [{ type: 'single', source: SOURCE, transactions: [] }],
+    steps: [step],
     results: [],
   } as unknown as HttpTestCase<[HttpTestCaseStep]>;
 
@@ -96,6 +104,40 @@ describe('generateRequests operator', () => {
         details: 'A multipart body needs its own boundary.',
       },
     ]);
+  });
+
+  it('skips a grouped case at the first transaction that cannot be sampled, sampling none after it', async () => {
+    const transaction = (transactionId: string) =>
+      ({ transactionId }) as unknown as ThymianHttpTransaction;
+    const first = transaction('tx-a');
+    const unsamplable = transaction('tx-b');
+    const last = transaction('tx-c');
+    const sampleRequest = vi.fn(async (transaction: ThymianHttpTransaction) => {
+      if (transaction === unsamplable) {
+        throw unsupportedContentType();
+      }
+
+      return TEMPLATE;
+    });
+
+    const result = await lastValueFrom(
+      of(makeItem(sampleRequest, [first, unsamplable, last])).pipe(
+        generateRequests(),
+      ),
+    );
+
+    expect(result.current.status).toBe('skipped');
+    expect(result.current.reason).toBe(unsupportedContentType().message);
+    expect(result.current.results).toEqual([
+      expect.objectContaining({
+        type: 'invalid-transaction',
+        transaction: unsamplable,
+      }),
+    ]);
+    expect(result.current.steps[0]?.transactions).toEqual([
+      { requestTemplate: TEMPLATE, source: first },
+    ]);
+    expect(sampleRequest).toHaveBeenCalledTimes(2);
   });
 
   it('skips the case when the request cannot be serialized as described', async () => {
