@@ -69,17 +69,12 @@ export async function endCommand(
 }
 
 /**
- * Errors oclif prints itself: an `ExitError` (`this.exit(n)`) prints nothing,
- * a help-showing parse error prints with the help (repointed in `execute()`),
- * and an error without a message, or a thrown non-`Error`, is printed as its
- * stack.
+ * Errors oclif handles itself: an `ExitError` (`this.exit(n)`) prints
+ * nothing, and a help-showing parse error prints with the help (repointed in
+ * `execute()`).
  */
 function isLeftToOclif(thrown: Error): boolean {
-  return (
-    thrown instanceof Errors.ExitError ||
-    isShowHelpError(thrown) ||
-    !thrown.message
-  );
+  return thrown instanceof Errors.ExitError || isShowHelpError(thrown);
 }
 
 function isShowHelpError(err: unknown): boolean {
@@ -102,8 +97,8 @@ let oclifPrettyPrint: PrettyPrint | undefined | null;
  * oclif's own error pretty-printer, the one `handle()` uses. It is not part
  * of `@oclif/core`'s exports, so it is loaded by file path from the installed
  * package. Re-check this on `@oclif/core` major bumps; if it cannot be loaded,
- * the error prints as its stack, as `handle()` does when pretty-printing
- * yields nothing.
+ * or yields nothing for an error without a message, the error prints as its
+ * stack.
  */
 function prettyPrint(error: Error): string {
   if (oclifPrettyPrint === undefined) {
@@ -118,7 +113,7 @@ function prettyPrint(error: Error): string {
     }
   }
 
-  return oclifPrettyPrint?.(error) ?? error.stack ?? error.message;
+  return oclifPrettyPrint?.(error) || error.stack || error.message;
 }
 
 /** Guidance goes to stderr only; this is the single place that writes it. */
