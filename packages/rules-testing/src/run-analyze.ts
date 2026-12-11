@@ -1,4 +1,6 @@
 import {
+  type CapturedTrace,
+  capturedTraceToString,
   httpTransactionToLabel,
   isDefaultResponse,
   NoopLogger,
@@ -62,33 +64,48 @@ type Analysis = {
  *
  * The list is the recordings in traffic order, each on the transaction of the
  * format it matches, then the transactions that were never recorded, then the
- * executions the engine located anywhere else. An execution the engine
- * located on a recording's label takes the place of the transaction that
- * recording matched and keeps the label as its location. A recording that
- * matches no transaction has no entry of its own: what the engine reports on
- * it, it locates on the operation's request node when only the response is
- * undocumented, otherwise on a free string.
+ * executions the engine located anywhere else. A trace is one recording, of
+ * the transaction its first hop matches. An execution the engine located on a
+ * recording's label, or on the label of any hop of a trace, takes the place of
+ * the transaction that recording matched and keeps the label as its location.
+ * A recording that matches no transaction has no entry of its own: what the
+ * engine reports on it, it locates on the operation's request node when only
+ * the response is undocumented, otherwise on a free string.
+ *
+ * Throws, before anything runs, for a handed-in trace without hops.
  */
 export async function runAnalyze(
   underTest: RuleUnderTest,
   format: ThymianFormat,
-  handedIn?: RecordedPair[],
+  handedIn?: (RecordedPair | CapturedTrace)[],
 ): Promise<RuleTestExecution[]> {
+  handedIn?.forEach((entry, index) => {
+    if (Array.isArray(entry) && entry.length === 0) {
+      throw new Error(
+        `Cannot analyze traffic entry ${index}: a trace needs at least one hop.`,
+      );
+    }
+  });
+
   const transactions = format.getThymianHttpTransactions();
-  const traffic =
+  const traffic = (
     handedIn ??
     transactions
       .filter(({ thymianRes }) => !isDefaultResponse(thymianRes))
-      .map(({ transactionId }) => recorded(format, transactionId));
+      .map(({ transactionId }) => recorded(format, transactionId))
+  ).map(asTrace);
   // Per recording, in traffic order: the id of the transaction it matches.
-  const matched = traffic.map((pair) => matchedTransaction(format, pair));
-  // The analyzer locates what a rule returns about a recorded pair on the
-  // pair's label: such an execution is about the transaction the pair matched.
+  const matched = traffic.map((trace) => matchedTransaction(format, trace));
+  // The analyzer locates what a rule returns about a recording on its label,
+  // or on the label of one of its hops: such an execution is about the
+  // transaction the recording matched.
   const transactionOfLabel = transactionOfEachLabel(
-    traffic.map(({ request, response }, index) => ({
-      label: httpTransactionToLabel(request, response),
-      transactionId: matched[index],
-    })),
+    traffic.flatMap((trace, index) =>
+      labelsOf(trace).map((label) => ({
+        label,
+        transactionId: matched[index],
+      })),
+    ),
   );
   const transactionOf: TransactionOf = (location) =>
     typeof location === 'string'
@@ -185,13 +202,13 @@ export async function runAnalyze(
  * memory, with the format present, and core's rule runner and report builder
  * turn what it returns into executions, as they do for `thymian analyze`.
  *
- * Each pair is recorded as traffic read from a HAR file is by default, a user
- * agent talking to an origin server.
+ * Each trace is stored as it is, with the role and the Capture Gaps each of its
+ * messages carries.
  */
 async function analyze(
   underTest: RuleUnderTest,
   format: ThymianFormat,
-  traffic: RecordedPair[],
+  traffic: CapturedTrace[],
 ): Promise<Analysis> {
   const { rule, rulesConfig } = underTest;
   const repository = new SqliteHttpTransactionRepository(':memory:', logger);
@@ -199,11 +216,8 @@ async function analyze(
   try {
     await repository.init();
 
-    for (const { request, response } of traffic) {
-      repository.insertHttpTransaction({
-        request: { data: request, meta: { role: 'user-agent' } },
-        response: { data: response, meta: { role: 'origin server' } },
-      });
+    for (const trace of traffic) {
+      repository.insertHttpTrace(trace);
     }
 
     const analyzerContext = () =>
@@ -243,21 +257,58 @@ async function analyze(
 }
 
 /**
- * The transaction each recording's label is about: what the analyzer locates
- * on the label, from `validateCapturedHttpTransactions` and from
- * `validateCapturedHttpTraces` for a trace of one pair, is about the
- * transaction that recording matched. The label does not name the request's
- * media type, so recordings of two transactions can share one; such a label is
- * about neither.
+ * A handed-in entry as the analyzer stores it. A recorded pair is recorded as
+ * traffic read from a HAR file is by default, a user agent talking to an
+ * origin server.
+ */
+function asTrace(entry: RecordedPair | CapturedTrace): CapturedTrace {
+  if (Array.isArray(entry)) {
+    return entry;
+  }
+
+  return [
+    {
+      request: { data: entry.request, meta: { role: 'user-agent' } },
+      response: { data: entry.response, meta: { role: 'origin server' } },
+    },
+  ];
+}
+
+/**
+ * The labels the analyzer locates an execution about the trace on: the
+ * trace's own, from `validateCapturedHttpTraces`, and each hop's, from
+ * `validateCapturedHttpTransactions`.
+ */
+function labelsOf(trace: CapturedTrace): string[] {
+  return [
+    ...new Set([
+      capturedTraceToString(trace),
+      ...trace.map(({ request, response }) =>
+        httpTransactionToLabel(request.data, response.data),
+      ),
+    ]),
+  ];
+}
+
+/**
+ * The transaction each label is about: what the analyzer locates on the
+ * label of a recording, or of one of its hops, is about the transaction that
+ * recording matched. A recording that matched no transaction names none, and
+ * leaves a label another recording shares to that one. The label does not
+ * name the request's media type, so recordings of two transactions can share
+ * one; such a label is about neither.
  */
 function transactionOfEachLabel(
   recordings: { label: string; transactionId: string | undefined }[],
 ): Map<string, string | undefined> {
   const byLabel = new Map<string, string | undefined>();
 
-  // `undefined` stands for both a recording that matched no transaction and a
-  // label shared by recordings of two: either way it is about none.
+  // `undefined` stands for a label shared by recordings of two transactions.
   for (const { label, transactionId } of recordings) {
+    if (transactionId === undefined) {
+      continue;
+    }
+
     byLabel.set(
       label,
       byLabel.has(label) && byLabel.get(label) !== transactionId
@@ -270,16 +321,20 @@ function transactionOfEachLabel(
 }
 
 /**
- * The id of the transaction the analyzer recognises in the recording. None
- * when the recording matches no transaction or more than one, or cannot be
- * asked of the format at all, as for an origin that is no URL.
+ * The id of the transaction the analyzer recognises in the trace's first hop,
+ * the request as the client sent it. None when it matches no transaction or
+ * more than one, or cannot be asked of the format at all, as for an origin
+ * that is no URL.
  */
 function matchedTransaction(
   format: ThymianFormat,
-  { request, response }: RecordedPair,
+  [first]: CapturedTrace,
 ): string | undefined {
+  // `runAnalyze` has already refused a trace without hops.
   try {
-    return format.matchTransaction(request, response)?.[0];
+    return first === undefined
+      ? undefined
+      : format.matchTransaction(first.request.data, first.response.data)?.[0];
   } catch {
     return undefined;
   }

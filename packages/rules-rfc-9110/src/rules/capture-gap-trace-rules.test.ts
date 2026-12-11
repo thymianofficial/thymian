@@ -1,8 +1,8 @@
-import type { CapturedTrace, Rule } from '@thymian/core';
+import { type CapturedTrace, type Rule, ThymianFormat } from '@thymian/core';
+import { createRuleTester } from '@thymian/rules-testing';
 import { describe, expect, it } from 'vitest';
 
 import { hop, NOT_CAPTURED } from '../../test/captured-hop.js';
-import { runAnalyticsRule } from '../../test/run-analytics-rule.js';
 import proxyMustNotModifyAuthenticationInfo from './authentication/origin-server/authentication-info/proxy-must-not-modify-authentication-info.rule.js';
 import proxyMustNotModifyAuthorization from './authentication/origin-server/authorization/proxy-must-not-modify-authorization.rule.js';
 import proxyMustNotModifyWwwAuthenticate from './authentication/origin-server/www-authenticate/proxy-must-not-modify-www-authenticate.rule.js';
@@ -122,40 +122,42 @@ function trace(
   ];
 }
 
-const violations = async (rule: Rule, captured: CapturedTrace) =>
-  (await runAnalyticsRule(rule, [], [captured])).filter((r) => r.violation);
+/** Runs a rule in analytics against a single trace, with no format. */
+const runOnTrace = (rule: Rule, captured: CapturedTrace) =>
+  createRuleTester(rule).runAnalyze(new ThymianFormat(), {
+    traffic: [captured],
+  });
 
 describe.each(guardedRules.map((g) => [g.rule.meta.name, g] as const))(
   '%s on a trace through the analyzer',
   (_, guarded) => {
     it('reports a field the proxy changed', async () => {
       expect(
-        await violations(guarded.rule, trace(guarded, guarded.violating)),
-      ).toHaveLength(1);
+        await runOnTrace(guarded.rule, trace(guarded, guarded.violating)),
+      ).toMatchObject([{ status: 'failed' }]);
     });
 
     it('accepts a compliant hop', async () => {
       expect(
-        await violations(guarded.rule, trace(guarded, guarded.compliant)),
-      ).toHaveLength(0);
+        await runOnTrace(guarded.rule, trace(guarded, guarded.compliant)),
+      ).toEqual([]);
     });
 
     it('reports where a hop was recorded with no headers', async () => {
       expect(
-        await violations(guarded.rule, trace(guarded, guarded.recordedEmpty)),
-      ).toHaveLength(1);
+        await runOnTrace(guarded.rule, trace(guarded, guarded.recordedEmpty)),
+      ).toMatchObject([{ status: 'failed' }]);
     });
 
     it.each(['proxy hop', 'next hop'] as const)(
       'stays silent when the %s has its headers not captured',
       async (marked) => {
-        const results = await runAnalyticsRule(
-          guarded.rule,
-          [],
-          [trace(guarded, guarded.violating, marked)],
-        );
-
-        expect(results).toEqual([]);
+        expect(
+          await runOnTrace(
+            guarded.rule,
+            trace(guarded, guarded.violating, marked),
+          ),
+        ).toEqual([]);
       },
     );
   },
@@ -190,18 +192,18 @@ describe('rfc9110/proxy-may-transform-content-without-no-transform-directive on 
   const rule = proxyMayTransformContentWithoutNoTransformDirective;
 
   it('reports a transformation when no hop is marked', async () => {
-    expect(await runAnalyticsRule(rule, [], [transformed()])).toHaveLength(1);
+    expect(await runOnTrace(rule, transformed())).toMatchObject([
+      { status: 'failed' },
+    ]);
   });
 
   it("stays silent when the next hop's response has its headers not captured", async () => {
-    expect(await runAnalyticsRule(rule, [], [transformed('next hop')])).toEqual(
-      [],
-    );
+    expect(await runOnTrace(rule, transformed('next hop'))).toEqual([]);
   });
 
   it("still reports when only the proxy hop's response has its headers not captured", async () => {
-    expect(
-      await runAnalyticsRule(rule, [], [transformed('proxy hop')]),
-    ).toHaveLength(1);
+    expect(await runOnTrace(rule, transformed('proxy hop'))).toMatchObject([
+      { status: 'failed' },
+    ]);
   });
 });

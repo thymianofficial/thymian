@@ -1,19 +1,14 @@
-import type { CapturedTrace, Rule, RuleFnResult } from '@thymian/core';
+import { type CapturedTrace, type Rule, ThymianFormat } from '@thymian/core';
+import { createRuleTester } from '@thymian/rules-testing';
 import { describe, expect, it } from 'vitest';
 
 import { hop, NOT_CAPTURED } from '../../../test/captured-hop.js';
-import { runAnalyticsRule } from '../../../test/run-analytics-rule.js';
 import proxyMustForwardUnrecognizedHeaderFields from './field-names/proxy-must-forward-unrecognized-header-fields.rule.js';
 import proxyMustNotChangeFieldLineOrder from './field-order/proxy-must-not-change-field-line-order.rule.js';
 
-/**
- * Runs a captured-trace analytics rule against a single trace through the
- * real analyzer repository and `AnalyticsApiContext`.
- */
-const runOnTrace = (
-  rule: Rule,
-  trace: CapturedTrace,
-): Promise<RuleFnResult[]> => runAnalyticsRule(rule, [], [trace]);
+/** Runs a rule in analytics against a single trace, with no format. */
+const runOnTrace = (rule: Rule, trace: CapturedTrace) =>
+  createRuleTester(rule).runAnalyze(new ThymianFormat(), { traffic: [trace] });
 
 const orderRule = proxyMustNotChangeFieldLineOrder;
 const forwardRule = proxyMustForwardUnrecognizedHeaderFields;
@@ -29,10 +24,9 @@ describe('proxy-must-not-change-field-line-order', () => {
       }),
     ];
 
-    const results = await runOnTrace(orderRule, trace);
-
-    expect(results).toHaveLength(1);
-    expect(results[0]?.violation?.message).toContain('x-forwarded-for');
+    expect(await runOnTrace(orderRule, trace)).toMatchObject([
+      { status: 'failed', message: expect.stringContaining('x-forwarded-for') },
+    ]);
   });
 
   it('does not flag when the proxy preserves field-line order', async () => {
@@ -45,7 +39,7 @@ describe('proxy-must-not-change-field-line-order', () => {
       }),
     ];
 
-    expect(await runOnTrace(orderRule, trace)).toHaveLength(0);
+    expect(await runOnTrace(orderRule, trace)).toEqual([]);
   });
 
   it('does not judge a gateway that reorders field lines', async () => {
@@ -58,7 +52,7 @@ describe('proxy-must-not-change-field-line-order', () => {
       }),
     ];
 
-    expect(await runOnTrace(orderRule, trace)).toHaveLength(0);
+    expect(await runOnTrace(orderRule, trace)).toEqual([]);
   });
 });
 
@@ -72,10 +66,9 @@ describe('proxy-must-forward-unrecognized-header-fields', () => {
       hop('proxy', 'origin server', { accept: 'application/json' }),
     ];
 
-    const results = await runOnTrace(forwardRule, trace);
-
-    expect(results).toHaveLength(1);
-    expect(results[0]?.violation?.message).toContain('x-custom');
+    expect(await runOnTrace(forwardRule, trace)).toMatchObject([
+      { status: 'failed', message: expect.stringContaining('x-custom') },
+    ]);
   });
 
   it('does not flag when every received field is forwarded', async () => {
@@ -84,7 +77,7 @@ describe('proxy-must-forward-unrecognized-header-fields', () => {
       hop('proxy', 'origin server', { 'x-custom': 'v' }),
     ];
 
-    expect(await runOnTrace(forwardRule, trace)).toHaveLength(0);
+    expect(await runOnTrace(forwardRule, trace)).toEqual([]);
   });
 
   it('does not judge a gateway that drops a received field', async () => {
@@ -93,7 +86,7 @@ describe('proxy-must-forward-unrecognized-header-fields', () => {
       hop('gateway', 'origin server', { accept: '*/*' }),
     ];
 
-    expect(await runOnTrace(forwardRule, trace)).toHaveLength(0);
+    expect(await runOnTrace(forwardRule, trace)).toEqual([]);
   });
 
   it('excepts Connection-listed and hop-by-hop fields, flagging only genuine drops', async () => {
@@ -106,10 +99,10 @@ describe('proxy-must-forward-unrecognized-header-fields', () => {
       hop('proxy', 'origin server', { host: 'example.com' }),
     ];
 
-    const results = await runOnTrace(forwardRule, trace);
+    const executions = await runOnTrace(forwardRule, trace);
 
-    expect(results).toHaveLength(1);
-    const message = results[0]?.violation?.message ?? '';
+    expect(executions).toMatchObject([{ status: 'failed' }]);
+    const message = executions[0]?.message ?? '';
     expect(message).toContain('x-real');
     expect(message).not.toContain('x-hop');
     expect(message).not.toContain('connection');
@@ -129,10 +122,9 @@ describe('proxy-must-forward-unrecognized-header-fields', () => {
         hop('proxy', 'origin server', forwardedHeaders),
       ];
 
-      const results = await runOnTrace(forwardRule, trace);
-
-      expect(results).toHaveLength(1);
-      expect(results[0]?.violation?.message).toContain('x-custom');
+      expect(await runOnTrace(forwardRule, trace)).toMatchObject([
+        { status: 'failed', message: expect.stringContaining('x-custom') },
+      ]);
     },
   );
 
@@ -149,7 +141,7 @@ describe('proxy-must-forward-unrecognized-header-fields', () => {
         }),
       ];
 
-      expect(await runOnTrace(forwardRule, trace)).toHaveLength(0);
+      expect(await runOnTrace(forwardRule, trace)).toEqual([]);
     },
   );
 });

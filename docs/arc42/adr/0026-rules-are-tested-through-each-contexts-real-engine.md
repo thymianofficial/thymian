@@ -51,8 +51,11 @@ declares, and return what the rule said about **every transaction** of the input
   context over the analyzer's own store, held in memory, driven by core's rule runner and
   report builder as `thymian analyze` drives it; the traffic is every transaction of the
   format recorded once, the request the tester would send answered with the response the
-  format declares, or the recorded pairs the author hands in, so no traffic plugin and no
-  recording on disk is involved. The harness does not reimplement what a context does with
+  format declares, or the traffic the author hands in, so no traffic plugin and no
+  recording on disk is involved. Handed-in traffic is a list of recordings, each either a
+  recorded pair, which the analyzer stores as a user agent talking to an origin server, or a
+  trace of any number of hops, stored as it is with the role and the Capture Gaps each of its
+  messages carries. The harness does not reimplement what a context does with
   a rule.
 - **Any rule runs, as it ships.** The rule runner leaves a rule with severity `off` out, so
   the harness hands it to the engine enabled, on a copy, and reports the severity the rule
@@ -82,8 +85,11 @@ declares, and return what the rule said about **every transaction** of the input
   `validateCapturedHttpTransactions`, and from `validateCapturedHttpTraces` for a trace of one
   pair, on the recorded pair's label, a free string. Such an execution is about the transaction
   that pair matched: it is listed in that transaction's place and keeps the label as its
-  location. A label that recordings of two transactions share is about neither, and its
-  execution comes after the transactions.
+  location. A trace of several hops is one recording, of the transaction its first hop
+  matched, since that is the request as the client sent it: an execution on the trace's label
+  or on the label of any of its hops is listed in that place. A trace whose first hop matches
+  no transaction has no place of its own. A label that recordings of two transactions share
+  is about neither, and its execution comes after the transactions.
 - **A group is a location that names its members.** A grouped rule
   (`validateGroupedCommonHttpTransactions`) returns one location, and that choice is read as
   its statement of what is at fault: a member, or the group, for which it returns the group
@@ -157,12 +163,17 @@ transaction, and the harness would only add `notApplicable`. Rejected:
 - The analyzer locates an execution on the transaction a recorded pair matches, not on the
   pair. Where the author records one transaction several times, the harness learns which
   recording an execution is about by running the rule on each of those recordings alone as
-  well. A rule that compares recordings with each other says something else about one that
-  stands alone; the harness notices by the number of executions and then shows what the
-  rule reported on the transaction, with all traffic present, on every recording of it.
-- The traffic of a rule test in `analytics` is recorded as a user agent talking to an origin
-  server, the roles traffic read from a HAR file gets by default. A rule that speaks only
-  about an intermediary is not asked about it.
+  well; a trace of several hops is run alone as a whole, never cut into its hops. A rule that
+  compares recordings with each other says something else about one that stands alone; the
+  harness notices by the number of executions and then shows what the rule reported on the
+  transaction, with all traffic present, on every recording of it.
+- A recorded pair is stored as a user agent talking to an origin server, the roles traffic
+  read from a HAR file gets by default. A rule that speaks about an intermediary, or about a
+  message with a Capture Gap, is tested with a trace handed in as the analyzer stores it,
+  written out hop by hop.
+- A trace's executions are listed in the place of the transaction its first hop matched,
+  also when a later hop matches another transaction: the harness does not split one
+  recording across places.
 - In `analytics` an execution in a transaction's place can carry the recorded pair's label
   rather than the transaction id, so a comparison on `elementId` does not match it; the place
   in the list says which transaction it is about. Where recordings of two transactions share a
@@ -198,3 +209,4 @@ transaction, and the harness would only add `notApplicable`. Rejected:
 | 2026-11-13 | Accepted | `analytics` takes handed-in traffic                                                     |
 | 2026-11-13 | Accepted | A group is a location that names its members                                            |
 | 2026-11-20 | Accepted | analytics: an execution on a recorded pair's label is listed in its transaction's place |
+| 2026-12-11 | Accepted | analytics takes traces of several hops, with message roles and Capture Gaps             |

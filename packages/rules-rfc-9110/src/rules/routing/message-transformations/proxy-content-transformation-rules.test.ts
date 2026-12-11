@@ -1,12 +1,14 @@
-import type {
-  CapturedTrace,
-  CapturedTransaction,
-  HttpParticipantRole,
+import {
+  type CapturedTrace,
+  type CapturedTransaction,
+  type HttpParticipantRole,
+  type Rule,
+  ThymianFormat,
 } from '@thymian/core';
+import { createRuleTester } from '@thymian/rules-testing';
 import { describe, expect, it } from 'vitest';
 
 import { hop, type HopOptions } from '../../../../test/captured-hop.js';
-import { runAnalyticsRule } from '../../../../test/run-analytics-rule.js';
 import mayRule from './proxy-may-transform-content-without-no-transform-directive.rule.js';
 import mustRule from './proxy-must-not-transform-content-with-no-transform-directive.rule.js';
 
@@ -37,6 +39,10 @@ function proxyTrace(
   ];
 }
 
+/** Runs a rule in analytics against a single trace, with no format. */
+const runOnTrace = (rule: Rule, trace: CapturedTrace) =>
+  createRuleTester(rule).runAnalyze(new ThymianFormat(), { traffic: [trace] });
+
 const noTransform = { 'cache-control': 'no-transform' };
 
 describe('proxy-must-not-transform-content-with-no-transform-directive', () => {
@@ -46,7 +52,7 @@ describe('proxy-must-not-transform-content-with-no-transform-directive', () => {
       { body: 'hello', headers: noTransform },
     );
 
-    expect(await runAnalyticsRule(mustRule, [], [trace])).toHaveLength(0);
+    expect(await runOnTrace(mustRule, trace)).toEqual([]);
   });
 
   it('reports a proxy that changes no-transform content', async () => {
@@ -55,12 +61,13 @@ describe('proxy-must-not-transform-content-with-no-transform-directive', () => {
       { body: 'hello', headers: noTransform },
     );
 
-    const results = await runAnalyticsRule(mustRule, [], [trace]);
-
-    expect(results).toHaveLength(1);
-    expect(results[0]?.violation?.message).toBe(
-      'Proxy transformed the content of a response carrying Cache-Control: no-transform.',
-    );
+    expect(await runOnTrace(mustRule, trace)).toMatchObject([
+      {
+        status: 'failed',
+        message:
+          'Proxy transformed the content of a response carrying Cache-Control: no-transform.',
+      },
+    ]);
   });
 
   it('reports changed content when no-transform sits inside a comma list', async () => {
@@ -72,7 +79,9 @@ describe('proxy-must-not-transform-content-with-no-transform-directive', () => {
       },
     );
 
-    expect(await runAnalyticsRule(mustRule, [], [trace])).toHaveLength(1);
+    expect(await runOnTrace(mustRule, trace)).toMatchObject([
+      { status: 'failed' },
+    ]);
   });
 
   it('reports a proxy that strips no-transform before changing the content', async () => {
@@ -81,7 +90,9 @@ describe('proxy-must-not-transform-content-with-no-transform-directive', () => {
       { body: 'hello', headers: noTransform },
     );
 
-    expect(await runAnalyticsRule(mustRule, [], [trace])).toHaveLength(1);
+    expect(await runOnTrace(mustRule, trace)).toMatchObject([
+      { status: 'failed' },
+    ]);
   });
 
   it('does not report changed content without the no-transform directive', async () => {
@@ -90,24 +101,22 @@ describe('proxy-must-not-transform-content-with-no-transform-directive', () => {
       { body: 'hello', headers: { 'cache-control': 'max-age=60' } },
     );
 
-    expect(await runAnalyticsRule(mustRule, [], [trace])).toHaveLength(0);
+    expect(await runOnTrace(mustRule, trace)).toEqual([]);
   });
 
   it('does not report a hop whose body was not captured on either side', async () => {
     expect(
-      await runAnalyticsRule(
+      await runOnTrace(
         mustRule,
-        [],
-        [proxyTrace({}, { body: 'hello', headers: noTransform })],
+        proxyTrace({}, { body: 'hello', headers: noTransform }),
       ),
-    ).toHaveLength(0);
+    ).toEqual([]);
     expect(
-      await runAnalyticsRule(
+      await runOnTrace(
         mustRule,
-        [],
-        [proxyTrace({ body: 'hello' }, { headers: noTransform })],
+        proxyTrace({ body: 'hello' }, { headers: noTransform }),
       ),
-    ).toHaveLength(0);
+    ).toEqual([]);
   });
 
   it('does not report the same bytes recorded as base64 and as text', async () => {
@@ -116,7 +125,7 @@ describe('proxy-must-not-transform-content-with-no-transform-directive', () => {
       { body: 'hello', headers: noTransform },
     );
 
-    expect(await runAnalyticsRule(mustRule, [], [trace])).toHaveLength(0);
+    expect(await runOnTrace(mustRule, trace)).toEqual([]);
   });
 });
 
@@ -127,6 +136,6 @@ describe('proxy-may-transform-content-without-no-transform-directive', () => {
       { body: 'hello' },
     );
 
-    expect(await runAnalyticsRule(mayRule, [], [trace])).toHaveLength(0);
+    expect(await runOnTrace(mayRule, trace)).toEqual([]);
   });
 });

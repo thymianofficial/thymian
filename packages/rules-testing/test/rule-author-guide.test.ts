@@ -2,7 +2,15 @@
 // (astro-docs/src/content/docs/guides/HTTP rules/testing-rules.md) are taken
 // from this file and from the two rules in ./rules. Change an example here
 // first, and the guide with it.
-import { httpRule, not, responseHeader, statusCode, url } from '@thymian/core';
+import {
+  type CapturedMessageMeta,
+  type CapturedTrace,
+  httpRule,
+  not,
+  responseHeader,
+  statusCode,
+  url,
+} from '@thymian/core';
 import {
   addTransaction,
   createBadRequestResponse,
@@ -21,6 +29,7 @@ import { describe, expect, it } from 'vitest';
 import { createRuleTester, recorded } from '../src/index.js';
 import { clientErrorsAreProblemJson } from './rules/client-errors-are-problem-json.js';
 import { createdResponsesHaveLocation } from './rules/created-responses-have-location.js';
+import { proxiesForwardRequestId } from './rules/proxies-forward-request-id.js';
 
 describe('the rule-author guide: testing a rule', () => {
   const format = createThymianFormat();
@@ -365,6 +374,58 @@ describe('the rule-author guide: testing a rule', () => {
       expect(executions.at(-1)).toMatchObject({
         location: expect.stringContaining('/probes'),
         status: 'failed',
+      });
+    });
+  });
+
+  describe('traces of several hops, in analytics', () => {
+    const { request, response } = recorded(format, launchesListed);
+    // A user agent asks a proxy, which forwards the request to the origin
+    // server. `forwarded` is what the traffic source recorded besides the
+    // forwarded request's data.
+    const throughProxy = (forwarded: CapturedMessageMeta): CapturedTrace => [
+      {
+        request: {
+          data: { ...request, headers: { 'x-request-id': 'apollo-11' } },
+          meta: { role: 'user-agent' },
+        },
+        response: { data: response, meta: { role: 'proxy' } },
+      },
+      {
+        request: { data: { ...request, headers: {} }, meta: forwarded },
+        response: { data: response, meta: { role: 'origin server' } },
+      },
+    ];
+
+    it("lists a proxy that dropped a header in the place of the first hop's transaction", async () => {
+      const executions = await createRuleTester(
+        proxiesForwardRequestId,
+      ).runAnalyze(format, {
+        traffic: [throughProxy({ role: 'proxy' })],
+      });
+
+      expect(executions[0]).toMatchObject({
+        location: expect.stringContaining('/launches'),
+        status: 'failed',
+        message: 'A proxy must forward the X-Request-Id it received',
+      });
+    });
+
+    it('passes a forwarded request whose headers were not captured', async () => {
+      const executions = await createRuleTester(
+        proxiesForwardRequestId,
+      ).runAnalyze(format, {
+        traffic: [
+          throughProxy({
+            role: 'proxy',
+            captureGaps: [{ kind: 'headers-not-captured' }],
+          }),
+        ],
+      });
+
+      expect(executions[0]).toMatchObject({
+        location: { elementId: launchesListed },
+        status: 'passed',
       });
     });
   });
