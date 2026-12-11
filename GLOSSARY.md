@@ -368,6 +368,10 @@ Where the `Journey` begins when no `Step` has just ended, as for `thymian next`.
 and in no `Phase`; its `Next Step`s draw on `Fact`s only.
 
 **Guidance**:
-The stderr channel for advice after a command, `Next Step`s included. `--no-guidance` silences
-it. Distinct from the `Severity` `hint`, which is why _hint_ is not used for it.
-_Avoid_: hint
+What a command prints on stderr to help its user on, beside its own output: its `Next Step`s,
+or how to read what it found. On by default, with or without a terminal, and turned off by
+`--no-guidance`; it never changes a command's exit code or stdout. Not a `Severity`: a `hint`
+labels a failed `Execution`, while Guidance labels nothing. The feedback tip is not Guidance
+either: it goes to stderr too, but `--suppress-feedback` controls it.
+_In code_: `--guidance`, `guidance()` on both CLI base classes.
+_Avoid_: hint, tip, help
