@@ -203,6 +203,15 @@ describe('thymian test', () => {
 
     // ECONNREFUSED causes a tool-error → exit code 2
     expect(result.exitCode).toBe(2);
+    // One run-level error, not one per rule or per Transaction.
+    expect(
+      result.stderr.match(
+        new RegExp(`API at http://localhost:${port} is not reachable\\.`, 'g'),
+      ),
+    ).toHaveLength(1);
+    expect(result.stderr).toContain('--target-url');
+    expect(result.stderr).not.toContain('TestLinterError');
+    expect(result.stdout).not.toContain('Summary:');
   }, 180_000);
 
   it('should exit 1 when the live response violates a rule', async () => {
