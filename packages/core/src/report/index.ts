@@ -12,6 +12,10 @@ export {
   formatThymianFormatLocation,
   resolveThymianFormatForRun,
 } from './location-format.js';
+export {
+  NOT_APPLICABLE_EXECUTION_NAME,
+  NOT_APPLICABLE_REASONS,
+} from './not-applicable.js';
 export type {
   AnalyzeExecution,
   Artifact,
