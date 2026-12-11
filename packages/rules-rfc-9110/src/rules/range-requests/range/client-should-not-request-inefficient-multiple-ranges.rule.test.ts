@@ -1,13 +1,14 @@
+import { ThymianFormat } from '@thymian/core';
+import { createRuleTester } from '@thymian/rules-testing';
 import { describe, expect, it } from 'vitest';
 
-import {
-  rangeRequest,
-  runAnalyticsRule,
-} from '../../../../test/run-analytics-rule.js';
+import { rangeRequest } from '../../../../test/range-request.js';
 import rule from './client-should-not-request-inefficient-multiple-ranges.rule.js';
 
 const run = (range: string | string[]) =>
-  runAnalyticsRule(rule, [rangeRequest(range)]);
+  createRuleTester(rule).runAnalyze(new ThymianFormat(), {
+    traffic: [rangeRequest(range)],
+  });
 
 describe('rfc9110/client-should-not-request-inefficient-multiple-ranges (analytics)', () => {
   it.each([
@@ -21,27 +22,34 @@ describe('rfc9110/client-should-not-request-inefficient-multiple-ranges (analyti
   });
 
   it('reports a violation for ranges with a small gap', async () => {
-    const [result] = await run('bytes=0-99, 150-199');
-
-    expect(result?.violation?.message).toContain(
-      'Gap between 99 and 150 is only 50 bytes',
-    );
+    expect(await run('bytes=0-99, 150-199')).toMatchObject([
+      {
+        status: 'failed',
+        message: expect.stringContaining(
+          'Gap between 99 and 150 is only 50 bytes',
+        ),
+      },
+    ]);
   });
 
   it('reports a violation for a range inside an open-ended one', async () => {
-    const [result] = await run('bytes=0-, 500-999');
-
-    expect(result?.violation?.message).toContain(
-      'Ranges 0- and 500-999 overlap',
-    );
+    expect(await run('bytes=0-, 500-999')).toMatchObject([
+      {
+        status: 'failed',
+        message: expect.stringContaining('Ranges 0- and 500-999 overlap'),
+      },
+    ]);
   });
 
   it('reports a violation for an open-ended range shortly after another', async () => {
-    const [result] = await run('bytes=0-99, 150-');
-
-    expect(result?.violation?.message).toContain(
-      'A single range 0- would be more efficient',
-    );
+    expect(await run('bytes=0-99, 150-')).toMatchObject([
+      {
+        status: 'failed',
+        message: expect.stringContaining(
+          'A single range 0- would be more efficient',
+        ),
+      },
+    ]);
   });
 
   it.each([
@@ -50,12 +58,6 @@ describe('rfc9110/client-should-not-request-inefficient-multiple-ranges (analyti
     ['an empty value', ''],
     ['several field lines', ['bytes=0-99', 'bytes=200-299']],
   ])('skips a header with %s', async (_, range) => {
-    const results = await run(range);
-
-    expect(results).toHaveLength(1);
-    expect(results[0]?.violation).toBeUndefined();
-    expect(results[0]?.findings).toEqual([
-      expect.objectContaining({ kind: 'rule-skip', title: rule.meta.name }),
-    ]);
+    expect(await run(range)).toMatchObject([{ status: 'skipped' }]);
   });
 });

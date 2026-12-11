@@ -1,8 +1,8 @@
-import type { CapturedTransaction } from '@thymian/core';
+import { ThymianFormat } from '@thymian/core';
 import { createHttpRequest, createHttpResponse } from '@thymian/core-testing';
+import { createRuleTester, type RecordedPair } from '@thymian/rules-testing';
 import { describe, expect, it } from 'vitest';
 
-import { runAnalyticsRule } from '../../../../../test/run-analytics-rule.js';
 import { runTestRule } from '../../../../../test/run-test-rule.js';
 import rule from './sender-may-send-etag-in-trailer.rule.js';
 
@@ -11,32 +11,30 @@ const described = {
   res: createHttpResponse({ statusCode: 200 }),
 };
 
-function transaction(response: {
+function recording(response: {
   statusCode?: number;
   headers?: Record<string, string>;
   trailers?: Record<string, string>;
-}): CapturedTransaction {
+}): RecordedPair {
   return {
     request: {
-      data: {
-        method: 'get',
-        origin: 'https://example.com',
-        path: '/rocket-types',
-        headers: {},
-      },
-      meta: { role: 'user-agent' },
+      method: 'get',
+      origin: 'https://example.com',
+      path: '/rocket-types',
+      headers: {},
     },
     response: {
-      data: {
-        statusCode: response.statusCode ?? 200,
-        headers: response.headers ?? {},
-        trailers: response.trailers ?? {},
-        duration: 1,
-      },
-      meta: { role: 'origin server' },
+      statusCode: response.statusCode ?? 200,
+      headers: response.headers ?? {},
+      trailers: response.trailers ?? {},
+      duration: 1,
     },
   };
 }
+
+/** Runs the rule in analytics against the recordings, with no format. */
+const analyze = (...traffic: RecordedPair[]) =>
+  createRuleTester(rule).runAnalyze(new ThymianFormat(), { traffic });
 
 describe('rfc9110/sender-may-send-etag-in-trailer (test)', () => {
   it('hints when the live 2xx response sends ETag in its trailer section', async () => {
@@ -104,43 +102,33 @@ describe('rfc9110/sender-may-send-etag-in-trailer (test)', () => {
 
 describe('rfc9110/sender-may-send-etag-in-trailer (analytics)', () => {
   it('hints when a 2xx response sends ETag in its trailer section', async () => {
-    const results = await runAnalyticsRule(rule, [
-      transaction({ trailers: { etag: '"v1"' } }),
-    ]);
-
-    expect(results).toHaveLength(1);
+    expect(
+      await analyze(recording({ trailers: { etag: '"v1"' } })),
+    ).toMatchObject([{ status: 'failed' }]);
   });
 
   it('hints when a 2xx response sends ETag as both a header field and a trailer', async () => {
-    const results = await runAnalyticsRule(rule, [
-      transaction({
-        headers: { etag: '"v1"' },
-        trailers: { etag: '"v1"' },
-      }),
-    ]);
-
-    expect(results).toHaveLength(1);
+    expect(
+      await analyze(
+        recording({
+          headers: { etag: '"v1"' },
+          trailers: { etag: '"v1"' },
+        }),
+      ),
+    ).toMatchObject([{ status: 'failed' }]);
   });
 
   it('stays silent when a 2xx response sends ETag as a header field', async () => {
-    const results = await runAnalyticsRule(rule, [
-      transaction({ headers: { etag: '"v1"' } }),
-    ]);
-
-    expect(results).toEqual([]);
+    expect(await analyze(recording({ headers: { etag: '"v1"' } }))).toEqual([]);
   });
 
   it('stays silent when a 2xx response sends no ETag at all', async () => {
-    const results = await runAnalyticsRule(rule, [transaction({})]);
-
-    expect(results).toEqual([]);
+    expect(await analyze(recording({}))).toEqual([]);
   });
 
   it('stays silent when a non-2xx response sends ETag in its trailer section', async () => {
-    const results = await runAnalyticsRule(rule, [
-      transaction({ statusCode: 404, trailers: { etag: '"v1"' } }),
-    ]);
-
-    expect(results).toEqual([]);
+    expect(
+      await analyze(recording({ statusCode: 404, trailers: { etag: '"v1"' } })),
+    ).toEqual([]);
   });
 });
