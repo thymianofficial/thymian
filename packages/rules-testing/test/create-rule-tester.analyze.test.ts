@@ -1164,6 +1164,49 @@ describe('createRuleTester(rule).runAnalyze(format)', () => {
       expect(executions).toHaveLength(2);
     });
 
+    it("keeps a pair's place when a hop of a trace that matches nothing shares the pair's label", async () => {
+      const rule = httpRule('test/flags-the-hop')
+        .severity('error')
+        .type('analytics')
+        .rule((ctx) =>
+          ctx.validateCapturedHttpTransactions(
+            statusCode(201),
+            (_pair, label) => [
+              { location: label, violation: {}, findings: [] },
+            ],
+          ),
+        )
+        .done();
+      const format = createThymianFormat();
+      const astronautCreated = addTransaction(
+        format,
+        createPostRequest({ path: '/astronauts' }),
+        createCreatedResponse(),
+      );
+      const created = recorded(format, astronautCreated);
+
+      const executions = await createRuleTester(rule).runAnalyze(format, {
+        traffic: [
+          created,
+          [
+            hop(
+              { ...created, request: { ...created.request, path: '/nowhere' } },
+              'user-agent',
+              'proxy',
+            ),
+            hop(created, 'proxy', 'origin server'),
+          ],
+        ],
+      });
+
+      expect(executions).toMatchObject([
+        { location: expect.stringContaining('/astronauts'), status: 'failed' },
+        { location: expect.stringContaining('/astronauts'), status: 'failed' },
+        { location: expect.stringContaining('/nowhere'), status: 'failed' },
+      ]);
+      expect(executions).toHaveLength(3);
+    });
+
     it('hands the rule the role and the Capture Gaps each message carries, also in a trace of one hop', async () => {
       const rule = httpRule('test/speaks-about-the-proxy')
         .severity('error')

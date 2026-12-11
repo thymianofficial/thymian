@@ -293,18 +293,22 @@ function labelsOf(trace: CapturedTrace): string[] {
 /**
  * The transaction each label is about: what the analyzer locates on the
  * label of a recording, or of one of its hops, is about the transaction that
- * recording matched. The label does not name the request's
- * media type, so recordings of two transactions can share one; such a label is
- * about neither.
+ * recording matched. A recording that matched no transaction names none, and
+ * leaves a label another recording shares to that one. The label does not
+ * name the request's media type, so recordings of two transactions can share
+ * one; such a label is about neither.
  */
 function transactionOfEachLabel(
   recordings: { label: string; transactionId: string | undefined }[],
 ): Map<string, string | undefined> {
   const byLabel = new Map<string, string | undefined>();
 
-  // `undefined` stands for both a recording that matched no transaction and a
-  // label shared by recordings of two: either way it is about none.
+  // `undefined` stands for a label shared by recordings of two transactions.
   for (const { label, transactionId } of recordings) {
+    if (transactionId === undefined) {
+      continue;
+    }
+
     byLabel.set(
       label,
       byLabel.has(label) && byLabel.get(label) !== transactionId
@@ -326,6 +330,7 @@ function matchedTransaction(
   format: ThymianFormat,
   [first]: CapturedTrace,
 ): string | undefined {
+  // `runAnalyze` has already refused a trace without hops.
   try {
     return first === undefined
       ? undefined
