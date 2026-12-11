@@ -1,14 +1,8 @@
 import type { ThymianSchema } from '@thymian/core';
-import { sample } from 'openapi-sampler';
 
 import type { ContentSource } from '../../http-request-sample.js';
-import {
-  dropForbiddenAlternatives,
-  forbiddingSubschemasToBoolean,
-} from '../forbidding-subschemas.js';
+import { sampleSchema } from '../sample-schema.js';
 import type { ContentTypeStrategy } from './content-type-strategy.js';
-
-type SamplerSchema = Parameters<typeof sample>[0];
 
 export class JsonContentTypeStrategy implements ContentTypeStrategy {
   matches(contentType: string): boolean {
@@ -16,12 +10,8 @@ export class JsonContentTypeStrategy implements ContentTypeStrategy {
   }
 
   async generate(schema: ThymianSchema): Promise<ContentSource> {
-    const samplerSchema = dropForbiddenAlternatives(
-      forbiddingSubschemasToBoolean(schema),
-    ) as SamplerSchema;
-
     return {
-      $content: sample(samplerSchema, {}, samplerSchema),
+      $content: sampleSchema(schema),
     };
   }
 }
