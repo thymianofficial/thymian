@@ -369,3 +369,81 @@ describe('a request body Thymian cannot validate', () => {
     expect(results[0]?.violation).toBeUndefined();
   });
 });
+
+// #832: a response body Thymian cannot validate is reported as skipped, not as
+// a pass with an informational note.
+describe('a response body Thymian cannot validate', () => {
+  const format = new ThymianFormat();
+  const [, , transactionId] = format.addHttpTransaction(
+    {
+      type: 'http-request',
+      host: 'api.example.com',
+      port: 443,
+      protocol: 'https',
+      path: '/page',
+      method: 'get',
+      headers: {},
+      queryParameters: {},
+      cookies: {},
+      pathParameters: {},
+      mediaType: '',
+    },
+    {
+      type: 'http-response',
+      headers: {},
+      mediaType: 'text/html',
+      statusCode: 200,
+    },
+    'test-source',
+  );
+
+  it('skips, naming the media type and Thymian as the limit', async () => {
+    const location: RuleViolationLocation = {
+      elementType: 'edge',
+      elementId: transactionId,
+    };
+
+    const results = (await responseBodyRule.analyzeRule?.({
+      format,
+      validateHttpTransactions: ({
+        violatedWhen,
+      }: {
+        violatedWhen: (
+          req: HttpRequest,
+          res: HttpResponse,
+          location: RuleViolationLocation,
+        ) => RuleFnResult[];
+      }) =>
+        violatedWhen(
+          {
+            origin: 'https://api.example.com',
+            path: '/page',
+            method: 'GET',
+            headers: {},
+          },
+          {
+            statusCode: 200,
+            headers: { 'content-type': 'text/html' },
+            body: '<html></html>',
+            trailers: {},
+            duration: 0,
+          },
+          location,
+        ),
+    } as never)) as RuleFnResult[];
+
+    expect(results).toEqual([
+      {
+        location,
+        findings: [
+          expect.objectContaining({
+            kind: 'rule-skip',
+            message:
+              'Skipped: Thymian cannot validate text/html response bodies yet.',
+          }),
+        ],
+      },
+    ]);
+    expect(results[0]?.violation).toBeUndefined();
+  });
+});
