@@ -41,8 +41,9 @@ export type RuleTester = {
    * recorded, as `notApplicable`; then the executions the engine located
    * anywhere else.
    *
-   * Throws when the rule does not declare `analytics`, and without `traffic`
-   * when the request of a transaction cannot be built from the format.
+   * Throws when the rule does not declare `analytics`, without `traffic`
+   * when the request of a transaction cannot be built from the format, and
+   * with `traffic` for a trace without hops.
    */
   runAnalyze(
     format: ThymianFormat,
@@ -55,10 +56,21 @@ export type RuleTester = {
  */
 export type RunAnalyzeConfiguration = {
   /**
-   * The recorded pairs the analyzer reads, in place of every transaction
-   * recorded once. `recorded(format, transactionId, overrides?)` gives the
-   * conforming pair of a transaction. A transaction may be recorded several
-   * times, and each recording is judged on its own.
+   * The recordings the analyzer reads, in place of every transaction recorded
+   * once, each a recorded pair or a trace.
+   *
+   * A recorded pair is one hop from a user agent to an origin server, with
+   * nothing missing. `recorded(format, transactionId, overrides?)` gives the
+   * conforming pair of a transaction.
+   *
+   * A trace is core's `CapturedTrace`, of any number of hops, stored as it is
+   * with the role and the Capture Gaps each message carries in its `meta`. It
+   * is one recording, of the transaction its first hop matches: executions on
+   * its label or on any hop's label are listed in that place. An empty trace
+   * throws.
+   *
+   * A transaction may be recorded several times, and each recording is judged
+   * on its own; a trace is judged whole.
    */
   traffic?: (RecordedPair | CapturedTrace)[];
 };

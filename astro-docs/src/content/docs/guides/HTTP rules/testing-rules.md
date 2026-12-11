@@ -332,7 +332,7 @@ So `respond` cannot turn a `201` into a `400` to see what the rule says about a 
 
 ## Traffic You Hand In
 
-In `analytics`, the traffic is every transaction recorded once, conforming, unless you give `traffic`: a list of recorded pairs, each a request and its response as plain HTTP objects. `recorded(format, transactionId)` gives the conforming pair of a transaction:
+In `analytics`, the traffic is every transaction recorded once, conforming, unless you give `traffic`: a list of recordings, each a recorded pair or a trace of several hops (see [Traces of Several Hops](#traces-of-several-hops)). A recorded pair is a request and its response as plain HTTP objects, recorded as a user agent talking to an origin server. `recorded(format, transactionId)` gives the conforming pair of a transaction:
 
 ```typescript
 import { recorded } from '@thymian/rules-testing';
@@ -434,6 +434,88 @@ expect(executions).toMatchObject([
 ```
 
 The same holds for a pair you write by hand: to be recognised as a transaction of the format, it has to carry the media types the format declares as `content-type`.
+
+### Traces of Several Hops
+
+A rule that reads whole traces, speaks about an intermediary, or reacts to a part of a message that was not captured needs more than a pair. Hand it a trace instead: a list of hops, each a request and its response with what the traffic source recorded besides their data. `meta.role` names the participant that sent the message, and `meta.captureGaps` the parts of it that were not captured. The trace is stored as you write it, so the rule sees the roles and the Capture Gaps you give. Pairs and traces mix in one `traffic` list, and a trace of one hop is a trace too.
+
+This rule says that a proxy forwards the `X-Request-Id` it received. It reads whole traces, speaks only about a proxy (`.appliesTo('proxy')`), and does not judge a forwarded request whose headers were not captured. `getHeader` and `isHeaderCaptured` come from `@thymian/core`:
+
+```typescript
+export const proxiesForwardRequestId = httpRule('demo/proxies-forward-request-id')
+  .severity('error')
+  .type('analytics')
+  .appliesTo('proxy')
+  .summary('A proxy must forward the X-Request-Id it received')
+  .rule((ctx) =>
+    ctx.validateCapturedHttpTraces((trace, location) =>
+      trace.flatMap((received, index) => {
+        const forwarded = trace[index + 1];
+        // The proxy answered `received` and sent `forwarded` on. A forwarded
+        // request whose headers were not captured cannot be judged.
+        if (forwarded === undefined || received.response.meta.role !== 'proxy' || !isHeaderCaptured(forwarded.request, 'x-request-id')) {
+          return [];
+        }
+
+        const dropped = getHeader(received.request.data.headers, 'x-request-id') !== undefined && getHeader(forwarded.request.data.headers, 'x-request-id') === undefined;
+
+        return dropped ? [{ location, violation: {}, findings: [] }] : [];
+      }),
+    ),
+  )
+  .done();
+```
+
+A trace through a proxy is two hops: the user agent asks the proxy, and the proxy forwards the request to the origin server. Here the proxy drops the header:
+
+```typescript
+const { request, response } = recorded(format, launchesListed);
+const throughProxy = (forwarded: CapturedMessageMeta): CapturedTrace => [
+  {
+    request: {
+      data: { ...request, headers: { 'x-request-id': 'apollo-11' } },
+      meta: { role: 'user-agent' },
+    },
+    response: { data: response, meta: { role: 'proxy' } },
+  },
+  {
+    request: { data: { ...request, headers: {} }, meta: forwarded },
+    response: { data: response, meta: { role: 'origin server' } },
+  },
+];
+
+const executions = await createRuleTester(proxiesForwardRequestId).runAnalyze(format, {
+  traffic: [throughProxy({ role: 'proxy' })],
+});
+
+expect(executions[0]).toMatchObject({
+  location: expect.stringContaining('/launches'),
+  status: 'failed',
+  message: 'A proxy must forward the X-Request-Id it received',
+});
+```
+
+A trace is one recording, of the transaction its first hop matches: that is the request as the client sent it. What the rule says about the trace, on the trace's label or on the label of any of its hops, is listed in that transaction's place and keeps the label as its `location`. A trace whose first hop matches no transaction has no place of its own, and what the rule says about it comes last. Every execution of a trace sits in its first hop's place, also when a later hop matches another transaction.
+
+Mark the forwarded request as not captured, and the rule does not judge it:
+
+```typescript
+const executions = await createRuleTester(proxiesForwardRequestId).runAnalyze(format, {
+  traffic: [
+    throughProxy({
+      role: 'proxy',
+      captureGaps: [{ kind: 'headers-not-captured' }],
+    }),
+  ],
+});
+
+expect(executions[0]).toMatchObject({
+  location: { elementId: launchesListed },
+  status: 'passed',
+});
+```
+
+A trace needs at least one hop: an empty one makes `runAnalyze` throw and name its place in `traffic`. Where a transaction is recorded several times, once as a trace, `createRuleTester` runs the trace alone as a whole to tell the recordings apart, never one hop of it.
 
 ## Grouped Rules
 

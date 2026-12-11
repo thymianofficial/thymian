@@ -89,7 +89,7 @@ The tester does not ask the rule about a transaction in `test`, and gives a `rea
 
 **The traffic is every transaction of the format recorded once, conforming:** the request the tester would send for it, with the examples the format carries and the media type the format declares for it as `content-type`, answered with the conforming response described above. So a rule that judges a transaction by what the format declares gives the same executions in `analytics` as in `static` and `test`.
 
-Each pair is recorded the way traffic read from a HAR file is by default, as a user agent talking to an origin server, so a rule that speaks about one participant (`.appliesTo('server')`) is asked about it.
+Each pair is recorded the way traffic read from a HAR file is by default, as a user agent talking to an origin server, so a rule that speaks about one participant (`.appliesTo('server')`) is asked about it. A rule about an intermediary, or about a message with a Capture Gap, is asked about a trace you hand in (see **A trace of several hops** below).
 
 The analyzer locates an execution on the transaction of the format the recorded pair matches, so you name a transaction by the same id as in the other contexts. A rule that reads captured transactions or whole traces locates an execution on the label it is given: it keeps that location and is listed in the place of the transaction the recorded pair matched (see **Order** below). An execution the rule locates on any other string keeps that location and comes last.
 
@@ -99,7 +99,7 @@ A request that cannot be built, for example for a path parameter without an exam
 
 A `default` transaction is not recorded: its response declares no status to answer with. It is listed with the transactions that were never recorded, as `notApplicable`. To record one, name the status it answers with in `recorded`.
 
-**Traffic you hand in** replaces it. `traffic` is a list of recorded pairs, each a request and its response as plain HTTP objects. `recorded(format, transactionId, overrides?)` gives the conforming pair of a transaction, so you write only what deviates:
+**Traffic you hand in** replaces it. `traffic` is a list of recordings: recorded pairs, each a request and its response as plain HTTP objects, and traces of several hops (below). `recorded(format, transactionId, overrides?)` gives the conforming pair of a transaction, so you write only what deviates:
 
 ```typescript
 import { createRuleTester, recorded } from '@thymian/rules-testing';
@@ -130,7 +130,25 @@ const executions = await ruleTester.runAnalyze(format, {
 expect(executions.at(-1)).toMatchObject({ location: expect.stringContaining('/probes'), status: 'failed' });
 ```
 
-The analyzer names the transaction an execution is about, not the recording. For a transaction recorded several times, `createRuleTester` therefore also runs the rule on each of its recordings alone to learn which one an execution belongs to. A rule that compares recordings with each other says something else about a recording that stands alone; what such a rule reports on the transaction then appears on every recording of it.
+The analyzer names the transaction an execution is about, not the recording. For a transaction recorded several times, `createRuleTester` therefore also runs the rule on each of its recordings alone to learn which one an execution belongs to; a trace is run alone as a whole, never one hop of it. A rule that compares recordings with each other says something else about a recording that stands alone; what such a rule reports on the transaction then appears on every recording of it.
+
+**A trace of several hops** is handed in as core's `CapturedTrace`, side by side with recorded pairs in one `traffic` list. It is stored as you write it, with the role each message carries in `meta.role` and its Capture Gaps in `meta.captureGaps`, so a rule that reads whole traces, speaks about an intermediary, or reacts to a part of a message that was not captured is asked about it. A trace of one hop is a trace too:
+
+```typescript
+import type { CapturedTrace } from '@thymian/core';
+
+const { request, response } = recorded(format, launchesListed);
+const throughProxy: CapturedTrace = [
+  { request: { data: { ...request, headers: { 'x-request-id': 'apollo-11' } }, meta: { role: 'user-agent' } }, response: { data: response, meta: { role: 'proxy' } } },
+  { request: { data: { ...request, headers: {} }, meta: { role: 'proxy' } }, response: { data: response, meta: { role: 'origin server' } } },
+];
+
+const executions = await createRuleTester(proxiesForwardRequestId).runAnalyze(format, { traffic: [throughProxy] });
+
+expect(executions[0]).toMatchObject({ location: expect.stringContaining('/launches'), status: 'failed' });
+```
+
+A trace is one recording, of the transaction its first hop matches. What the rule says on the trace's label, or on the label of any of its hops, is listed in that transaction's place and keeps the label as its location, also when a later hop matches another transaction. A trace whose first hop matches no transaction has no place of its own. An empty trace makes `runAnalyze` throw: `Cannot analyze traffic entry N: a trace needs at least one hop.`
 
 ### Any rule runs
 
@@ -184,7 +202,7 @@ A list of executions. Each one has:
 
 The `label` is the readable name of the location, so a failing comparison says which transaction it is about although ids are hashes. A label the rule set itself is kept.
 
-**Order.** Every transaction of the format, in the order it was added. A transaction the engine reported several executions on appears once per execution, in the order the engine reported them. In `analytics` an execution on the label of a recorded pair counts as reported on the transaction the pair matched: it takes that transaction's place and keeps the label as its `location`. The analyzer locates there what a rule returns from `validateCapturedHttpTransactions` and `validateCapturedHttpTraces`. Executions on any other location come last. With traffic handed to `analytics` the recordings come first, in traffic order, as described above.
+**Order.** Every transaction of the format, in the order it was added. A transaction the engine reported several executions on appears once per execution, in the order the engine reported them. In `analytics` an execution on the label of a recorded pair counts as reported on the transaction the pair matched: it takes that transaction's place and keeps the label as its `location`. For a trace that is the transaction its first hop matched, for an execution on the trace's label or on the label of any of its hops. The analyzer locates there what a rule returns from `validateCapturedHttpTransactions` and `validateCapturedHttpTraces`. Executions on any other location come last. With traffic handed to `analytics` the recordings come first, in traffic order, as described above.
 
 **Where `passed` and `notApplicable` come from.** The statuses are the ones a Thymian report uses. In `test` the tester reports an execution for every transaction it sent a request for, `passed`, `skipped` and `notApplicable` included: a transaction whose response falls outside the rule's `appliesTo` is `notApplicable`, with a `reason`, as it is in `static` and `analytics`. `createRuleTester` takes them as reported and adds `notApplicable` for a transaction no request was sent for. The tester also reports a rule that applied to nothing with one execution of its own; a rule test leaves it out, since every transaction in its list already says `notApplicable`. The linter and the analyzer report only what a rule returns, which for most rules is its violations. In `static` and `analytics`, `createRuleTester` works out the rest from the `appliesTo` the rule states in its rule-context calls: a transaction inside it that the engine reported nothing on is `passed`, one outside it is `notApplicable`. Several calls count together; a transaction is applicable when any of them accepts it. `static` asks the `appliesTo` of the format, `analytics` of the recorded pair, so two recordings of one transaction can differ in it.
 
