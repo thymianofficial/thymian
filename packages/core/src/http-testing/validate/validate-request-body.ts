@@ -5,6 +5,7 @@ import type { ThymianHttpRequest } from '../../index.js';
 import type { HttpTestCaseResult } from '../http-test/index.js';
 import { ajv } from './ajv.js';
 import { describeSchemaError, schemaErrorDetail } from './schema-error.js';
+import { skipUnvalidatableBody } from './skip-unvalidatable-body.js';
 
 export function validateJsonRequestBody(
   body: string,
@@ -96,16 +97,8 @@ export function validateBodyForRequest(
     return validateJsonRequestBody(body, request);
   }
 
-  // A pass here would claim a conformance nobody checked. A skip says the
-  // limit is Thymian's, not the API's.
   if (request.mediaType) {
-    return [
-      {
-        type: 'skip',
-        message: `Skipped: Thymian cannot validate ${request.mediaType} request bodies yet.`,
-        timestamp: Date.now(),
-      },
-    ];
+    return [skipUnvalidatableBody(request.mediaType, 'request')];
   }
 
   return [
