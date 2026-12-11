@@ -7,6 +7,7 @@ import {
   type HttpTestCaseStep,
   type HttpTestCaseStepTransaction,
   type HttpTestContextLocals,
+  type HttpTestHooks,
   isFailedTestCase,
   isSkippedTestCase,
   type PipelineItem,
@@ -84,10 +85,19 @@ export function runRequests<
           `Running "beforeRequest" hook for transaction ${transactionName} in test case ${current.name}.`,
         );
 
-        const beforeRequest = await ctx.runHook('beforeRequest', {
-          value: transaction.requestTemplate,
-          ctx: transaction.source,
-        });
+        // A hook may send a Seed that cannot be built as described; the
+        // sampler keeps the error's name when it attributes it to the hook, so
+        // the Transaction whose hook sent it is skipped, as below (ADR-0024).
+        let beforeRequest: HttpTestHooks['beforeRequest']['return'];
+
+        try {
+          beforeRequest = await ctx.runHook('beforeRequest', {
+            value: transaction.requestTemplate,
+            ctx: transaction.source,
+          });
+        } catch (e) {
+          return skipUnbuildableRequest(e, ctx, current, transaction.source);
+        }
 
         current.results.push(...(beforeRequest.testResults ?? []));
 
@@ -124,10 +134,16 @@ export function runRequests<
             `Running "authorize" hook for transaction ${transactionName} in test case ${current.name}.`,
           );
 
-          const authorize = await ctx.runHook('authorize', {
-            value: transaction.requestTemplate,
-            ctx: transaction.source,
-          });
+          let authorize: HttpTestHooks['authorize']['return'];
+
+          try {
+            authorize = await ctx.runHook('authorize', {
+              value: transaction.requestTemplate,
+              ctx: transaction.source,
+            });
+          } catch (e) {
+            return skipUnbuildableRequest(e, ctx, current, transaction.source);
+          }
 
           current.results.push(...(authorize.testResults ?? []));
 
@@ -169,14 +185,20 @@ export function runRequests<
 
         transaction.response = await ctx.runRequest(transaction.request);
 
-        const afterResponse = await ctx.runHook('afterResponse', {
-          value: transaction.response,
-          ctx: {
-            request: transaction.request,
-            requestTemplate: transaction.requestTemplate,
-            thymianTransaction: transaction.source,
-          },
-        });
+        let afterResponse: HttpTestHooks['afterResponse']['return'];
+
+        try {
+          afterResponse = await ctx.runHook('afterResponse', {
+            value: transaction.response,
+            ctx: {
+              request: transaction.request,
+              requestTemplate: transaction.requestTemplate,
+              thymianTransaction: transaction.source,
+            },
+          });
+        } catch (e) {
+          return skipUnbuildableRequest(e, ctx, current, transaction.source);
+        }
 
         current.results.push(...(afterResponse.testResults ?? []));
 

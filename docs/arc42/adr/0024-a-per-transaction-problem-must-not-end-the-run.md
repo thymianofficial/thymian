@@ -196,11 +196,20 @@ broken a fifth time. The fix is the same move:
   body and the reason, and its `--json` document gains `unsampledBody`.
 
 **Three core changes now, not two.** The statement that core needed "only these
-two" changes is superseded: a third is that `generateRequests` turns a request
-that cannot be built as described into a skipped case, using one predicate core
-owns, `isUnbuildableRequestError`, which it, `runRequests` and `sampler check`
-all consult. That predicate accepts `RequestSerializationError` and
+two" changes is superseded. The third: `generateRequests` and `runRequests` turn
+a request that cannot be built as described into a skipped case with an
+`invalid-transaction` result. That covers the Transaction's own request and a
+Seed's request sent from its `beforeEach`, `authorize` or `afterEach` hook. Both
+operators do it through one shared helper, which asks one predicate core owns,
+`isUnbuildableRequestError`. `sampler check` asks the same predicate. That
+predicate accepts `RequestSerializationError` and
 `UnsupportedContentTypeError`.
+
+Guarding the hook calls in `runRequests` also catches a Seed whose own request
+cannot be serialized, such as one with a missing path parameter, because the
+sampler keeps the error's name when it attributes it to the hook. In
+`thymian test` such a Seed used to end the rule's run as a `TestLinterError`.
+It now skips the calling case, as `sampler check` already did.
 
 The cost: core now knows the name of one error the sampler raises. The
 alternative — the sampler raising core's `RequestSerializationError` — kept core
@@ -234,8 +243,8 @@ to be added to that predicate, or it will end the run again.
 
 ## Status History
 
-| Date       | Status   | Notes                                                                                                                                                                                                                                                                                                                       |
-| ---------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-09-04 | Accepted | The honest response union and the four-outcome check model; two further core changes, both to stop a run ending early                                                                                                                                                                                                       |
-| 2026-09-16 | Accepted | Recorded the classification rule the four instances share; the request dispatcher's transport errors now raise at `severity: 'warn'` (a third instance of the pattern, in `@thymian/plugin-request-dispatcher`); declared 3xx/5xx Transactions surface as `skipped` instead of being dropped from `sampler check`'s totals. |
-| 2026-11-30 | Accepted | A request body the sampler cannot generate skips its Transaction instead of ending the run (#826); a third core change, a shared "cannot be built as described" predicate that knows the sampler's `UnsupportedContentTypeError`.                                                                                           |
+| Date       | Status   | Notes                                                                                                                                                                                                                                                                                                                                     |
+| ---------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-09-04 | Accepted | The honest response union and the four-outcome check model; two further core changes, both to stop a run ending early                                                                                                                                                                                                                     |
+| 2026-09-16 | Accepted | Recorded the classification rule the four instances share; the request dispatcher's transport errors now raise at `severity: 'warn'` (a third instance of the pattern, in `@thymian/plugin-request-dispatcher`); declared 3xx/5xx Transactions surface as `skipped` instead of being dropped from `sampler check`'s totals.               |
+| 2026-11-30 | Accepted | A request body the sampler cannot generate skips its Transaction instead of ending the run (#826); a third core change: `generateRequests` and `runRequests` skip a request that cannot be built as described, a Seed's from a hook included, through one helper over a predicate that knows the sampler's `UnsupportedContentTypeError`. |
