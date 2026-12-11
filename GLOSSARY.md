@@ -307,3 +307,14 @@ A rule also ships at a severity, ordered `off` < `hint` < `warn` < `error`, wher
 means more severe. A run's `ruleSeverity` floor compares it in that order to decide whether
 the rule loads at all; a `Promotion` sets a rule above it within a `Profile`.
 _Avoid_: level, priority, importance
+
+### Journey
+
+**Guidance**:
+What a command prints on stderr to help its user on, beside its own output: what to do next,
+or how to read what it found. On by default, with or without a terminal, and turned off by
+`--no-guidance`; it never changes a command's exit code or stdout. Not a `Severity`: a `hint`
+labels a failed `Execution`, while Guidance labels nothing. The feedback tip is not Guidance
+either: it goes to stderr too, but `--suppress-feedback` controls it.
+_In code_: `--guidance`, `guidance()` on both CLI base classes.
+_Avoid_: hint, tip, help

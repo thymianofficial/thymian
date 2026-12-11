@@ -168,4 +168,49 @@ describe('thymian lint', () => {
     expect(stdout).not.toMatch(/Configuration loaded/);
     expect(typeof stderr).toBe('string');
   }, 90_000);
+
+  it('should give the same stdout and exit code with --no-guidance', () => {
+    copyFixturesToTempDir(join(fixturesDir, 'static-lint'), getTempDir());
+
+    const withGuidance = execThymianResult(['lint', '--suppress-feedback'], {
+      cwd: getTempDir(),
+    });
+    const withoutGuidance = execThymianResult(
+      ['lint', '--suppress-feedback', '--no-guidance'],
+      { cwd: getTempDir() },
+    );
+
+    const normalize = (value: string) =>
+      value
+        .replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/g, '<timestamp>')
+        .replace(/\(\d+(?:\.\d+)?ms\)/g, '(<duration>)');
+
+    expect(withoutGuidance.exitCode).toBe(withGuidance.exitCode);
+    expect(normalize(withoutGuidance.stdout)).toBe(
+      normalize(withGuidance.stdout),
+    );
+  }, 180_000);
+
+  it('should print the feedback tip on stderr, after the error, on a failed run', () => {
+    const tempDir = getTempDir();
+    writeFileSync(
+      join(tempDir, 'broken.yaml'),
+      '{{not: valid yaml at all',
+      'utf-8',
+    );
+
+    const { exitCode, stdout, stderr } = execThymianResult(
+      ['lint', '--spec', 'openapi:broken.yaml'],
+      { cwd: tempDir },
+    );
+
+    expect(exitCode).toBe(2);
+    expect(stdout).not.toContain('thymian feedback');
+    const lines = stderr.trimEnd().split('\n');
+    expect(lines.at(-1)).toContain('thymian feedback');
+    expect(stderr.indexOf('Error')).toBeGreaterThanOrEqual(0);
+    expect(stderr.indexOf('Error')).toBeLessThan(
+      stderr.indexOf('thymian feedback'),
+    );
+  }, 90_000);
 });

@@ -53,12 +53,7 @@ describe('writeErrorRecord', () => {
       { cause: { input: `some-plugin.auth.token=${SECRET}` } },
     ) as CommandError;
 
-    await writeErrorRecord(
-      command('lint'),
-      err,
-      undefined,
-      new ErrorCache(dir),
-    );
+    await writeErrorRecord(command('lint'), err, new ErrorCache(dir));
 
     const raw = await readFile(join(dir, 'last_error.json'), 'utf-8');
     expect(raw).not.toContain(SECRET);
@@ -88,7 +83,6 @@ describe('writeErrorRecord', () => {
     await writeErrorRecord(
       command('lint'),
       new Error('Boom') as CommandError,
-      undefined,
       errorCache,
     );
 
@@ -116,12 +110,7 @@ describe('writeErrorRecord', () => {
       stack: `Error: No config in "${cwd}"\n${frames}`,
     }) as CommandError;
 
-    await writeErrorRecord(
-      command('lint'),
-      err,
-      undefined,
-      new ErrorCache(dir),
-    );
+    await writeErrorRecord(command('lint'), err, new ErrorCache(dir));
 
     const record = JSON.parse(
       await readFile(join(dir, 'last_error.json'), 'utf-8'),
@@ -143,12 +132,7 @@ describe('writeErrorRecord', () => {
       `Cannot fetch https://user:${encoded}@example.com/t.har (password "p@ss/w0rd", key a%20secret%20value)`,
     ) as CommandError;
 
-    await writeErrorRecord(
-      command('analyze'),
-      err,
-      undefined,
-      new ErrorCache(dir),
-    );
+    await writeErrorRecord(command('analyze'), err, new ErrorCache(dir));
 
     const record = JSON.parse(
       await readFile(join(dir, 'last_error.json'), 'utf-8'),
@@ -190,7 +174,7 @@ describe('writeErrorRecord', () => {
       }) as CommandError;
 
       await expect(
-        writeErrorRecord(command('lint'), err, undefined, new ErrorCache(dir)),
+        writeErrorRecord(command('lint'), err, new ErrorCache(dir)),
       ).resolves.toBeUndefined();
 
       const record = JSON.parse(
