@@ -142,6 +142,15 @@ to the `tsconfig.spec.json` pattern.
 To check one by hand, run `nx run <package>:typecheck`. Never use a flat `tsc -p` over `src` and
 `test` together: it reads source instead of declarations and can pass where the real check fails.
 
+## Test timeouts
+
+`vitest.preset.ts` at the repo root sets `testTimeout` to 20 s on Windows and keeps vitest's 5 s
+default on Linux and macOS. A test that is slow only on Windows therefore needs no timeout
+override. Every `vitest.config.ts` whose `test` target runs in the CI matrix merges the preset
+with `mergeConfig`, and a new package's config must do the same. `e2e-tests` is the exception:
+it runs only on Ubuntu and sets its own timeouts. The preset is in `sharedGlobals` in
+`nx.json`, so changing it reruns every project's tests.
+
 ---
 
 ## Deployment & Release

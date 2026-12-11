@@ -133,7 +133,10 @@ export default [
         'error',
         {
           enforceBuildableLibDependency: true,
-          allow: ['^.*/eslint(.base)?.config.[cm]?js$'],
+          allow: [
+            '^.*/eslint(.base)?.config.[cm]?js$',
+            '^.*/vitest\\.preset\\.ts$',
+          ],
           depConstraints: depConstraintsProduction,
         },
       ],
