@@ -5,6 +5,7 @@ import {
   type HttpRequest,
   type HttpResponse,
   httpRule,
+  method,
   not,
   requestHeader,
   responseHeader,
@@ -718,6 +719,48 @@ describe('createRuleTester(rule).runAnalyze(format)', () => {
         ),
       ).toMatchObject([
         { location: { elementId: astronautCreated }, status: 'notApplicable' },
+      ]);
+    });
+
+    it('lists every transaction notApplicable, with no rule-level entry, when the traffic matches nothing the rule applies to', async () => {
+      const rule = httpRule('test/speaks-about-deletions')
+        .severity('error')
+        .type('analytics')
+        .rule((ctx) =>
+          ctx.validateCommonHttpTransactions({
+            appliesTo: method('delete'),
+            violatedWhen: () => [],
+          }),
+        )
+        .done();
+      const format = createThymianFormat();
+      const launchesListed = addTransaction(
+        format,
+        createGetRequest({ path: '/launches' }),
+        createOkResponse(),
+      );
+      const astronautCreated = addTransaction(
+        format,
+        createPostRequest({ path: '/astronauts' }),
+        createCreatedResponse(),
+      );
+
+      const executions = await createRuleTester(rule).runAnalyze(format, {
+        traffic: [
+          recorded(format, launchesListed),
+          recorded(format, astronautCreated),
+        ],
+      });
+
+      expect(executions).toEqual([
+        expect.objectContaining({
+          location: expect.objectContaining({ elementId: launchesListed }),
+          status: 'notApplicable',
+        }),
+        expect.objectContaining({
+          location: expect.objectContaining({ elementId: astronautCreated }),
+          status: 'notApplicable',
+        }),
       ]);
     });
 
