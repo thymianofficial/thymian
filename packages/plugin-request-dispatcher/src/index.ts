@@ -14,6 +14,36 @@ export function isHttpRequestError(err: unknown): err is HttpRequestError {
   return err instanceof Error && 'code' in err;
 }
 
+export const SERVER_UNAVAILABLE_ERROR_REF =
+  'https://thymian.dev/references/errors/server-unavailable-error/';
+
+/**
+ * A refused connection to one origin. Raised per request, at `warn`, so it
+ * never ends the run by itself (ADR-0024); a command that needs the server
+ * reads {@link ServerUnavailableError.origin} off the error events after the
+ * run.
+ */
+export class ServerUnavailableError extends ThymianBaseError {
+  constructor(readonly origin: string) {
+    super(`Server ${origin} is unavailable.`, {
+      name: 'ServerUnavailableError',
+      ref: SERVER_UNAVAILABLE_ERROR_REF,
+      severity: 'warn',
+    });
+  }
+}
+
+/** By shape, not identity, so a copy from another module instance still counts. */
+export function isServerUnavailableError(
+  error: unknown,
+): error is ServerUnavailableError {
+  return (
+    error instanceof Error &&
+    error.name === 'ServerUnavailableError' &&
+    typeof (error as { origin?: unknown }).origin === 'string'
+  );
+}
+
 export type SamplerPluginOptions = {
   concurrency?: number;
 };
@@ -68,13 +98,7 @@ export const dispatcherPlugin: ThymianPlugin<SamplerPluginOptions> = {
           }
 
           if (isHttpRequestError(e) && e.code === 'ECONNREFUSED') {
-            return ctx.error(
-              new ThymianBaseError(`Server ${request.origin} is unavailable.`, {
-                name: 'ServerUnavailableError',
-                ref: 'https://thymian.dev/references/errors/server-unavailable-error/',
-                severity: 'warn',
-              }),
-            );
+            return ctx.error(new ServerUnavailableError(request.origin));
           }
           ctx.error(
             new ThymianBaseError(

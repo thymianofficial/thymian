@@ -24,7 +24,11 @@ To resolve this:
 curl http://localhost:3000
 ```
 
-2. **Verify the correct port**: Ensure your configuration uses the correct server port
+2. **Verify the correct port**: Ensure your configuration uses the correct server port. If the API runs somewhere other than the server in your specification, point Thymian at it with `--target-url`:
+
+```bash
+thymian test --target-url http://localhost:8080
+```
 
 3. **Check firewall settings**: Make sure the port is not blocked
 
