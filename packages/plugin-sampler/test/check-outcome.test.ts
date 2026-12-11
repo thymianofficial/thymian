@@ -303,7 +303,7 @@ describe('a transaction whose attempt threw', () => {
 
   it('is skipped, not errored, when the sampler cannot generate its body', () => {
     const message =
-      'Thymian cannot sample a application/octet-stream request body yet; supply one with a defineSample hook on this selector.';
+      'Thymian cannot sample a request body of type application/octet-stream yet; supply one with a defineSample hook on this selector.';
 
     const result = checkedFromError(
       new ThymianBaseError(message, {

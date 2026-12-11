@@ -109,7 +109,7 @@ describe('a request body the sampler cannot generate', () => {
       'UnsupportedContentTypeError',
     );
     expect((error as ThymianBaseError).message).toBe(
-      'Thymian cannot sample a application/x-www-form-urlencoded request body yet; supply one with a defineSample hook on this selector.',
+      'Thymian cannot sample a request body of type application/x-www-form-urlencoded yet; supply one with a defineSample hook on this selector.',
     );
     expect((error as ThymianBaseError).options.ref).toBe(
       'https://thymian.dev/references/errors/unsupported-content-type-error/',
@@ -126,7 +126,7 @@ describe('a request body the sampler cannot generate', () => {
     await harness.loadFormat(format);
 
     await expect(harness.sample(uploadOf(format), format)).rejects.toThrow(
-      'Thymian cannot sample a multipart/form-data request body yet; supply one with a defineSample hook on this selector. A multipart body supplied by a hook needs its own boundary parameter in the Content-Type header.',
+      'Thymian cannot sample a request body of type multipart/form-data yet; supply one with a defineSample hook on this selector. A multipart body supplied by a hook needs its own boundary parameter in the Content-Type header.',
     );
   });
 
@@ -137,7 +137,7 @@ describe('a request body the sampler cannot generate', () => {
     await harness.loadFormat(format);
 
     await expect(harness.sample(uploadOf(format), format)).rejects.toThrow(
-      /cannot sample a application\/octet-stream request body/,
+      /cannot sample a request body of type application\/octet-stream/,
     );
   });
 
@@ -199,7 +199,7 @@ export const seed = beforeEach(${JSON.stringify(LAUNCHES)}, async (request, ctx,
       cases: [testCase],
     } = await test(createContext(format, new NoopLogger(), harness.emitter));
 
-    const reason = `The seed "${MULTIPART}" cannot be sent: Thymian cannot sample a multipart/form-data request body yet; supply one with a defineSample hook on this selector. A multipart body supplied by a hook needs its own boundary parameter in the Content-Type header.`;
+    const reason = `The seed "${MULTIPART}" cannot be sent: Thymian cannot sample a request body of type multipart/form-data yet; supply one with a defineSample hook on this selector. A multipart body supplied by a hook needs its own boundary parameter in the Content-Type header.`;
 
     expect(testCase?.status).toBe('skipped');
     expect(testCase?.reason).toBe(reason);
@@ -226,7 +226,7 @@ export const seed = beforeEach(${JSON.stringify(LAUNCHES)}, async (request, ctx,
     expect(shown.request.body).toBeUndefined();
     expect(shown.request.headers['content-type']).toBe('multipart/form-data');
     expect(shown.unsampledBody).toBe(
-      'Thymian cannot sample a multipart/form-data request body yet; supply one with a defineSample hook on this selector. A multipart body supplied by a hook needs its own boundary parameter in the Content-Type header.',
+      'Thymian cannot sample a request body of type multipart/form-data yet; supply one with a defineSample hook on this selector. A multipart body supplied by a hook needs its own boundary parameter in the Content-Type header.',
     );
   });
 

@@ -516,7 +516,7 @@ export const seedLaunch = beforeEach('${READ}', async (request, ctx, utils) => {
       ).toMatchObject({
         outcome: 'skipped',
         reason:
-          'Thymian cannot sample a application/octet-stream request body yet; supply one with a defineSample hook on this selector.',
+          'Thymian cannot sample a request body of type application/octet-stream yet; supply one with a defineSample hook on this selector.',
       });
       expect(
         transaction(report, 'GET /items -> 200 (application/json)').outcome,
