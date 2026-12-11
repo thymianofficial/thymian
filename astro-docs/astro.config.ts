@@ -1,4 +1,6 @@
 // @ts-check
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+
 import starlight from '@astrojs/starlight';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'astro/config';
@@ -9,6 +11,20 @@ import starlightLinksValidator from 'starlight-links-validator';
 import starlightLlmsTxt from 'starlight-llms-txt';
 
 import { blogAuthors } from './src/data/team';
+import { tutorialsSidebarItems } from './src/data/tutorials-sidebar';
+
+// Written by `thymian`'s `generate-journey` target, which the build runs.
+const journeyFile = new URL('./src/data/journey.json', import.meta.url);
+const journey = existsSync(journeyFile)
+  ? JSON.parse(readFileSync(journeyFile, 'utf-8'))
+  : undefined;
+// In file-name order, as the generated group sorted them.
+const tutorials = readdirSync(
+  new URL('./src/content/docs/tutorials', import.meta.url),
+)
+  .filter((file) => /\.mdx?$/.test(file))
+  .sort()
+  .map((file) => `tutorials/${file.replace(/\.mdx?$/, '')}`);
 
 const UMAMI_URL = process.env.UMAMI_URL;
 const UMAMI_WEBSITE_ID = process.env.UMAMI_WEBSITE_ID;
@@ -83,7 +99,7 @@ export default defineConfig({
         {
           label: 'Tutorials',
           collapsed: true,
-          items: [{ autogenerate: { directory: 'tutorials' } }],
+          items: tutorialsSidebarItems(journey, tutorials),
         },
         {
           label: 'Guides',
