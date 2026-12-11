@@ -133,6 +133,8 @@ describe.each([
     const { stderr } = await runToEnd(command);
 
     expect(stderr.split(printed)).toHaveLength(2);
+    // oclif's own pretty-printing, not the stack it falls back to.
+    expect(stderr).toContain(` ›   ${printed}`);
     expect(stderr.indexOf(printed)).toBeLessThan(stderr.indexOf(TIP));
     expect(stderr.trimEnd().endsWith(TIP)).toBe(true);
   });
