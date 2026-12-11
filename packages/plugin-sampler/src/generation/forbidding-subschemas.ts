@@ -131,7 +131,7 @@ const DATA_KEYWORDS = new Set([
  * in `contains` (samples `[null]`) and in `if`/`then` (samples `{}`) still
  * samples wrong; `allOf` with a forbidding member is not handled either.
  *
- * Delete this function, and its calls in the content-type strategies, once
+ * Delete this function, and its call in `sampleSchema`, once
  * `openapi-sampler` handles forbidding subschemas itself.
  */
 export function dropForbiddenAlternatives(input: unknown): unknown {
