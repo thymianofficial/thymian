@@ -256,17 +256,34 @@ describe('validateJsonBody', () => {
 });
 
 describe('validateBodyForResponse', () => {
-  it('returns info for non-json bodies', () => {
-    const response: ThymianHttpResponse = {
+  function responseOf(mediaType: string): ThymianHttpResponse {
+    return {
       type: 'http-response',
       label: '200 OK',
       sourceName: 'test-source',
       headers: {},
-      mediaType: 'text/plain',
+      mediaType,
       statusCode: 200,
     };
+  }
 
-    expect(validateBodyForResponse('hello', response)).toStrictEqual([
+  it.each(['text/html', 'application/xml', 'application/octet-stream'])(
+    'skips a %s body, naming the media type and Thymian as the limit',
+    (mediaType) => {
+      expect(
+        validateBodyForResponse('hello', responseOf(mediaType)),
+      ).toStrictEqual([
+        {
+          type: 'skip',
+          message: `Skipped: Thymian cannot validate ${mediaType} response bodies yet.`,
+          timestamp: expect.any(Number),
+        },
+      ]);
+    },
+  );
+
+  it('keeps the informational result when the response documents no content', () => {
+    expect(validateBodyForResponse('hello', responseOf(''))).toStrictEqual([
       {
         type: 'info',
         message: 'Non JSON response body cannot be validated.',
@@ -274,5 +291,11 @@ describe('validateBodyForResponse', () => {
         details: '',
       },
     ]);
+  });
+
+  it('yields nothing for an empty body', () => {
+    expect(
+      validateBodyForResponse(undefined, responseOf('text/html')),
+    ).toStrictEqual([]);
   });
 });
