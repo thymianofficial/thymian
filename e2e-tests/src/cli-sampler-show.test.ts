@@ -80,7 +80,7 @@ describe('thymian sampler show', () => {
    */
   const UPLOAD = 'POST /uploads (application/octet-stream) -> 201';
   const UNSAMPLED =
-    'Thymian cannot sample a application/octet-stream request body yet; supply one with a defineSample hook on this selector.';
+    'Thymian cannot sample a request body of type application/octet-stream yet; supply one with a defineSample hook on this selector.';
 
   it('prints the draft without a body, and the reason', () => {
     copyFixturesToTempDir(
@@ -97,10 +97,10 @@ describe('thymian sampler show', () => {
     expect(result.output).not.toContain('"body"');
     // The CLI wraps long lines, so assert on fragments that cannot straddle a
     // line break.
-    expect(result.output).toContain('No body: Thymian cannot sample a');
     expect(result.output).toContain(
-      'application/octet-stream request body yet',
+      'No body: Thymian cannot sample a request body of type',
     );
+    expect(result.output).toContain('application/octet-stream yet');
   }, 180_000);
 
   it('adds unsampledBody to the JSON', () => {

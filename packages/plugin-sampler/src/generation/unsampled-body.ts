@@ -11,7 +11,7 @@ import { isThymianError, ThymianBaseError } from '@thymian/core';
  * its `Content-Type` stays the declared media type and needs a `boundary`.
  */
 export function unsampledBodyReason(mediaType: string): string {
-  const reason = `Thymian cannot sample a ${mediaType} request body yet; supply one with a defineSample hook on this selector.`;
+  const reason = `Thymian cannot sample a request body of type ${mediaType} yet; supply one with a defineSample hook on this selector.`;
 
   return /^multipart\//i.test(mediaType)
     ? `${reason} A multipart body supplied by a hook needs its own boundary parameter in the Content-Type header.`

@@ -63,7 +63,7 @@ function makeItem(
 
 function unsupportedContentType(): ThymianBaseError {
   return new ThymianBaseError(
-    'Thymian cannot sample a multipart/form-data request body yet; supply one with a defineSample hook on this selector.',
+    'Thymian cannot sample a request body of type multipart/form-data yet; supply one with a defineSample hook on this selector.',
     {
       name: 'UnsupportedContentTypeError',
       severity: 'warn',
