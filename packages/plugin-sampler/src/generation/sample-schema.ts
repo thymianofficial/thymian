@@ -1,3 +1,4 @@
+import type { ThymianSchema } from '@thymian/core';
 import { sample } from 'openapi-sampler';
 
 import {
@@ -16,7 +17,7 @@ type SamplerOptions = NonNullable<Parameters<typeof sample>[1]>;
  * that order. The prepared schema is passed as both the schema and the spec.
  */
 export function sampleSchema(
-  schema: unknown,
+  schema: ThymianSchema,
   options: SamplerOptions = {},
 ): unknown {
   const samplerSchema = dropForbiddenAlternatives(
