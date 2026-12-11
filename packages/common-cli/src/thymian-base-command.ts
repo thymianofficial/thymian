@@ -1,8 +1,14 @@
 import { Command, Flags, Interfaces } from '@oclif/core';
 import type { CommandError } from '@oclif/core/interfaces';
 
+import {
+  endCommand,
+  printErrorAndRethrow,
+  writeGuidance,
+} from './end-of-command.js';
 import { ErrorCache } from './error-cache.js';
 import { Feedback } from './feedback.js';
+import { guidanceFlag } from './flags/guidance-flag.js';
 import { writeErrorRecord } from './write-error-record.js';
 
 type Flags<T extends typeof Command> = Interfaces.InferredFlags<
@@ -16,6 +22,7 @@ export abstract class ThymianBaseCommand<
   static override enableJsonFlag = false;
 
   static override baseFlags = {
+    guidance: guidanceFlag(),
     ['suppress-feedback']: Flags.boolean({
       default: false,
       description: 'Suppress feedback messages from Thymian.',
@@ -27,6 +34,9 @@ export abstract class ThymianBaseCommand<
   protected args!: Args<T>;
   protected feedback?: Feedback;
   protected errorCache?: ErrorCache;
+
+  /** Whether Guidance is printed on this run: `--guidance`, on by default. */
+  protected guidanceEnabled = true;
 
   public override async init(): Promise<void> {
     await super.init();
@@ -42,17 +52,21 @@ export abstract class ThymianBaseCommand<
     });
     this.flags = flags as Flags<T>;
     this.args = args as Args<T>;
+    this.guidanceEnabled = this.flags.guidance;
 
     this.feedback = Feedback.forCommand(this);
-
-    await this.feedback?.run();
   }
 
   protected override async catch(err: CommandError): Promise<void> {
     if (this.shouldWriteErrorRecord()) {
-      await writeErrorRecord(this, err, this.feedback, this.errorCache);
+      await writeErrorRecord(this, err, this.errorCache);
     }
-    return super.catch(err);
+    return printErrorAndRethrow(() => super.catch(err));
+  }
+
+  protected override async finally(err: Error | undefined): Promise<void> {
+    await endCommand(err, this.feedback, this.debug);
+    return super.finally(err);
   }
 
   /**
@@ -65,5 +79,10 @@ export abstract class ThymianBaseCommand<
 
   public shouldSuppressFeedback(): boolean {
     return this.flags['suppress-feedback'];
+  }
+
+  /** Write a Guidance message to stderr, unless `--no-guidance` is passed. */
+  public guidance(message: string): void {
+    writeGuidance(this.guidanceEnabled, message);
   }
 }

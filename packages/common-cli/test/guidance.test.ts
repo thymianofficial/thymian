@@ -1,7 +1,11 @@
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 import { ux } from '@oclif/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BaseCliRunCommand } from '../src/base-cli-run-command.js';
+import { ThymianBaseCommand } from '../src/thymian-base-command.js';
 
 vi.mock('@oclif/core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@oclif/core')>();
@@ -84,21 +88,67 @@ describe('BaseCliRunCommand.guidance()', () => {
   });
 });
 
-describe('guidanceEnabled resolution', () => {
-  it('baseFlags defines --guidance as boolean with allowNo', () => {
-    const guidanceFlag = BaseCliRunCommand.baseFlags.guidance;
-    expect(guidanceFlag).toBeDefined();
+describe('the --guidance flag', () => {
+  it.each([
+    ['BaseCliRunCommand', BaseCliRunCommand.baseFlags.guidance],
+    ['ThymianBaseCommand', ThymianBaseCommand.baseFlags.guidance],
+  ])('%s has it, on by default, with --no-guidance', (_, flag) => {
+    expect(flag).toMatchObject({
+      type: 'boolean',
+      allowNo: true,
+      default: true,
+    });
   });
 
-  it('guidanceEnabled defaults to false before init()', () => {
-    const harness = Object.create(BaseCliRunCommand.prototype) as InstanceType<
-      typeof BaseCliRunCommand
-    >;
-    // The class field initializer sets guidanceEnabled = false
-    // When accessed via Object.create, the prototype default applies.
-    // We verify the property descriptor on a fresh instance-like object
-    // reflects the intended default behavior.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    expect((harness as any).guidanceEnabled).toBeFalsy();
+  it('says that Guidance goes to stderr, is on by default, and how to turn it off', () => {
+    const { description } = ThymianBaseCommand.baseFlags.guidance;
+
+    expect(description).toContain('stderr');
+    expect(description).toContain('Next Steps');
+    expect(description).toContain('On by default');
+    expect(description).toContain('--no-guidance');
+    expect(description).not.toMatch(/hint/i);
+  });
+});
+
+describe('Guidance on a run', () => {
+  const fixtureRoot = join(
+    dirname(fileURLToPath(import.meta.url)),
+    'fixtures',
+    'repro',
+  );
+  const originalIsTTY = process.stderr.isTTY;
+
+  class Guiding extends ThymianBaseCommand<typeof Guiding> {
+    static override id = 'guiding';
+
+    override async run(): Promise<void> {
+      this.guidance('GUIDANCE');
+    }
+  }
+
+  beforeEach(() => {
+    vi.mocked(ux.stderr).mockClear();
+  });
+
+  afterEach(() => {
+    process.stderr.isTTY = originalIsTTY;
+  });
+
+  it.each([true, false])(
+    'is printed by default when stderr is a TTY: %s',
+    async (isTTY) => {
+      process.stderr.isTTY = isTTY;
+
+      await Guiding.run(['--suppress-feedback'], fixtureRoot);
+
+      expect(ux.stderr).toHaveBeenCalledWith('GUIDANCE');
+    },
+  );
+
+  it('is not printed with --no-guidance', async () => {
+    await Guiding.run(['--suppress-feedback', '--no-guidance'], fixtureRoot);
+
+    expect(ux.stderr).not.toHaveBeenCalled();
   });
 });

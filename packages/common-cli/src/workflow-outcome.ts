@@ -74,7 +74,7 @@ function emitGuidance(
 
   if (totalViolations > HIGH_COUNT_THRESHOLD) {
     command.guidance(
-      `\n${String.fromCodePoint(0x2139)} Running Thymian on an existing API often surfaces many findings. This doesn't mean your API is broken — it means there are HTTP conformance improvements available. Start with errors and work through them incrementally.`,
+      `\n${String.fromCodePoint(0x2139)} Running Thymian on an existing API often surfaces many findings. This doesn't mean your API is broken — it means there are conformance and API description findings to address. Start with errors and work through them incrementally.`,
     );
   }
 }
