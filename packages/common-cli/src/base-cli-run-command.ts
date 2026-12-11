@@ -1,6 +1,13 @@
 import { inspect } from 'node:util';
 
-import { Command, Flags, Interfaces, settings, ux } from '@oclif/core';
+import {
+  Command,
+  Flags,
+  Interfaces,
+  settings,
+  toConfiguredId,
+  ux,
+} from '@oclif/core';
 import { CLIError } from '@oclif/core/errors';
 import type { CommandError } from '@oclif/core/interfaces';
 import {
@@ -266,7 +273,7 @@ export abstract class BaseCliRunCommand<
         );
         ux.stderr('Rerun with --spec to use a detected file, for example:\n');
         ux.stderr(
-          `  $ thymian ${this.id} --spec ${formatSpecInput(firstSpec)}\n`,
+          `  $ thymian ${toConfiguredId(this.id!, this.config)} --spec ${formatSpecInput(firstSpec)}\n`,
         );
         ux.stderr('Or generate a reusable config:\n');
         ux.stderr(
@@ -314,7 +321,7 @@ export abstract class BaseCliRunCommand<
           'Rerun with --traffic to use a detected file, for example:\n',
         );
         ux.stderr(
-          `  $ thymian ${this.id} --traffic ${formatTrafficInput(firstTraffic)}\n`,
+          `  $ thymian ${toConfiguredId(this.id!, this.config)} --traffic ${formatTrafficInput(firstTraffic)}\n`,
         );
         this.exit(2);
       } else {
