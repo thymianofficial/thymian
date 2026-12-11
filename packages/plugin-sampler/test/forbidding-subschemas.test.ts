@@ -36,7 +36,7 @@ describe('forbiddingSubschemasToBoolean', () => {
     },
   );
 
-  it('should drop a forbidding items beside a non-empty prefixItems', () => {
+  it('should turn a forbidding items beside a non-empty prefixItems into false', () => {
     expect(
       forbiddingSubschemasToBoolean({
         type: 'array',
@@ -46,7 +46,18 @@ describe('forbiddingSubschemasToBoolean', () => {
     ).toEqual({
       type: 'array',
       prefixItems: [{ type: 'string' }, { type: 'integer' }],
+      items: false,
     });
+  });
+
+  it('should sample a closed tuple from its prefixItems', () => {
+    expect(
+      sampleSchema({
+        type: 'array',
+        prefixItems: [{ type: 'string' }, { type: 'integer' }],
+        items: { not: {} },
+      } as never),
+    ).toEqual(['string', 0]);
   });
 
   it('should turn a forbidding items beside an empty prefixItems into false', () => {

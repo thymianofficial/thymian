@@ -34,9 +34,9 @@ const FORBIDDING_SUBSCHEMA_KEYWORDS = new Set([
  * elsewhere means `never`, which the emitter is free to render however it
  * likes.
  *
- * `items` beside a non-empty `prefixItems` is dropped: the emitter ignores
- * `prefixItems` and would type the whole array from `items` (`never[]`);
- * `openapi-sampler` reads `prefixItems` first either way.
+ * `items` beside a non-empty `prefixItems` is no exception: the type path
+ * translates the tuple to draft-07 afterwards, and `openapi-sampler` samples
+ * `prefixItems` the same whether `items` is `false`, forbidding or absent.
  *
  * The walk follows the schema positions of {@link mapSubschemas}: a property
  * or definition named `items` keeps its schema, and a literal value (`default`,
@@ -48,14 +48,6 @@ export function forbiddingSubschemasToBoolean(input: unknown): unknown {
   }
 
   const node: Record<string, unknown> = { ...input };
-
-  if (
-    Array.isArray(node['prefixItems']) &&
-    node['prefixItems'].length > 0 &&
-    forbidsEverything(node['items'])
-  ) {
-    delete node['items'];
-  }
 
   for (const keyword of FORBIDDING_SUBSCHEMA_KEYWORDS) {
     if (forbidsEverything(node[keyword])) {

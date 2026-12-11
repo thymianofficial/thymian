@@ -33,6 +33,8 @@ const UNKNOWN: GeneratedType = { declarations: [], type: 'unknown' };
  * every `{ $ref }` object wherever it sits, a `default` or `example` included,
  * so a literal one behaves like a reference whether we like it or not. The
  * emitter never prints a literal of that kind, so the rewrite is not seen.
+ *
+ * A tuple is translated too, see {@link tupleToDraft07}.
  */
 function toDraft07(schema: unknown): unknown {
   return translateNode(refsToDefinitions(schema));
@@ -59,6 +61,35 @@ function refsToDefinitions(input: unknown): unknown {
 }
 
 /**
+ * Spells a 2020-12 tuple in the draft-07 form the emitter reads, in place:
+ * `prefixItems` becomes the array form of `items`, and the 2020-12 `items`
+ * (the schema for every element past the prefix) becomes `additionalItems`.
+ * An absent `items` is spelled `additionalItems: true`, because
+ * `json-schema-to-typescript@15` emits a closed tuple when `additionalItems`
+ * is missing. An empty `prefixItems` is dropped, and `items` left as it is.
+ *
+ * Known gap: example reflection pushes every element example of a tuple into
+ * the rest schema rather than into its position. The union stays open, so the
+ * type is imprecise but not wrong.
+ */
+function tupleToDraft07(node: Record<string, unknown>): void {
+  const prefixItems = node['prefixItems'];
+
+  if (!Array.isArray(prefixItems)) {
+    return;
+  }
+
+  delete node['prefixItems'];
+
+  if (prefixItems.length === 0) {
+    return;
+  }
+
+  node['additionalItems'] = 'items' in node ? node['items'] : true;
+  node['items'] = prefixItems;
+}
+
+/**
  * The positional half of {@link toDraft07}: walks the 2020-12 shape first and
  * translates each node after its subschemas.
  */
@@ -73,6 +104,8 @@ function translateNode(input: unknown): unknown {
   for (const [key, value] of Object.entries(walked)) {
     out[key === '$defs' ? 'definitions' : key] = value;
   }
+
+  tupleToDraft07(out);
 
   // A top-level `$ref` beside `definitions` is what a description produces when
   // a body is exactly one named schema, and the emitter cannot compile that

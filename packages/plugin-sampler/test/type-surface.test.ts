@@ -970,9 +970,8 @@ export const seed = beforeEach(${JSON.stringify(selector)}, async (request, ctx,
       expect(await checkSurface(catalog)).toEqual([]);
     });
 
-    it('emits a closed tuple as unknown[]', async () => {
-      // The emitter ignores `prefixItems` and would type the whole array from
-      // `items: false` as never[], which rejects every valid tuple.
+    /** One response whose body has a required array property `pair`. */
+    function withPair(pair: object): ThymianFormat {
       const format = new ThymianFormat();
 
       format.addHttpTransaction(
@@ -983,22 +982,53 @@ export const seed = beforeEach(${JSON.stringify(selector)}, async (request, ctx,
           schema: {
             type: 'object',
             required: ['pair'],
-            properties: {
-              pair: {
-                type: 'array',
-                prefixItems: [{ type: 'string' }, { type: 'integer' }],
-                items: { not: {} },
-              },
-            },
+            properties: { pair: { type: 'array', ...pair } },
           } as never,
         }),
         'test-source',
       );
 
-      const catalog = catalogOf(format);
+      return format;
+    }
+
+    it.each([
+      [
+        'a closed tuple',
+        { items: { not: {} } },
+        'pair: [] | [string] | [string, number]',
+      ],
+      [
+        'an open tuple',
+        {},
+        'pair: [] | [string] | [string, number, ...unknown[]]',
+      ],
+      [
+        'a tuple with a rest schema',
+        { items: { type: 'boolean' } },
+        'pair: [] | [string] | [string, number, ...boolean[]]',
+      ],
+    ])('emits %s with its exact element types', async (_, rest, type) => {
+      // The emitter ignores `prefixItems`; it reads the draft-07 tuple form,
+      // `items` as an array beside `additionalItems`.
+      const catalog = catalogOf(
+        withPair({
+          prefixItems: [{ type: 'string' }, { type: 'integer' }],
+          ...rest,
+        }),
+      );
       const { requestTypes } = await generateTypeSurface(catalog);
 
-      expect(requestTypes).toContain('pair: unknown[]');
+      expect(requestTypes).toContain(type);
+      expect(await checkSurface(catalog)).toEqual([]);
+    });
+
+    it('types an array beside an empty prefixItems from its items', async () => {
+      const catalog = catalogOf(
+        withPair({ prefixItems: [], items: { type: 'string' } }),
+      );
+      const { requestTypes } = await generateTypeSurface(catalog);
+
+      expect(requestTypes).toContain('pair: string[]');
       expect(await checkSurface(catalog)).toEqual([]);
     });
 
