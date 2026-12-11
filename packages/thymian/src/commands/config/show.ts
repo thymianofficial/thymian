@@ -5,6 +5,8 @@ import { stringify } from '@thymian/common-cli/yaml';
 export default class ShowConfig extends BaseCliRunCommand<typeof ShowConfig> {
   static override description = 'Show the current Thymian configuration.';
 
+  static override requiresSpecifications = false;
+
   static override flags = {
     yaml: Flags.boolean({
       default: false,
