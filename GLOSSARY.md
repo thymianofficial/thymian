@@ -282,7 +282,8 @@ _Avoid_: n/a, inapplicable, vacuous pass, ignored
 
 **Skipped**:
 The status of an `Execution` whose rule had something to judge and could not: a precondition
-never held, the request could not be built as described, a hook skipped it, or the rule itself
+never held, the request could not be built as described, Thymian cannot yet judge what it
+observed (a body in a media type it cannot validate), a hook skipped it, or the rule itself
 broke. Never a failure. A hook that declares the response wrong produces a failed execution,
 never a skipped one.
 _Avoid_: ignored, errored, could not run
