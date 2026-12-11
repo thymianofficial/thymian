@@ -1282,6 +1282,42 @@ export const check = afterEach('GET /x -> 200 (application/json)', (_, response)
       expect(requestTypes).toContain('tsType?: string');
     });
 
+    it('keeps a property named $defs, with its own schema', async () => {
+      // `$defs` is renamed to `definitions` for the emitter, at a schema node
+      // only: a body property of that name is not a keyword.
+      const catalog = catalogOf(
+        responding({
+          type: 'object',
+          required: ['$defs'],
+          properties: { $defs: { type: 'string' } },
+        }),
+      );
+      const { requestTypes } = await generateTypeSurface(catalog);
+
+      expect(requestTypes).toContain('$defs: string');
+      expect(requestTypes).not.toContain('definitions');
+      expect(await checkSurface(catalog)).toEqual([]);
+    });
+
+    it('generates when a default holds a $ref into $defs', async () => {
+      // The emitter dereferences every `{ $ref }` object, a literal one too,
+      // so the pointer has to follow `$defs` to `definitions` there as well.
+      const catalog = catalogOf(
+        responding({
+          $defs: { Foo: { type: 'string' } },
+          type: 'object',
+          properties: {
+            foo: { $ref: '#/$defs/Foo' },
+            bar: { type: 'object', default: { $ref: '#/$defs/Foo' } },
+          },
+        }),
+      );
+      const { requestTypes } = await generateTypeSurface(catalog);
+
+      expect(requestTypes).toContain('foo?: Foo');
+      expect(await checkSurface(catalog)).toEqual([]);
+    });
+
     it('handles a component that refers to itself', async () => {
       const catalog = catalogOf(
         responding({

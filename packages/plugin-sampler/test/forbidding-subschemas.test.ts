@@ -4,6 +4,7 @@ import {
   dropForbiddenAlternatives,
   forbiddingSubschemasToBoolean,
 } from '../src/generation/forbidding-subschemas.js';
+import { sampleSchema } from '../src/generation/sample-schema.js';
 
 describe('forbiddingSubschemasToBoolean', () => {
   it.each(['additionalProperties', 'items'])(
@@ -257,5 +258,60 @@ describe('dropForbiddenAlternatives', () => {
       properties: { a: { not: {} } },
       anyOf: [{ not: {} }, { type: 'string' }],
     });
+  });
+});
+
+describe('literal values and unknown keywords', () => {
+  /** Schema-shaped data, which either pass would rewrite at a schema node. */
+  const literal = {
+    items: { not: {} },
+    additionalProperties: { not: {} },
+    properties: { a: { not: {} } },
+    anyOf: [{ not: {} }, { type: 'string' }],
+  };
+
+  it.each([
+    ['default', literal],
+    ['const', literal],
+    ['enum', [literal]],
+    ['example', literal],
+    ['examples', [literal]],
+  ])(
+    'should leave the literal in %s untouched in both passes',
+    (keyword, value) => {
+      const schema = { type: 'object', [keyword]: value };
+
+      expect(forbiddingSubschemasToBoolean(schema)).toEqual(schema);
+      expect(dropForbiddenAlternatives(schema)).toEqual(schema);
+    },
+  );
+
+  it.each(['dependencies', 'xml', 'x-custom'])(
+    'should not walk the contents of the unknown keyword %s',
+    (keyword) => {
+      const schema = { type: 'object', [keyword]: { a: literal } };
+
+      expect(forbiddingSubschemasToBoolean(schema)).toEqual(schema);
+      expect(dropForbiddenAlternatives(schema)).toEqual(schema);
+    },
+  );
+
+  it('should sample a default exactly as written', () => {
+    expect(
+      sampleSchema({
+        type: 'object',
+        default: { items: { not: {} } },
+      } as never),
+    ).toEqual({ items: { not: {} } });
+  });
+
+  it('should sample a default holding a $ref exactly as written', () => {
+    expect(
+      sampleSchema({
+        $defs: { Foo: { type: 'string' } },
+        type: 'object',
+        default: { $ref: '#/$defs/Foo' },
+      } as never),
+    ).toEqual({ $ref: '#/$defs/Foo' });
   });
 });

@@ -2,6 +2,7 @@ import { isRecord } from '@thymian/core';
 import { compile, type JSONSchema } from 'json-schema-to-typescript';
 
 import { forbiddingSubschemasToBoolean } from '../forbidding-subschemas.js';
+import { mapSubschemas } from '../schema-positions.js';
 import { type Declaration, splitDeclarations } from './declaration-set.js';
 import { reflectExamples } from './example-reflection.js';
 
@@ -16,31 +17,61 @@ export type GeneratedType = {
 const UNKNOWN: GeneratedType = { declarations: [], type: 'unknown' };
 
 /**
+ * Spells a 2020-12 schema the way `json-schema-to-typescript`, which reads
+ * draft-07, understands it. The last pass on the type path, so no earlier pass
+ * sees a draft-07 spelling.
+ *
  * `$defs` is the 2020-12 spelling of the keyword `definitions` names in
- * draft-07, and `json-schema-to-typescript` only resolves the older one. So
- * both the key **and** every `$ref` pointing into it are rewritten — renaming
- * the key alone leaves the pointers aimed at a token that no longer exists,
- * which fails the whole generation with `Missing $ref pointer`.
+ * draft-07, and the emitter only resolves the older one. So both the key
+ * **and** every `$ref` pointing into it are rewritten — renaming the key alone
+ * leaves the pointers aimed at a token that no longer exists, which fails the
+ * whole generation with `Missing $ref pointer`.
+ *
+ * The key is renamed at schema nodes only, so a property named `$defs`, or a
+ * `$defs` key inside a `default`, is left as written. The `$ref` rewrite alone
+ * reaches into literal values too: the emitter's `$ref` parser dereferences
+ * every `{ $ref }` object wherever it sits, a `default` or `example` included,
+ * so a literal one behaves like a reference whether we like it or not. The
+ * emitter never prints a literal of that kind, so the rewrite is not seen.
  */
-function defsToDefinitions(input: unknown): unknown {
+function toDraft07(schema: unknown): unknown {
+  return translateNode(refsToDefinitions(schema));
+}
+
+/** Points every `$ref` string at `definitions`, at any depth. */
+function refsToDefinitions(input: unknown): unknown {
   if (Array.isArray(input)) {
-    return input.map(defsToDefinitions);
+    return input.map(refsToDefinitions);
   }
 
   if (!isRecord(input)) {
     return input;
   }
 
+  return Object.fromEntries(
+    Object.entries(input).map(([key, value]) => [
+      key,
+      key === '$ref' && typeof value === 'string'
+        ? value.replace(/\/\$defs\//g, '/definitions/')
+        : refsToDefinitions(value),
+    ]),
+  );
+}
+
+/**
+ * The positional half of {@link toDraft07}: walks the 2020-12 shape first and
+ * translates each node after its subschemas.
+ */
+function translateNode(input: unknown): unknown {
+  if (!isRecord(input)) {
+    return input;
+  }
+
+  const walked = mapSubschemas(input, translateNode) as Record<string, unknown>;
   const out: Record<string, unknown> = {};
 
-  for (const [key, value] of Object.entries(input)) {
-    if (key === '$ref' && typeof value === 'string') {
-      out[key] = value.replace(/\/\$defs\//g, '/definitions/');
-
-      continue;
-    }
-
-    out[key === '$defs' ? 'definitions' : key] = defsToDefinitions(value);
+  for (const [key, value] of Object.entries(walked)) {
+    out[key === '$defs' ? 'definitions' : key] = value;
   }
 
   // A top-level `$ref` beside `definitions` is what a description produces when
@@ -101,46 +132,10 @@ const NAME_KEYWORDS = ['title', '$id', 'id'] as const;
 const TYPE_DIRECTIVES = ['tsType', 'tsEnumNames'] as const;
 
 /**
- * Where a schema nests another schema, by the shape of the position.
- *
- * The walk below has to be keyword-aware rather than a blind key filter: `id`
- * is a name keyword in a SCHEMA position and an ordinary property NAME inside
- * `properties`, so filtering every key called `id` deletes the `id` property
- * from every body that has one. That is not hypothetical — it is what the first
- * version of this strip did, and the type surface it produced was clean
- * TypeScript describing the wrong object.
- */
-const NESTED_SCHEMA = {
-  /** Positions holding exactly one schema. */
-  single: [
-    'additionalItems',
-    'additionalProperties',
-    'contains',
-    'else',
-    'if',
-    'items',
-    'not',
-    'propertyNames',
-    'then',
-    'unevaluatedItems',
-    'unevaluatedProperties',
-  ],
-  /** Positions holding an array of schemas. */
-  list: ['allOf', 'anyOf', 'oneOf', 'prefixItems'],
-  /** Positions holding a name-to-schema map, where the KEY is not a keyword. */
-  map: [
-    '$defs',
-    'definitions',
-    'dependentSchemas',
-    'patternProperties',
-    'properties',
-  ],
-} as const;
-
-/**
  * Strips the given keywords at every schema position — the root, a nested
  * property, an array's element, a composition branch and a named component
- * alike, because the emitter reads them the same way at each of them.
+ * alike, because the emitter reads them the same way at each of them. The
+ * walk is positional ({@link mapSubschemas}), so a property NAMED `id` stays.
  */
 function stripKeywords(schema: unknown, keywords: readonly string[]): unknown {
   if (!isRecord(schema)) {
@@ -153,34 +148,7 @@ function stripKeywords(schema: unknown, keywords: readonly string[]): unknown {
     delete node[keyword];
   }
 
-  for (const keyword of NESTED_SCHEMA.single) {
-    if (keyword in node) {
-      node[keyword] = stripKeywords(node[keyword], keywords);
-    }
-  }
-
-  for (const keyword of NESTED_SCHEMA.list) {
-    const branches = node[keyword];
-
-    if (Array.isArray(branches)) {
-      node[keyword] = branches.map((branch) => stripKeywords(branch, keywords));
-    }
-  }
-
-  for (const keyword of NESTED_SCHEMA.map) {
-    const members = node[keyword];
-
-    if (isRecord(members)) {
-      node[keyword] = Object.fromEntries(
-        Object.entries(members).map(([name, member]) => [
-          name,
-          stripKeywords(member, keywords),
-        ]),
-      );
-    }
-  }
-
-  return node;
+  return mapSubschemas(node, (subschema) => stripKeywords(subschema, keywords));
 }
 
 /**
@@ -241,7 +209,7 @@ export async function generateSchemaType(
     ...TYPE_DIRECTIVES,
   ]);
   const declaration = await compile(
-    defsToDefinitions(
+    toDraft07(
       forbiddingSubschemasToBoolean(reflectExamples(stripped)),
     ) as JSONSchema,
     typeName,
