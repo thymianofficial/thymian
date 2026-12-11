@@ -50,7 +50,7 @@ vi.mock('@thymian/core', async () => {
     public ready = vi.fn(async () => undefined);
     public close = vi.fn(async () => undefined);
     public register = vi.fn();
-    public plugins: unknown[] = [];
+    public plugins = [{ plugin: { name: '@thymian/plugin-openapi' } }];
     public run = vi.fn(async (fn: () => Promise<unknown>) => fn());
     public lint = vi.fn(async (input: unknown) => {
       mockState.lintInput = input;
@@ -471,6 +471,7 @@ describe('config resolution chain (integration)', () => {
       expect(mockState.runCalled).toBe(false);
     });
   });
+
   // -------------------------------------------------------
   // Commands that do not need a specification
   // -------------------------------------------------------
@@ -486,7 +487,7 @@ describe('config resolution chain (integration)', () => {
     });
 
     it('plugins list runs in a folder with no config and no spec', async () => {
-      const { error } = await captureOutput(async () => {
+      const { error, stdout } = await captureOutput(async () => {
         await ListPlugins.run(
           ['--cwd', emptyDir, '--no-autoload'],
           oclifConfig,
@@ -494,10 +495,11 @@ describe('config resolution chain (integration)', () => {
       });
 
       expect(error).toBeUndefined();
-      expect(exitSpy).not.toHaveBeenCalledWith(2);
+      expect(exitSpy).not.toHaveBeenCalled();
       expect(ux.stderr).not.toHaveBeenCalledWith(
         expect.stringContaining('No specification found'),
       );
+      expect(stdout).toContain('@thymian/plugin-openapi');
     });
 
     it('config show prints an empty specifications list in a folder with no config and no spec', async () => {
@@ -509,11 +511,30 @@ describe('config resolution chain (integration)', () => {
       });
 
       expect(error).toBeUndefined();
-      expect(exitSpy).not.toHaveBeenCalledWith(2);
+      expect(exitSpy).not.toHaveBeenCalled();
       expect(ux.stderr).not.toHaveBeenCalledWith(
         expect.stringContaining('No specification found'),
       );
       expect(stdout).toContain('specifications: []');
+    });
+
+    it('config show shows the specification passed with --spec', async () => {
+      const { error, stdout } = await captureOutput(async () => {
+        await ShowConfig.run(
+          [
+            '--cwd',
+            emptyDir,
+            '--spec',
+            'openapi:./from-flag.yaml',
+            '--yaml',
+            '--no-autoload',
+          ],
+          oclifConfig,
+        );
+      });
+
+      expect(error).toBeUndefined();
+      expect(stdout).toContain('./from-flag.yaml');
     });
 
     it('config show does not mention an unconfigured spec file in the folder', async () => {
@@ -536,7 +557,7 @@ describe('config resolution chain (integration)', () => {
       });
 
       expect(error).toBeUndefined();
-      expect(exitSpy).not.toHaveBeenCalledWith(2);
+      expect(exitSpy).not.toHaveBeenCalled();
       expect(stdout).toContain('specifications: []');
       expect(stdout).not.toContain('openapi.yaml');
       expect(stderr).not.toContain('openapi.yaml');
