@@ -324,7 +324,7 @@ describe('cli report renderer', () => {
     expect(output).toContain('› example/skip');
   });
 
-  describe('notApplicable executions (ADR-0030)', () => {
+  describe('notApplicable executions (ADR-0033)', () => {
     const notApplicableReport = (): Parameters<typeof renderReport>[0] => ({
       reportId: 'report-1',
       createdAt: new Date().toISOString(),
@@ -371,67 +371,173 @@ describe('cli report renderer', () => {
       ],
     });
 
-    it('renders a rule-level one as a row with its own symbol and reason', () => {
-      const output = stripAnsi(renderReport(notApplicableReport()));
+    const rejectedCase = {
+      kind: 'test',
+      ruleId: 'example/rule',
+      name: 'rejected case',
+      status: {
+        kind: 'notApplicable',
+        reason: "The live pair is outside the rule's applicability.",
+      },
+      steps: [
+        {
+          name: 'Step 1',
+          location: { type: 'custom', value: 'GET /pets' },
+          findings: [],
+        },
+      ],
+    } as const;
 
-      expect(output).toContain('  no applicable transaction');
-      expect(output).toContain(
-        '∅  not applicable: The input has no transaction this rule applies to.',
-      );
-      expect(output).toContain('› example/rule');
-      expect(output).not.toContain('ruled-out case');
-    });
+    const sortModes = ['endpoint', 'rule', 'severity'] as const;
 
-    it('hides a case-level one under rule and severity grouping', () => {
-      for (const sortReportsBy of ['rule', 'severity'] as const) {
+    it('renders no row and no heading for a rule-level one', () => {
+      for (const sortReportsBy of sortModes) {
         const output = stripAnsi(
           renderReport(notApplicableReport(), { sortReportsBy }),
         );
-        expect(output).not.toContain('ruled-out case');
-        expect(output).toContain('no applicable transaction');
-      }
-    });
 
-    it('lists a case-level one that carries a reason, with that reason', () => {
-      const report = notApplicableReport();
-      report.runs[0]?.executions?.push({
-        kind: 'test',
-        ruleId: 'example/rule',
-        name: 'rejected case',
-        status: {
-          kind: 'notApplicable',
-          reason: "The live pair is outside the rule's applicability.",
-        },
-        steps: [
-          {
-            name: 'Step 1',
-            location: { type: 'custom', value: 'GET /pets' },
-            findings: [],
-          },
-        ],
-      });
-
-      for (const sortReportsBy of ['rule', 'severity'] as const) {
-        const output = stripAnsi(renderReport(report, { sortReportsBy }));
-        expect(output).toContain('∅  not applicable: rejected case');
-        expect(output).toContain(
-          "➜ The live pair is outside the rule's applicability.",
+        expect(output).not.toContain('no applicable transaction');
+        expect(output).not.toContain('∅');
+        expect(output).not.toContain(
+          'The input has no transaction this rule applies to.',
         );
+      }
+    });
+
+    it('renders no row for a case-level one without a reason', () => {
+      for (const sortReportsBy of sortModes) {
+        const output = stripAnsi(
+          renderReport(notApplicableReport(), { sortReportsBy }),
+        );
+
         expect(output).not.toContain('ruled-out case');
       }
     });
 
-    it('files a rule-level one under its own severity bucket, after skipped', () => {
+    it('renders no row and no reason for a case-level one with a reason', () => {
+      const report = notApplicableReport();
+      report.runs[0]?.executions?.push(rejectedCase);
+
+      for (const sortReportsBy of sortModes) {
+        const output = stripAnsi(renderReport(report, { sortReportsBy }));
+
+        expect(output).not.toContain('rejected case');
+        expect(output).not.toContain(
+          "The live pair is outside the rule's applicability.",
+        );
+      }
+    });
+
+    it('has no not-applicable bucket under severity grouping', () => {
       const output = stripAnsi(
         renderReport(notApplicableReport(), { sortReportsBy: 'severity' }),
       );
 
       expect(output).toContain('⏭ SKIPPED');
-      expect(output).toContain('∅ NOT APPLICABLE');
-      expect(output).toContain('∅  not applicable: no applicable transaction');
-      expect(output.indexOf('⏭ SKIPPED')).toBeLessThan(
-        output.indexOf('∅ NOT APPLICABLE'),
-      );
+      expect(output).toContain('⏭  skipped: skipped case');
+      expect(output).not.toContain('NOT APPLICABLE');
+    });
+
+    it('renders a report of only notApplicable executions like one without executions', () => {
+      const onlyNotApplicable = notApplicableReport();
+      const run = onlyNotApplicable.runs[0];
+      if (run?.runType !== 'test') {
+        throw new Error('expected a test run');
+      }
+      run.executions = [
+        ...run.executions.filter((e) => e.status.kind === 'notApplicable'),
+        rejectedCase,
+      ];
+      const withoutExecutions = notApplicableReport();
+      const emptyRun = withoutExecutions.runs[0];
+      if (emptyRun?.runType !== 'test') {
+        throw new Error('expected a test run');
+      }
+      emptyRun.executions = [];
+
+      for (const sortReportsBy of sortModes) {
+        const output = stripAnsi(
+          renderReport(onlyNotApplicable, { sortReportsBy }),
+        );
+
+        expect(output).toBe(
+          stripAnsi(renderReport(withoutExecutions, { sortReportsBy })),
+        );
+        expect(output).toContain(
+          'Summary: 0 errors, 0 warnings, 0 hints, 0 infos.',
+        );
+      }
+    });
+
+    it('renders failed and skipped rows as before when mixed with notApplicable ones', () => {
+      const report: Parameters<typeof renderReport>[0] = {
+        reportId: 'report-1',
+        createdAt: new Date().toISOString(),
+        runs: [
+          {
+            runId: 'run-1',
+            tool: { name: '@thymian/plugin-http-linter' },
+            runType: 'lint',
+            runAt: new Date().toISOString(),
+            rules: [
+              { id: 'example/failure', severity: 'error' },
+              { id: 'example/skip', severity: 'hint' },
+              { id: 'example/pass', severity: 'error' },
+              { id: 'example/nothing', severity: 'error' },
+            ],
+            executions: [
+              {
+                kind: 'lint',
+                ruleId: 'example/failure',
+                status: { kind: 'failed' },
+                location: { type: 'custom', value: 'GET /missing-details' },
+                findings: [],
+              },
+              {
+                kind: 'lint',
+                ruleId: 'example/skip',
+                status: { kind: 'skipped', reason: 'no auth' },
+                location: { type: 'custom', value: 'POST /skipped' },
+                findings: [],
+              },
+              {
+                kind: 'lint',
+                ruleId: 'example/pass',
+                status: { kind: 'passed' },
+                location: { type: 'custom', value: 'GET /passed' },
+                findings: [],
+              },
+              {
+                kind: 'lint',
+                ruleId: 'example/nothing',
+                status: {
+                  kind: 'notApplicable',
+                  reason: 'The input has nothing this rule applies to.',
+                },
+                location: { type: 'custom', value: 'GET /nothing' },
+                findings: [],
+              },
+            ],
+          },
+        ],
+      };
+      const withoutNotApplicable = structuredClone(report);
+      withoutNotApplicable.runs[0]?.executions?.pop();
+
+      for (const sortReportsBy of sortModes) {
+        const output = stripAnsi(renderReport(report, { sortReportsBy }));
+
+        expect(output).toBe(
+          stripAnsi(renderReport(withoutNotApplicable, { sortReportsBy })),
+        );
+        expect(output).toContain('GET /missing-details');
+        expect(output).toContain('POST /skipped');
+        expect(output).not.toContain('GET /nothing');
+        expect(output).not.toContain('example/nothing');
+        expect(output).toContain(
+          'Summary: 1 error, 0 warnings, 0 hints, 0 infos.',
+        );
+      }
     });
   });
 
