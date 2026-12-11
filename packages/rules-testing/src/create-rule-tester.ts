@@ -1,4 +1,4 @@
-import type { Rule, ThymianFormat } from '@thymian/core';
+import type { CapturedTrace, Rule, ThymianFormat } from '@thymian/core';
 
 import type { RecordedPair } from './recorded.js';
 import type { RuleTestExecution } from './rule-test-execution.js';
@@ -60,7 +60,7 @@ export type RunAnalyzeConfiguration = {
    * conforming pair of a transaction. A transaction may be recorded several
    * times, and each recording is judged on its own.
    */
-  traffic?: RecordedPair[];
+  traffic?: (RecordedPair | CapturedTrace)[];
 };
 
 /**
