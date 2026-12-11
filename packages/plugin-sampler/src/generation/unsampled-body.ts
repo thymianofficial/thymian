@@ -1,0 +1,43 @@
+import { isThymianError, ThymianBaseError } from '@thymian/core';
+
+/**
+ * Why the sampler left a request body out: no content-type strategy can
+ * generate `mediaType`, and asking a `sampler.unknown-type` handler did not
+ * help either.
+ *
+ * Says what lifts the limit, because a `defineSample` hook can: the sampler
+ * builds the rest of the request and only gives up if the shaped draft is still
+ * bodiless. A multipart body is the one a hook most easily gets wrong, since
+ * its `Content-Type` stays the declared media type and needs a `boundary`.
+ */
+export function unsampledBodyReason(mediaType: string): string {
+  const reason = `Thymian cannot sample a request body of type ${mediaType} yet; supply one with a defineSample hook on this selector.`;
+
+  return /^multipart\//i.test(mediaType)
+    ? `${reason} A multipart body supplied by a hook needs its own boundary parameter in the Content-Type header.`
+    : reason;
+}
+
+/**
+ * The request cannot be built as described, because its body cannot be
+ * sampled.
+ *
+ * Keeps the name and reference page `UnsupportedContentTypeError` always had.
+ * Core recognises the name (`isUnbuildableRequestError`) and skips the
+ * Transaction; `severity: 'warn'` is what keeps the error from closing the run
+ * on its way there (ADR-0024).
+ */
+export function unsupportedContentTypeError(message: string): ThymianBaseError {
+  return new ThymianBaseError(message, {
+    name: 'UnsupportedContentTypeError',
+    ref: 'https://thymian.dev/references/errors/unsupported-content-type-error/',
+    severity: 'warn',
+  });
+}
+
+/** Whether `error` is the sampler's {@link unsupportedContentTypeError}. */
+export function isUnsupportedContentTypeError(
+  error: unknown,
+): error is ThymianBaseError {
+  return isThymianError(error) && error.name === 'UnsupportedContentTypeError';
+}

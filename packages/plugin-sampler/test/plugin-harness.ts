@@ -84,6 +84,7 @@ export type SamplerHarness = {
   show(selector: string): Promise<{
     selector: string;
     request: HttpRequestTemplate;
+    unsampledBody?: string;
   }>;
   /** Run the `authorize` seam for one transaction, as the tester does. */
   authorize(

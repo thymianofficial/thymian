@@ -74,4 +74,53 @@ describe('thymian sampler show', () => {
     expect(result.output).toContain('is not a valid transaction');
     expect(result.output).toContain('Write a selector as METHOD');
   }, 180_000);
+  /**
+   * #826: a request body the sampler cannot generate does not end the command.
+   * `show` prints what it can build and names what it cannot, and succeeds.
+   */
+  const UPLOAD = 'POST /uploads (application/octet-stream) -> 201';
+  const UNSAMPLED =
+    'Thymian cannot sample a request body of type application/octet-stream yet; supply one with a defineSample hook on this selector.';
+
+  it('prints the draft without a body, and the reason', () => {
+    copyFixturesToTempDir(
+      join(fixturesDir, 'sampler-unsamplable'),
+      getTempDir(),
+    );
+
+    const result = execThymianRaw(['sampler', 'show', UPLOAD], {
+      cwd: getTempDir(),
+    });
+
+    expect(result.exitCode).toBe(0);
+    expect(result.output).toContain('"path": "/uploads"');
+    expect(result.output).not.toContain('"body"');
+    // The CLI wraps long lines, so assert on fragments that cannot straddle a
+    // line break.
+    expect(result.output).toContain(
+      'No body: Thymian cannot sample a request body of type',
+    );
+    expect(result.output).toContain('application/octet-stream yet');
+  }, 180_000);
+
+  it('adds unsampledBody to the JSON', () => {
+    copyFixturesToTempDir(
+      join(fixturesDir, 'sampler-unsamplable'),
+      getTempDir(),
+    );
+
+    const result = execThymianRaw(['sampler', 'show', UPLOAD, '--json'], {
+      cwd: getTempDir(),
+    });
+
+    expect(result.exitCode).toBe(0);
+
+    const shown = JSON.parse(result.stdout) as {
+      request: { body?: unknown };
+      unsampledBody?: string;
+    };
+
+    expect(shown.request.body).toBeUndefined();
+    expect(shown.unsampledBody).toBe(UNSAMPLED);
+  }, 180_000);
 });

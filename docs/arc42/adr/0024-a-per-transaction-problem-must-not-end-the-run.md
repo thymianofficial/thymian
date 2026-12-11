@@ -168,6 +168,55 @@ Neither changes the four-Outcome model or the `--json` schema; both are the
 existing `errored`/`skipped` Outcomes reaching two paths that previously
 bypassed them.
 
+## Amendment (2026-11-30): a body the sampler cannot generate
+
+Issue #826 gives every request media type an `API Specification` declares a
+request node, `multipart/*` and `application/x-www-form-urlencoded` included.
+The sampler has no strategy for either, and it projected every Sample eagerly
+when the format arrived: the first unsamplable body raised
+`UnsupportedContentTypeError` out of the `core.format` handler and ended
+`thymian test` and every `sampler` command before a single request was sent. A
+request body declared as `application/octet-stream` already did the same. In
+`test`, a sampling failure would have ended the run even if the projection had
+been lazy, because `generateRequests` called the sampler without handling one.
+
+That is one request's problem ending the run — the classification rule above,
+broken a fifth time. The fix is the same move:
+
+- **The base Sample is built without the body, and remembers why.** The
+  `defineSample` hook then runs as before. If it supplies a body, the request
+  goes out unchanged; otherwise the sampler raises `UnsupportedContentTypeError`
+  naming the media type and the hook that would lift the limit. An optional
+  body is treated the same way: sent without its body, the request would no
+  longer be the Operation its `Selector` names.
+- **The error is a skip, never the end of the run.** `thymian test` records the
+  case as skipped with an `invalid-transaction` result, `sampler check` gives the
+  Transaction the `skipped` Outcome, and a Seed aimed at such a Transaction skips
+  the calling one with the Seed named. `sampler show` prints the draft without a
+  body and the reason, and its `--json` document gains `unsampledBody`.
+
+**Three core changes now, not two.** The statement that core needed "only these
+two" changes is superseded. The third: `generateRequests` and `runRequests` turn
+a request that cannot be built as described into a skipped case with an
+`invalid-transaction` result. That covers the Transaction's own request and a
+Seed's request sent from its `beforeEach`, `authorize` or `afterEach` hook. Both
+operators do it through one shared helper, which asks one predicate core owns,
+`isUnbuildableRequestError`. `sampler check` asks the same predicate. That
+predicate accepts `RequestSerializationError` and
+`UnsupportedContentTypeError`.
+
+Guarding the hook calls in `runRequests` also catches a Seed whose own request
+cannot be serialized, such as one with a missing path parameter, because the
+sampler keeps the error's name when it attributes it to the hook. In
+`thymian test` such a Seed used to end the rule's run as a `TestLinterError`.
+It now skips the calling case, as `sampler check` already did.
+
+The cost: core now knows the name of one error the sampler raises. The
+alternative — the sampler raising core's `RequestSerializationError` — kept core
+ignorant, but lost the specific name and the reference page users are pointed
+to. A further sampler error that also means "cannot be built as described" has
+to be added to that predicate, or it will end the run again.
+
 ## Related
 
 - [ADR-0019](0019-virtual-samples-and-selector-anchored-hooks.md): the design
@@ -194,7 +243,8 @@ bypassed them.
 
 ## Status History
 
-| Date       | Status   | Notes                                                                                                                                                                                                                                                                                                                       |
-| ---------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-09-04 | Accepted | The honest response union and the four-outcome check model; two further core changes, both to stop a run ending early                                                                                                                                                                                                       |
-| 2026-09-16 | Accepted | Recorded the classification rule the four instances share; the request dispatcher's transport errors now raise at `severity: 'warn'` (a third instance of the pattern, in `@thymian/plugin-request-dispatcher`); declared 3xx/5xx Transactions surface as `skipped` instead of being dropped from `sampler check`'s totals. |
+| Date       | Status   | Notes                                                                                                                                                                                                                                                                                                                                     |
+| ---------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-09-04 | Accepted | The honest response union and the four-outcome check model; two further core changes, both to stop a run ending early                                                                                                                                                                                                                     |
+| 2026-09-16 | Accepted | Recorded the classification rule the four instances share; the request dispatcher's transport errors now raise at `severity: 'warn'` (a third instance of the pattern, in `@thymian/plugin-request-dispatcher`); declared 3xx/5xx Transactions surface as `skipped` instead of being dropped from `sampler check`'s totals.               |
+| 2026-11-30 | Accepted | A request body the sampler cannot generate skips its Transaction instead of ending the run (#826); a third core change: `generateRequests` and `runRequests` skip a request that cannot be built as described, a Seed's from a hook included, through one helper over a predicate that knows the sampler's `UnsupportedContentTypeError`. |

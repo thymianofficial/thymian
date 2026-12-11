@@ -295,3 +295,77 @@ describe('undocumented response (node location on the request node)', () => {
     },
   );
 });
+
+// #826: a request body Thymian cannot validate is reported as skipped, not as
+// a pass with an informational note.
+describe('a request body Thymian cannot validate', () => {
+  const format = new ThymianFormat();
+  const [, , transactionId] = format.addHttpTransaction(
+    {
+      type: 'http-request',
+      host: 'api.example.com',
+      port: 443,
+      protocol: 'https',
+      path: '/uploads',
+      method: 'post',
+      headers: {},
+      queryParameters: {},
+      cookies: {},
+      pathParameters: {},
+      mediaType: 'multipart/form-data',
+      body: { type: 'object', properties: { file: { type: 'string' } } },
+    },
+    {
+      type: 'http-response',
+      headers: {},
+      mediaType: '',
+      statusCode: 201,
+    },
+    'test-source',
+  );
+
+  it('skips, naming the media type and Thymian as the limit', async () => {
+    const location: RuleViolationLocation = {
+      elementType: 'edge',
+      elementId: transactionId,
+    };
+
+    const results = (await requestBodyRule.analyzeRule?.({
+      format,
+      validateHttpTransactions: ({
+        violatedWhen,
+      }: {
+        violatedWhen: (
+          req: HttpRequest,
+          res: HttpResponse,
+          location: RuleViolationLocation,
+        ) => RuleFnResult[];
+      }) =>
+        violatedWhen(
+          {
+            origin: 'https://api.example.com',
+            path: '/uploads',
+            method: 'POST',
+            headers: { 'content-type': 'multipart/form-data; boundary=b' },
+            body: '--b--',
+          },
+          { statusCode: 201, headers: {}, trailers: {}, duration: 0 },
+          location,
+        ),
+    } as never)) as RuleFnResult[];
+
+    expect(results).toEqual([
+      {
+        location,
+        findings: [
+          expect.objectContaining({
+            kind: 'rule-skip',
+            message:
+              'Skipped: Thymian cannot validate multipart/form-data request bodies yet.',
+          }),
+        ],
+      },
+    ]);
+    expect(results[0]?.violation).toBeUndefined();
+  });
+});

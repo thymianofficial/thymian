@@ -418,6 +418,49 @@ describe('load-openapi', () => {
       });
     }
 
+    // #826: an Operation that declares only form or multipart request bodies
+    // is not invisible — each media type is a request node, and its
+    // transactions exist.
+    it('gives form and multipart request bodies request nodes', async () => {
+      const { document, filePath } = await loadAndUpgrade(
+        join(import.meta.dirname, 'fixtures/petstore-v2.yaml'),
+        process.cwd(),
+        new NoopLogger(),
+      );
+
+      const format = await openapiToThymianFormat(document, {
+        filter: constant(true),
+        filePath,
+        serverInfo: {
+          basePath: '',
+          port: 8080,
+          host: 'localhost',
+          protocol: 'http',
+        },
+      });
+
+      const requestsOf = (operationId: string) =>
+        format
+          .getThymianHttpRequests()
+          .filter(
+            (request) =>
+              request.extensions?.openapi?.operationId === operationId,
+          );
+
+      expect(requestsOf('updatePetWithForm').map((r) => r.mediaType)).toEqual([
+        'application/x-www-form-urlencoded',
+      ]);
+      expect(requestsOf('uploadFile').map((r) => r.mediaType)).toEqual([
+        'multipart/form-data',
+      ]);
+      expect(requestsOf('uploadFile')[0]?.encoding).toEqual({});
+      expect(
+        format
+          .getThymianHttpTransactions()
+          .some((t) => t.thymianReq.mediaType === 'multipart/form-data'),
+      ).toBe(true);
+    });
+
     it('locates an operation defined in a file referenced from a path item', async () => {
       const format = await splitSpecFormat();
 

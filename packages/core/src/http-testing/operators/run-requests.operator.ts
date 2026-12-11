@@ -1,16 +1,13 @@
 import { mergeMap, type MonoTypeOperatorFunction } from 'rxjs';
 
-import {
-  errorSuggestions,
-  isRequestSerializationError,
-  thymianHttpTransactionToString,
-} from '../../index.js';
+import { thymianHttpTransactionToString } from '../../index.js';
 import {
   type HttpTestCase,
   type HttpTestCaseResult,
   type HttpTestCaseStep,
   type HttpTestCaseStepTransaction,
   type HttpTestContextLocals,
+  type HttpTestHooks,
   isFailedTestCase,
   isSkippedTestCase,
   type PipelineItem,
@@ -21,6 +18,7 @@ import {
   validateHeaders,
   validateStatusCode,
 } from '../validate/index.js';
+import { skipUnbuildableRequest } from './skip-unbuildable-request.js';
 
 export type RunRequestsOptions = {
   checkResponse: boolean;
@@ -87,10 +85,22 @@ export function runRequests<
           `Running "beforeRequest" hook for transaction ${transactionName} in test case ${current.name}.`,
         );
 
-        const beforeRequest = await ctx.runHook('beforeRequest', {
-          value: transaction.requestTemplate,
-          ctx: transaction.source,
-        });
+        // Any of the three hooks below (beforeRequest, authorize,
+        // afterResponse) may send a Seed that cannot be built as described.
+        // The sampler keeps the error's name when it attributes it to the
+        // hook, so the Transaction whose hook sent it is skipped, as an
+        // unserializable request is (ADR-0024). For afterResponse that is
+        // after the Transaction's own request has already been sent.
+        let beforeRequest: HttpTestHooks['beforeRequest']['return'];
+
+        try {
+          beforeRequest = await ctx.runHook('beforeRequest', {
+            value: transaction.requestTemplate,
+            ctx: transaction.source,
+          });
+        } catch (e) {
+          return skipUnbuildableRequest(e, ctx, current, transaction.source);
+        }
 
         current.results.push(...(beforeRequest.testResults ?? []));
 
@@ -127,10 +137,16 @@ export function runRequests<
             `Running "authorize" hook for transaction ${transactionName} in test case ${current.name}.`,
           );
 
-          const authorize = await ctx.runHook('authorize', {
-            value: transaction.requestTemplate,
-            ctx: transaction.source,
-          });
+          let authorize: HttpTestHooks['authorize']['return'];
+
+          try {
+            authorize = await ctx.runHook('authorize', {
+              value: transaction.requestTemplate,
+              ctx: transaction.source,
+            });
+          } catch (e) {
+            return skipUnbuildableRequest(e, ctx, current, transaction.source);
+          }
 
           current.results.push(...(authorize.testResults ?? []));
 
@@ -167,35 +183,25 @@ export function runRequests<
         try {
           transaction.request = serializeRequest(transaction);
         } catch (e) {
-          if (!isRequestSerializationError(e)) {
-            throw e;
-          }
-
-          const message = e instanceof Error ? e.message : String(e);
-
-          current.results.push({
-            type: 'invalid-transaction',
-            message,
-            transaction: transaction.source,
-            timestamp: Date.now(),
-            ...(errorSuggestions(e).length > 0
-              ? { details: errorSuggestions(e).join(' ') }
-              : {}),
-          });
-
-          return ctx.skip(current, message);
+          return skipUnbuildableRequest(e, ctx, current, transaction.source);
         }
 
         transaction.response = await ctx.runRequest(transaction.request);
 
-        const afterResponse = await ctx.runHook('afterResponse', {
-          value: transaction.response,
-          ctx: {
-            request: transaction.request,
-            requestTemplate: transaction.requestTemplate,
-            thymianTransaction: transaction.source,
-          },
-        });
+        let afterResponse: HttpTestHooks['afterResponse']['return'];
+
+        try {
+          afterResponse = await ctx.runHook('afterResponse', {
+            value: transaction.response,
+            ctx: {
+              request: transaction.request,
+              requestTemplate: transaction.requestTemplate,
+              thymianTransaction: transaction.source,
+            },
+          });
+        } catch (e) {
+          return skipUnbuildableRequest(e, ctx, current, transaction.source);
+        }
 
         current.results.push(...(afterResponse.testResults ?? []));
 
