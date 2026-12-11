@@ -1,10 +1,6 @@
 import { mergeMap, type MonoTypeOperatorFunction } from 'rxjs';
 
-import {
-  errorSuggestions,
-  isUnbuildableRequestError,
-  thymianHttpTransactionToString,
-} from '../../index.js';
+import { thymianHttpTransactionToString } from '../../index.js';
 import {
   type HttpTestCase,
   type HttpTestCaseResult,
@@ -21,6 +17,7 @@ import {
   validateHeaders,
   validateStatusCode,
 } from '../validate/index.js';
+import { skipUnbuildableRequest } from './skip-unbuildable-request.js';
 
 export type RunRequestsOptions = {
   checkResponse: boolean;
@@ -167,23 +164,7 @@ export function runRequests<
         try {
           transaction.request = serializeRequest(transaction);
         } catch (e) {
-          if (!isUnbuildableRequestError(e)) {
-            throw e;
-          }
-
-          const message = e instanceof Error ? e.message : String(e);
-
-          current.results.push({
-            type: 'invalid-transaction',
-            message,
-            transaction: transaction.source,
-            timestamp: Date.now(),
-            ...(errorSuggestions(e).length > 0
-              ? { details: errorSuggestions(e).join(' ') }
-              : {}),
-          });
-
-          return ctx.skip(current, message);
+          return skipUnbuildableRequest(e, ctx, current, transaction.source);
         }
 
         transaction.response = await ctx.runRequest(transaction.request);

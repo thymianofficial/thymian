@@ -1,11 +1,8 @@
 import { mergeMap, type OperatorFunction } from 'rxjs';
 
 import {
-  errorSuggestions,
   type HttpRequestTemplate,
-  isUnbuildableRequestError,
   type PartialExceptFor,
-  type ThymianHttpTransaction,
 } from '../../index.js';
 import {
   type GenerateRequestsOptions,
@@ -23,6 +20,7 @@ import {
   isSingleHttpTestCaseStep,
   isSkippedTestCase,
 } from '../http-test/index.js';
+import { skipUnbuildableRequest } from './skip-unbuildable-request.js';
 
 type InferStep<Step extends HttpTestCaseStep> =
   Step extends SingleHttpTestCaseStep<infer Transactions>
@@ -66,40 +64,15 @@ export function generateRequests<
     };
 
     // A request the sampler cannot build as described — a body no strategy
-    // can generate and no `defineSample` hook supplied — is a Transaction that
-    // cannot be executed as described: a skipped case, the same as an
-    // unserializable one in `runRequests`, and never the end of the run
-    // (ADR-0024). Anything else still rejects.
-    const sample = async (
-      transaction: ThymianHttpTransaction,
-    ): Promise<HttpRequestTemplate | string> => {
-      try {
-        return await ctx.sampleRequest(transaction);
-      } catch (e) {
-        if (!isUnbuildableRequestError(e)) {
-          throw e;
-        }
-
-        const message = e instanceof Error ? e.message : String(e);
-        const details = errorSuggestions(e);
-
-        current.results.push({
-          type: 'invalid-transaction',
-          message,
-          transaction,
-          timestamp: Date.now(),
-          ...(details.length > 0 ? { details: details.join(' ') } : {}),
-        });
-
-        return message;
-      }
-    };
-
+    // can generate and no `defineSample` hook supplied — skips the case, the
+    // same as an unserializable one in `runRequests` (ADR-0024).
     if (isSingleHttpTestCaseStep(step)) {
-      const template = await sample(step.source);
+      let template: HttpRequestTemplate;
 
-      if (typeof template === 'string') {
-        return ctx.skip(result.current, template);
+      try {
+        template = await ctx.sampleRequest(step.source);
+      } catch (e) {
+        return skipUnbuildableRequest(e, ctx, result.current, step.source);
       }
 
       if (typeof template === 'undefined') {
@@ -118,10 +91,12 @@ export function generateRequests<
       });
     } else if (isGroupedHttpTestCaseStep(step)) {
       for (const transaction of step.source.transactions) {
-        const template = await sample(transaction);
+        let template: HttpRequestTemplate;
 
-        if (typeof template === 'string') {
-          return ctx.skip(result.current, template);
+        try {
+          template = await ctx.sampleRequest(transaction);
+        } catch (e) {
+          return skipUnbuildableRequest(e, ctx, result.current, transaction);
         }
 
         step.transactions.push({
