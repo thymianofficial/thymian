@@ -1,6 +1,13 @@
 import { inspect } from 'node:util';
 
-import { Command, Flags, Interfaces, settings, ux } from '@oclif/core';
+import {
+  Command,
+  Flags,
+  Interfaces,
+  settings,
+  toConfiguredId,
+  ux,
+} from '@oclif/core';
 import { CLIError } from '@oclif/core/errors';
 import type { CommandError } from '@oclif/core/interfaces';
 import {
@@ -266,7 +273,7 @@ export abstract class BaseCliRunCommand<
         );
         ux.stderr('Rerun with --spec to use a detected file, for example:\n');
         ux.stderr(
-          `  $ thymian ${this.id} --spec ${formatSpecInput(firstSpec)}\n`,
+          `  $ thymian ${this.typedId} --spec ${formatSpecInput(firstSpec)}\n`,
         );
         ux.stderr('Or generate a reusable config:\n');
         ux.stderr(
@@ -314,7 +321,7 @@ export abstract class BaseCliRunCommand<
           'Rerun with --traffic to use a detected file, for example:\n',
         );
         ux.stderr(
-          `  $ thymian ${this.id} --traffic ${formatTrafficInput(firstTraffic)}\n`,
+          `  $ thymian ${this.typedId} --traffic ${formatTrafficInput(firstTraffic)}\n`,
         );
         this.exit(2);
       } else {
@@ -399,6 +406,16 @@ export abstract class BaseCliRunCommand<
     }
 
     return this.thymianConfig.autoload ?? true;
+  }
+
+  /**
+   * The command id as the user types it: its parts joined by the configured
+   * topic separator (`sampler check`), the form `--help` shows, rather than
+   * the internal colon form (`sampler:check`).
+   */
+  private get typedId(): string {
+    // oclif sets the id on every command it dispatches.
+    return toConfiguredId(this.id!, this.config);
   }
 
   /**
