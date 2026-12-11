@@ -79,12 +79,12 @@ function seedCannotBeSent(): ThymianBaseError {
     {
       name: 'UnsupportedContentTypeError',
       severity: 'warn',
-      suggestions: ['Raised by the beforeEach hook exported as "seed".'],
+      suggestions: ['Raised by the hook exported as "seed".'],
     },
   );
 }
 
-function run(
+async function run(
   failingHook: keyof HttpTestHooks,
   error: unknown = seedCannotBeSent(),
 ) {
@@ -125,20 +125,18 @@ function run(
 
   const item: PipelineItem<HttpTestCase> = { current, ctx };
 
-  return {
-    source,
-    result: lastValueFrom(
-      of(item).pipe(runRequests({ checkStatusCode: false })),
-    ),
-  };
+  const { current: after } = await lastValueFrom(
+    of(item).pipe(runRequests({ checkStatusCode: false })),
+  );
+
+  return { source, current: after };
 }
 
 describe('runRequests operator, when a hook sends a request that cannot be built', () => {
   it.each(['beforeRequest', 'authorize', 'afterResponse'] as const)(
     'skips the case, naming the reason, when the %s hook raises it',
     async (hook) => {
-      const { source, result } = run(hook);
-      const { current } = await result;
+      const { source, current } = await run(hook);
 
       expect(current.status).toBe('skipped');
       expect(current.reason).toBe(seedCannotBeSent().message);
@@ -148,7 +146,7 @@ describe('runRequests operator, when a hook sends a request that cannot be built
           message: seedCannotBeSent().message,
           transaction: source,
           timestamp: expect.any(Number),
-          details: 'Raised by the beforeEach hook exported as "seed".',
+          details: 'Raised by the hook exported as "seed".',
         },
       ]);
     },
@@ -156,7 +154,7 @@ describe('runRequests operator, when a hook sends a request that cannot be built
 
   it('lets any other hook failure end the pipeline', async () => {
     await expect(
-      run('beforeRequest', new Error('the hook broke')).result,
+      run('beforeRequest', new Error('the hook broke')),
     ).rejects.toThrow('the hook broke');
   });
 });

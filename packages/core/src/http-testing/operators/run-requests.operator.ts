@@ -85,9 +85,12 @@ export function runRequests<
           `Running "beforeRequest" hook for transaction ${transactionName} in test case ${current.name}.`,
         );
 
-        // A hook may send a Seed that cannot be built as described; the
-        // sampler keeps the error's name when it attributes it to the hook, so
-        // the Transaction whose hook sent it is skipped, as below (ADR-0024).
+        // Any of the three hooks below (beforeRequest, authorize,
+        // afterResponse) may send a Seed that cannot be built as described.
+        // The sampler keeps the error's name when it attributes it to the
+        // hook, so the Transaction whose hook sent it is skipped, as an
+        // unserializable request is (ADR-0024). For afterResponse that is
+        // after the Transaction's own request has already been sent.
         let beforeRequest: HttpTestHooks['beforeRequest']['return'];
 
         try {
