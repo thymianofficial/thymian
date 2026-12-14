@@ -16,3 +16,10 @@ export const DEFAULT_PATH_SERIALIZATION_STYLE =
 
 export const DEFAULT_COOKIE_SERIALIZATION_STYLE =
   new CookieSerializationStyleBuilder().build();
+
+/**
+ * How long an error recorded by a failing command counts as recent: long
+ * enough to still be on the user's mind, short enough not to be about some
+ * other project they have since moved on from.
+ */
+export const RECENT_ERROR_WINDOW_MS = 15 * 60 * 1000;

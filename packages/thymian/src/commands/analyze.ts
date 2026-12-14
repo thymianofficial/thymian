@@ -14,6 +14,8 @@ import type {} from '@thymian/plugin-sampler';
 import type {} from '@thymian/plugin-websocket-proxy';
 
 export default class Analyze extends BaseCliRunCommand<typeof Analyze> {
+  static override isEvaluation = true;
+
   static override description =
     'Analyze recorded API traffic against specifications and configured rule sets.';
 

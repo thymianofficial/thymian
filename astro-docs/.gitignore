@@ -30,5 +30,8 @@ pnpm-debug.log*
 # plugin documentation is added automatically
 src/content/docs/plugins/
 
+# the serialised Journey, written by thymian's generate-journey target
+src/data/journey.json
+
 # playwright artifacts
 test-results/

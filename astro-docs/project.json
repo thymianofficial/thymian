@@ -15,7 +15,8 @@
       "dependsOn": [
         "increaseCliDocsHeaderLevels",
         "generateSchemaDocs",
-        "generateRuleTagsDocs"
+        "generateRuleTagsDocs",
+        "generateJourney"
       ],
       "command": "astro build",
       "options": {
@@ -50,6 +51,9 @@
     },
     "generateRuleTagsDocs": {
       "dependsOn": ["^generate-rule-tags-docs"]
+    },
+    "generateJourney": {
+      "dependsOn": ["^generate-journey"]
     },
     "increaseCliDocsHeaderLevels": {
       "dependsOn": ["generateCliDocs"],
