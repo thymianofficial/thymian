@@ -10,7 +10,7 @@ import type { CommandOutcome, EvaluationOutcome } from '@thymian/common-cli';
  * docs' diagram and Tutorials order. It is plain, typed data and holds no
  * function, so the docs build can serialise it as it stands. Plugins do not
  * contribute to it: a change to the path through the CLI is a change here.
- * See ADR-0032.
+ * See ADR-0034.
  */
 
 /** A docs page, relative to the docs base URL, without a trailing slash. */

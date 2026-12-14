@@ -307,3 +307,67 @@ A rule also ships at a severity, ordered `off` < `hint` < `warn` < `error`, wher
 means more severe. A run's `ruleSeverity` floor compares it in that order to decide whether
 the rule loads at all; a `Promotion` sets a rule above it within a `Profile`.
 _Avoid_: level, priority, importance
+
+### Journey
+
+The vocabulary of the path through the CLI. One module in `packages/thymian` defines it, as
+plain data: `src/journey/journey.ts`
+([ADR-0034](docs/arc42/adr/0034-the-journey-is-one-data-module-reached-through-a-hook.md)).
+
+**Journey**:
+The graph of `Step`s a user takes with the CLI, grouped into `Phase`s, and the `Next Step`s
+that can follow each `Step`, or `Start`, under a condition. A graph, not a sequence: most
+`Step`s can be reached more than one way.
+_Avoid_: workflow, pipeline, flow, path
+_In code_: `JOURNEY`. The existing `workflow` names (`workflow-outcome.ts`,
+`LintWorkflowInput`, `core.workflow.*`, the `*-workflow.mdx` tutorials) predate it and are not
+renamed.
+
+**Step**:
+One thing a user does on the `Journey`: a `Command Step` or a `Manual Step`. Every `Step`
+belongs to exactly one `Phase`. A command that only inspects or looks something up, such as
+`config show`, `rules list` or `feedback`, is not a `Step`.
+
+**Command Step**:
+A `Step` the user runs as a Thymian command, named by its oclif command id. An evaluation
+(`lint`, `test`, `analyze`, `report convert`, `report merge`) ends in an `Outcome` of
+`clean-run`, `findings` or `tool-error`; any other `Command Step` in `succeeded` or `failed`.
+
+**Manual Step**:
+A `Step` taken outside Thymian, by a person or an agent: start the API, record traffic, fix the
+specification or the API. One imperative sentence and a docs page, never a command. It stays
+in the `Journey` whatever is loaded.
+
+**Next Step**:
+A `Step` that can follow a source, a `Step` or `Start`, under a condition: a list of atoms that
+must all hold, each an `Outcome` of the source or a `Fact`, which may be negated. There is no
+_or_: an alternative is a second `Next Step`. A `Next Step` to a command carries its command
+line, with placeholders such as `<rule-id>` for what Thymian cannot know, and a few words on
+why. Its target may also be `thymian feedback`, which is not a `Step`, has no `Phase` and comes
+after every `Step`.
+_Avoid_: hint, suggestion
+
+**Phase**:
+One of five fixed, ordered groups of `Step`s: _Set up_, _Evaluate_, _Understand_, _Tailor_,
+_Report_. Applicable `Next Step`s come in `Phase` order, then `Step` order.
+_Avoid_: stage
+
+**Fact**:
+Something Thymian can check in a fresh process without evaluating the API: config present,
+specification found, traffic source configured, target API configured, sampler hooks present,
+recent error. The set is closed, and each `Fact` has exactly one evaluator in `thymian`. A
+config that exists but does not load makes every `Fact` that needs it false.
+
+**Outcome**:
+How a `Command Step`'s run ended, derived from its exit code (ADR-0015) and carried by the
+`thymian.next-steps` hook. Distinct from the sampler's `Outcome`, which is what one
+`Transaction` earned in a sampler check.
+
+**Start**:
+Where the `Journey` begins when no `Step` has just ended, as for `thymian next`. Not a `Step`
+and in no `Phase`; its `Next Step`s draw on `Fact`s only.
+
+**Guidance**:
+The stderr channel for advice after a command, `Next Step`s included. `--no-guidance` silences
+it. Distinct from the `Severity` `hint`, which is why _hint_ is not used for it.
+_Avoid_: hint
