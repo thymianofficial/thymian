@@ -86,5 +86,5 @@ describe('oclif.execute (command_not_found suggestion path)', () => {
   it('leaves process.argv unchanged after handling the error', async () => {
     await runTyped(['gree']);
     expect(process.argv).to.deep.equal(['node', 'repro', 'gree']);
-  });
+  }, 20_000);
 });

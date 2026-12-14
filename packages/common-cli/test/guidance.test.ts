@@ -112,6 +112,10 @@ describe('the --guidance flag', () => {
 });
 
 describe('Guidance on a run', () => {
+  // Each run pays oclif's cold config load, which exceeds vitest's 5 s
+  // default on the Windows CI runner.
+  vi.setConfig({ testTimeout: 20_000 });
+
   const fixtureRoot = join(
     dirname(fileURLToPath(import.meta.url)),
     'fixtures',

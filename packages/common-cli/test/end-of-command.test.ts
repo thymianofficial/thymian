@@ -24,6 +24,10 @@ const fixtureRoot = join(
   'repro',
 );
 
+// Each run pays oclif's cold config load, which exceeds vitest's 5 s default
+// on the Windows CI runner.
+vi.setConfig({ testTimeout: 20_000 });
+
 const TIP = 'FEEDBACK TIP';
 
 // eslint-disable-next-line no-control-regex
@@ -133,8 +137,9 @@ describe.each([
     const { stderr } = await runToEnd(command);
 
     expect(stderr.split(printed)).toHaveLength(2);
-    // oclif's own pretty-printing, not the stack it falls back to.
-    expect(stderr).toContain(` ›   ${printed}`);
+    // oclif's own pretty-printing, not the stack it falls back to. Its marker
+    // is `›`, or `»` where the terminal lacks Unicode, as on Windows.
+    expect(stderr).toMatch(new RegExp(` [›»] {3}${printed}`));
     expect(stderr.indexOf(printed)).toBeLessThan(stderr.indexOf(TIP));
     expect(stderr.trimEnd().endsWith(TIP)).toBe(true);
   });
