@@ -1,4 +1,5 @@
 import { cpSync, mkdtempSync, rmSync } from 'node:fs';
+import { createServer as createHttpServer } from 'node:http';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -71,5 +72,40 @@ describe('thymian test against an API that is not running', () => {
     expect(stderr).not.toContain('TestLinterError');
     expect(stderr).not.toContain('is unavailable');
     expect(stdout).not.toContain('Summary:');
+  }, 60_000);
+
+  it('ends with the same one error when the API goes down partway through the run', async () => {
+    // Answers the first request, then goes down: later requests are refused.
+    // A refused request fails its rule, which ends the run without a report
+    // either way, so the error is the one that says how to fix it.
+    const server = createHttpServer((_, res) => {
+      res.writeHead(200).end();
+      server.close();
+      server.closeAllConnections();
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(0, '127.0.0.1', resolve),
+    );
+    const address = server.address();
+    const url = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`;
+
+    try {
+      const { error, stderr } = await captureOutput(async () => {
+        await Test.run(
+          ['--cwd', cwd, '--target-url', url, '--suppress-feedback'],
+          oclifConfig,
+        );
+      });
+
+      expect(error).toMatchObject({
+        name: 'ServerUnavailableError',
+        message: `API at ${url} is not reachable.`,
+        oclif: { exit: 2 },
+      });
+      expect(stderr).not.toContain('TestLinterError');
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
   }, 60_000);
 });
