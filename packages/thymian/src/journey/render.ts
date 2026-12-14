@@ -1,0 +1,119 @@
+import type { PassedFlags } from '@thymian/common-cli';
+import { THYMIAN_DOCS_BASE_URL } from '@thymian/core';
+
+import { type NextStep, STEPS } from './journey.js';
+
+/** At most this many Next Steps are printed after a command. */
+export const NEXT_STEPS_CAP = 3;
+
+/**
+ * The flags carried over from the command that ended into the command lines
+ * it suggests, in the order they are appended. Only these: one-off tuning
+ * such as `--option` or `--rule-severity` must not leak into the next command.
+ */
+export const CARRIED_FLAGS = [
+  'config',
+  'spec',
+  'target-url',
+  'traffic',
+  'cwd',
+] as const;
+
+export type RenderContext = {
+  /** The flags the user passed to the command that ended. */
+  flags: PassedFlags;
+  /** The names of the flags a loaded command defines; undefined if not loaded. */
+  flagsOf: (commandId: string) => ReadonlySet<string> | undefined;
+};
+
+const NEXT = { command: 'thymian next', why: 'see every Next Step' };
+
+const instructionByStep = new Map<
+  string,
+  { instruction: string; docs: string }
+>(STEPS.flatMap((step) => (step.kind === 'manual' ? [[step.id, step]] : [])));
+
+/**
+ * The Next Steps block printed on stderr after a command: a blank line, the
+ * heading, then one line per Next Step, indented two spaces. Empty when no
+ * Next Step applies. `nextSteps` is the query's answer, already in order.
+ */
+export function renderNextSteps(
+  nextSteps: readonly NextStep[],
+  context: RenderContext,
+): string {
+  if (nextSteps.length === 0) {
+    return '';
+  }
+
+  const lines = nextSteps
+    .slice(0, NEXT_STEPS_CAP)
+    .map((nextStep) => renderLine(nextStep, context));
+
+  if (nextSteps.length > NEXT_STEPS_CAP && context.flagsOf('next')) {
+    lines.push(commandLine('next', NEXT, context));
+  }
+
+  return ['', 'Next steps:', ...lines.map((line) => `  ${line}`)].join('\n');
+}
+
+function renderLine(nextStep: NextStep, context: RenderContext): string {
+  if ('command' in nextStep) {
+    return commandLine(nextStep.to, nextStep, context);
+  }
+
+  // A NextStep without a command line leads to a Manual Step: the types allow
+  // no other.
+  const { instruction, docs } = instructionByStep.get(nextStep.to)!;
+
+  return `${instruction.replace(/\.$/, '')}: ${THYMIAN_DOCS_BASE_URL}/${docs}/`;
+}
+
+function commandLine(
+  target: string,
+  { command, why }: { command: string; why: string },
+  { flags, flagsOf }: RenderContext,
+): string {
+  const defined = flagsOf(target);
+  let line = command;
+
+  for (const name of CARRIED_FLAGS) {
+    const values = valuesOf(flags[name]);
+
+    if (values.length === 0 || !defined?.has(name)) {
+      continue;
+    }
+
+    const rendered = values
+      .map((value) => `--${name} ${quote(value)}`)
+      .join(' ');
+    // A placeholder for the flag (`--target-url <url>`) takes the value.
+    const placeholder = new RegExp(`--${name} \\S*<[^>]+>\\S*`);
+
+    line = placeholder.test(line)
+      ? line.replace(placeholder, () => rendered)
+      : `${line} ${rendered}`;
+  }
+
+  return `${line} — ${why}`;
+}
+
+/** A flag's values as typed: `--spec` and `--traffic` parse to objects. */
+function valuesOf(value: unknown): string[] {
+  if (value === undefined) {
+    return [];
+  }
+
+  return (Array.isArray(value) ? value : [value]).map((item) =>
+    typeof item === 'object' && item !== null && 'location' in item
+      ? `${(item as { type: string }).type}:${(item as { location: string }).location}`
+      : String(item),
+  );
+}
+
+/** Quote a value for a POSIX shell, unless it is safe as it stands. */
+function quote(value: string): string {
+  return /^[\w@%+=:,./~-]+$/.test(value)
+    ? value
+    : `'${value.replaceAll("'", `'\\''`)}'`;
+}

@@ -89,6 +89,20 @@ describe('thymian sampler init, sync and validate', () => {
 
     expect(check.exitCode).not.toBe(0);
     expect(check.output).toContain('out of sync');
+    // Regenerating is an ordinary Next Step, on stderr.
+    expect(check.stderr).toContain(
+      '\nNext steps:\n  thymian sampler sync — regenerate the types',
+    );
+    expect(check.output).not.toContain('To regenerate the types');
+
+    // Under --json, stdout stays parseable: the Next Steps go to stderr.
+    const json = execThymianRaw(['sampler', 'sync', '--check', '--json'], {
+      cwd: dir,
+      allowFailure: true,
+    });
+
+    expect(() => JSON.parse(json.stdout)).not.toThrow();
+    expect(json.stderr).toContain('Next steps:');
     expect(
       readFileSync(join(dir, GENERATED, 'request-types.d.ts'), 'utf-8'),
     ).toBe(before);

@@ -212,6 +212,19 @@ describe('thymian test', () => {
     expect(result.stderr).toContain('--target-url');
     expect(result.stderr).not.toContain('TestLinterError');
     expect(result.stdout).not.toContain('Summary:');
+    // The error, then the Next Steps, then the feedback tip, last.
+    const error = result.stderr.indexOf('is not reachable');
+    const nextSteps = result.stderr.indexOf('\nNext steps:\n');
+    expect(nextSteps).toBeGreaterThan(error);
+    expect(result.stderr).toContain(
+      `  thymian test --target-url http://localhost:${port} — point test at the running API`,
+    );
+    expect(result.stderr.indexOf('thymian feedback')).toBeGreaterThan(
+      nextSteps,
+    );
+    expect(result.stderr.trimEnd().split('\n').at(-1)).toContain(
+      'thymian feedback',
+    );
   }, 180_000);
 
   it('should exit 1 when the live response violates a rule', async () => {

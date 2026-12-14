@@ -1,22 +1,24 @@
-import type {
-  ThymianNextStepsHook,
-  ThymianSpecSearchResult,
+import {
+  oclif,
+  type ThymianNextStepsHook,
+  type ThymianSpecSearchResult,
 } from '@thymian/common-cli';
 
 import type { NextStep } from '../journey/journey.js';
 import { queryNextSteps } from '../journey/query.js';
+import { renderNextSteps } from '../journey/render.js';
 
 /**
- * Answers `thymian.next-steps` with the Next Steps that apply after the
- * command that just ended. It prints nothing.
+ * Answers `thymian.next-steps`: prints the Next Steps that apply after the
+ * command that just ended on stderr, and returns them.
  */
 const hook: ThymianNextStepsHook<NextStep[]> = async ({
   commandId,
   outcome,
   flags,
   config,
-}) =>
-  queryNextSteps({
+}) => {
+  const nextSteps = await queryNextSteps({
     source: commandId,
     outcome,
     loadedCommandIds: config.commandIDs,
@@ -39,5 +41,21 @@ const hook: ThymianNextStepsHook<NextStep[]> = async ({
       },
     },
   });
+
+  const block = renderNextSteps(nextSteps, {
+    flags,
+    flagsOf: (id) => {
+      const command = config.findCommand(id);
+
+      return command && new Set(Object.keys(command.flags));
+    },
+  });
+
+  if (block) {
+    oclif.ux.stderr(block);
+  }
+
+  return nextSteps;
+};
 
 export default hook;
