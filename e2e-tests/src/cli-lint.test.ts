@@ -185,6 +185,8 @@ describe('thymian lint', () => {
         .replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/g, '<timestamp>')
         .replace(/\(\d+(?:\.\d+)?ms\)/g, '(<duration>)');
 
+    expect(withGuidance.stderr).toContain('Next steps:');
+    expect(withoutGuidance.stderr).not.toContain('Next steps:');
     expect(withoutGuidance.exitCode).toBe(withGuidance.exitCode);
     expect(normalize(withoutGuidance.stdout)).toBe(
       normalize(withGuidance.stdout),

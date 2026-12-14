@@ -1,17 +1,17 @@
 import type { PassedFlags } from '@thymian/common-cli';
 import { THYMIAN_DOCS_BASE_URL } from '@thymian/core';
 
-import { type NextStep, STEPS } from './journey.js';
+import { type ManualStep, type NextStep, STEPS } from './journey.js';
 
 /** At most this many Next Steps are printed after a command. */
-export const NEXT_STEPS_CAP = 3;
+const NEXT_STEPS_CAP = 3;
 
 /**
  * The flags carried over from the command that ended into the command lines
  * it suggests, in the order they are appended. Only these: one-off tuning
  * such as `--option` or `--rule-severity` must not leak into the next command.
  */
-export const CARRIED_FLAGS = [
+const CARRIED_FLAGS = [
   'config',
   'spec',
   'target-url',
@@ -19,19 +19,22 @@ export const CARRIED_FLAGS = [
   'cwd',
 ] as const;
 
-export type RenderContext = {
+type RenderContext = {
   /** The flags the user passed to the command that ended. */
   flags: PassedFlags;
   /** The names of the flags a loaded command defines; undefined if not loaded. */
   flagsOf: (commandId: string) => ReadonlySet<string> | undefined;
 };
 
-const NEXT = { command: 'thymian next', why: 'see every Next Step' };
+/** The line after the cap that points to every Next Step. */
+const SEE_ALL_NEXT_STEPS = {
+  command: 'thymian next',
+  why: 'see every Next Step',
+};
 
-const instructionByStep = new Map<
-  string,
-  { instruction: string; docs: string }
->(STEPS.flatMap((step) => (step.kind === 'manual' ? [[step.id, step]] : [])));
+const manualSteps = new Map<string, ManualStep>(
+  STEPS.flatMap((step) => (step.kind === 'manual' ? [[step.id, step]] : [])),
+);
 
 /**
  * The Next Steps block printed on stderr after a command: a blank line, the
@@ -51,7 +54,7 @@ export function renderNextSteps(
     .map((nextStep) => renderLine(nextStep, context));
 
   if (nextSteps.length > NEXT_STEPS_CAP && context.flagsOf('next')) {
-    lines.push(commandLine('next', NEXT, context));
+    lines.push(commandLine('next', SEE_ALL_NEXT_STEPS, context));
   }
 
   return ['', 'Next steps:', ...lines.map((line) => `  ${line}`)].join('\n');
@@ -64,7 +67,7 @@ function renderLine(nextStep: NextStep, context: RenderContext): string {
 
   // A NextStep without a command line leads to a Manual Step: the types allow
   // no other.
-  const { instruction, docs } = instructionByStep.get(nextStep.to)!;
+  const { instruction, docs } = manualSteps.get(nextStep.to)!;
 
   return `${instruction.replace(/\.$/, '')}: ${THYMIAN_DOCS_BASE_URL}/${docs}/`;
 }
