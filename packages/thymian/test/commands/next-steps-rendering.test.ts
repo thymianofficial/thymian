@@ -353,14 +353,14 @@ describe('carrying flags over', () => {
     );
   });
 
-  it('quotes a value the shell would split', async () => {
+  it('prints a value as it was passed, unquoted', async () => {
     answer(command('lint'));
     const spaced = join(tmpDir, 'my project');
 
     const { stderr } = await run(ReportMerge, [...MERGE_ARGV, '--cwd', spaced]);
 
     expect(nextStepsOf(stderr)[1]).toBe(
-      `  thymian lint --cwd '${spaced}' — why lint`,
+      `  thymian lint --cwd ${spaced} — why lint`,
     );
   });
 });

@@ -87,9 +87,8 @@ function commandLine(
       continue;
     }
 
-    const rendered = values
-      .map((value) => `--${name} ${quote(value)}`)
-      .join(' ');
+    // As passed, unquoted: no one quoting fits both POSIX shells and Windows.
+    const rendered = values.map((value) => `--${name} ${value}`).join(' ');
     // A placeholder for the flag (`--target-url <url>`) takes the value.
     const placeholder = new RegExp(`--${name} \\S*<[^>]+>\\S*`);
 
@@ -112,11 +111,4 @@ function valuesOf(value: unknown): string[] {
       ? `${(item as { type: string }).type}:${(item as { location: string }).location}`
       : String(item),
   );
-}
-
-/** Quote a value for a POSIX shell, unless it is safe as it stands. */
-function quote(value: string): string {
-  return /^[\w@%+=:,./~-]+$/.test(value)
-    ? value
-    : `'${value.replaceAll("'", `'\\''`)}'`;
 }
