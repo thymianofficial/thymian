@@ -72,6 +72,7 @@ vi.mock('@thymian/core', async () => {
   };
 });
 
+import Analyze from '../../src/commands/analyze.js';
 import ShowConfig from '../../src/commands/config/show.js';
 import Lint from '../../src/commands/lint.js';
 import ListPlugins from '../../src/commands/plugins/list.js';
@@ -81,6 +82,14 @@ import { loadOclifConfig } from '../support/oclif-config.js';
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
 const oclifConfig = await loadOclifConfig();
+
+/** Everything written through `ux.stderr`, in order. */
+function stderrText(): string {
+  return vi
+    .mocked(ux.stderr)
+    .mock.calls.map((args) => args.join(' '))
+    .join('\n');
+}
 
 describe('config resolution chain (integration)', () => {
   let exitSpy: MockInstance<typeof vi.spyOn>;
@@ -467,6 +476,71 @@ describe('config resolution chain (integration)', () => {
       );
       expect(ux.stderr).toHaveBeenCalledWith(
         expect.stringContaining('thymian generate config'),
+      );
+      expect(mockState.runCalled).toBe(false);
+    });
+
+    it('says where it searched, and names --spec and generate config', async () => {
+      const emptyDir = join(tmpDir, 'no-specs-searched');
+      mkdirSync(emptyDir, { recursive: true });
+
+      const { error } = await captureOutput(async () => {
+        await Lint.run(['--cwd', emptyDir, '--no-autoload'], oclifConfig);
+      });
+
+      expect(error).toMatchObject({ oclif: { exit: 2 } });
+
+      const text = stderrText();
+
+      expect(text).toContain(
+        `No config file at ${join(emptyDir, 'thymian.config.yaml')}`,
+      );
+      expect(text).toContain(`No specification files in ${emptyDir}`);
+      expect(text).toContain('thymian lint --spec');
+      expect(text).toContain('thymian generate config');
+    });
+
+    it('names the config file it read when that file lists no specification', async () => {
+      const dir = join(tmpDir, 'config-without-specs');
+      mkdirSync(dir, { recursive: true });
+      const configPath = join(dir, 'empty.config.yaml');
+      writeFileSync(configPath, 'plugins: {}\n');
+
+      const { error } = await captureOutput(async () => {
+        await Lint.run(
+          ['--cwd', dir, '--config', configPath, '--no-autoload'],
+          oclifConfig,
+        );
+      });
+
+      expect(error).toMatchObject({ oclif: { exit: 2 } });
+      expect(stderrText()).toContain(
+        `The config file ${configPath} lists no specification`,
+      );
+    });
+  });
+
+  // -------------------------------------------------------
+  // Traffic resolution: nothing configured, nothing detected
+  // -------------------------------------------------------
+  describe('traffic resolution: no traffic', () => {
+    it('names --traffic, says how to record a HAR file and links the docs', async () => {
+      const emptyDir = join(tmpDir, 'no-traffic');
+      mkdirSync(emptyDir, { recursive: true });
+
+      const { error } = await captureOutput(async () => {
+        await Analyze.run(['--cwd', emptyDir, '--no-autoload'], oclifConfig);
+      });
+
+      expect(error).toMatchObject({ oclif: { exit: 2 } });
+
+      const text = stderrText();
+
+      expect(text).toContain('No traffic found');
+      expect(text).toContain('thymian analyze --traffic har:');
+      expect(text).toContain('Save all as HAR');
+      expect(text).toContain(
+        'https://thymian.dev/tutorials/thymian-analyze-workflow/#record-a-har-file-in-your-browser',
       );
       expect(mockState.runCalled).toBe(false);
     });

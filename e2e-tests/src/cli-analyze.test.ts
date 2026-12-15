@@ -34,7 +34,12 @@ describe('thymian analyze', () => {
       });
 
       expect(result.exitCode).toBe(2);
-      expect(result.output).toMatch(/No traffic found|No traffic configured/);
+      expect(result.stderr).toContain('No traffic found');
+      expect(result.stderr).toContain('thymian analyze --traffic har:');
+      expect(result.stderr).toContain('Save all as HAR');
+      expect(result.stderr).toContain(
+        'https://thymian.dev/tutorials/thymian-analyze-workflow/#record-a-har-file-in-your-browser',
+      );
     }, 90_000);
 
     it('should not require a specification to run', () => {

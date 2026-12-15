@@ -41,6 +41,17 @@ Common ways to get one include:
 
 The important part is that the file contains the HTTP requests and responses you want to inspect.
 
+#### Record a HAR file in your browser
+
+Every major browser can save the traffic it sees as a HAR file:
+
+1. Open the browser's DevTools and switch to the **Network** tab.
+2. Load or use the pages that call your API, so that their requests show up in the list.
+3. Right-click the list of requests and choose **Save all as HAR**. The exact wording differs a little between browsers.
+4. Pass the saved file to Thymian with `--traffic har:./traffic.har`.
+
+A HAR file holds every header and body it recorded, including cookies and tokens. Treat it like a secret.
+
 At this stage, focus on collecting traffic from the environment you care about. For example:
 
 - local development if you are investigating a specific bug
