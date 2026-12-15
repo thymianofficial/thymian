@@ -1,8 +1,14 @@
 import { Command, Flags, Interfaces } from '@oclif/core';
 import type { CommandError } from '@oclif/core/interfaces';
 
+import {
+  endCommand,
+  printErrorAndRethrow,
+  writeGuidance,
+} from './end-of-command.js';
 import { ErrorCache } from './error-cache.js';
 import { Feedback } from './feedback.js';
+import { guidanceFlag } from './flags/guidance-flag.js';
 import {
   deriveOutcome,
   emitNextSteps,
@@ -28,6 +34,7 @@ export abstract class ThymianBaseCommand<
   static isEvaluation = false;
 
   static override baseFlags = {
+    guidance: guidanceFlag(),
     ['suppress-feedback']: Flags.boolean({
       default: false,
       description: 'Suppress feedback messages from Thymian.',
@@ -42,6 +49,9 @@ export abstract class ThymianBaseCommand<
 
   /** The flags the user passed on this run, once they are parsed. */
   private passedFlags: PassedFlags = {};
+
+  /** Whether Guidance is printed on this run: `--guidance`, on by default. */
+  protected guidanceEnabled = true;
 
   public override async init(): Promise<void> {
     await super.init();
@@ -58,22 +68,22 @@ export abstract class ThymianBaseCommand<
     this.flags = flags as Flags<T>;
     this.args = args as Args<T>;
     this.passedFlags = passedFlags(flags, metadata);
+    this.guidanceEnabled = this.flags.guidance;
 
     this.feedback = Feedback.forCommand(this);
-
-    await this.feedback?.run();
   }
 
   protected override async catch(err: CommandError): Promise<void> {
     if (this.shouldWriteErrorRecord()) {
-      await writeErrorRecord(this, err, this.feedback, this.errorCache);
+      await writeErrorRecord(this, err, this.errorCache);
     }
-    return super.catch(err);
+    return printErrorAndRethrow(() => super.catch(err));
   }
 
   /**
    * oclif calls `finally()` after `catch()` on every run, a failed one
-   * included, which is why the end of a command is signalled here. oclif
+   * included, which is why the end of a command is signalled here, and
+   * everything printed at its end goes out from here, in a fixed order. oclif
    * gives every run an id, though the type allows none.
    */
   protected override async finally(err: Error | undefined): Promise<void> {
@@ -89,6 +99,9 @@ export abstract class ThymianBaseCommand<
       });
     }
 
+    // Last, so the feedback tip is the last thing on stderr.
+    await endCommand(err, this.feedback, this.debug);
+
     return super.finally(err);
   }
 
@@ -102,5 +115,10 @@ export abstract class ThymianBaseCommand<
 
   public shouldSuppressFeedback(): boolean {
     return this.flags['suppress-feedback'];
+  }
+
+  /** Write a Guidance message to stderr, unless `--no-guidance` is passed. */
+  public guidance(message: string): void {
+    writeGuidance(this.guidanceEnabled, message);
   }
 }

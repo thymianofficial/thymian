@@ -240,6 +240,13 @@ PUT /launches/{id} (application/json) -> 401
 
 Finally, we look at the rule that triggered the problem. In this case, the rule is `rfc9110/server-must-send-www-authenticate-header-for-401-response`.
 
+### Guidance and the feedback tip
+
+A command's own output, such as the report, goes to stdout, so you can pipe or parse it. Two other kinds of output go to
+stderr: **Guidance**, such as what to do next, and the occasional tip on how to give feedback, which always comes last. Guidance is on
+by default, with or without a terminal, and `--no-guidance` turns it off. `--suppress-feedback` turns off the feedback
+tip. Neither flag changes the exit code or stdout.
+
 ## Summary
 
 What did you just do? You have linted your OpenAPI specification and checked your API description for potential HTTP conformance issues.

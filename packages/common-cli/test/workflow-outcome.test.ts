@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { handleWorkflowOutcome } from '../src/workflow-outcome.js';
+import {
+  handleWorkflowOutcome,
+  HIGH_COUNT_THRESHOLD,
+} from '../src/workflow-outcome.js';
 
 describe('handleWorkflowOutcome', () => {
   it('renders the report and exits on non-clean outcomes', () => {
@@ -114,5 +117,41 @@ describe('handleWorkflowOutcome', () => {
     });
 
     expect(command.exit).not.toHaveBeenCalled();
+  });
+
+  it('speaks of conformance and API description findings when there are many', () => {
+    const command = {
+      exit: vi.fn(),
+      guidance: vi.fn(),
+    };
+
+    handleWorkflowOutcome(command, {
+      reportId: 'report-1',
+      createdAt: new Date().toISOString(),
+      runs: [
+        {
+          runId: 'run-1',
+          tool: { name: 'tool' },
+          runType: 'lint',
+          runAt: new Date().toISOString(),
+          rules: [{ id: 'rule/id', severity: 'error' }],
+          executions: Array.from(
+            { length: HIGH_COUNT_THRESHOLD + 1 },
+            (_, i) => ({
+              kind: 'lint' as const,
+              ruleId: 'rule/id',
+              status: { kind: 'failed' as const, reason: 'Finding' },
+              location: { type: 'custom' as const, value: `exec-${i}` },
+              findings: [],
+            }),
+          ),
+        },
+      ],
+    });
+
+    expect(command.guidance).toHaveBeenCalledTimes(1);
+    const message = command.guidance.mock.calls[0]?.[0] as string;
+    expect(message).toContain('conformance and API description findings');
+    expect(message).not.toContain('HTTP conformance improvements');
   });
 });
