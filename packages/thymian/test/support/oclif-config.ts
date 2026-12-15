@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url';
+
 import { Config } from '@oclif/core';
 
 /**
@@ -12,4 +14,13 @@ import { Config } from '@oclif/core';
  */
 export function loadOclifConfig(): Promise<Config> {
   return Config.load();
+}
+
+/**
+ * Load the oclif config of the `thymian` package itself, with its commands and
+ * hooks. {@link loadOclifConfig} loads none of them, so a Next Step to a
+ * Thymian command would drop out as not loaded.
+ */
+export function loadThymianOclifConfig(): Promise<Config> {
+  return Config.load(fileURLToPath(new URL('../../', import.meta.url)));
 }

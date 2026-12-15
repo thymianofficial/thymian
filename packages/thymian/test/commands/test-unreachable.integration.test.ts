@@ -5,14 +5,16 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { captureOutput } from '@oclif/test';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 process.env.OCLIF_TEST_ROOT = join(import.meta.url, '../../..');
 
 import Test from '../../src/commands/test.js';
-import { loadOclifConfig } from '../support/oclif-config.js';
+import { runNextStepsFromSource } from '../support/next-steps.js';
+import { loadThymianOclifConfig } from '../support/oclif-config.js';
 
-const oclifConfig = await loadOclifConfig();
+// With the package's own commands, so the Next Steps to them stay.
+const oclifConfig = await loadThymianOclifConfig();
 
 const fixture = fileURLToPath(
   new URL('../../../../e2e-tests/fixtures/dynamic-test', import.meta.url),
@@ -43,9 +45,11 @@ describe('thymian test against an API that is not running', () => {
       join(fileURLToPath(new URL('.', import.meta.url)), 'tmp-unreachable-'),
     );
     cpSync(fixture, cwd, { recursive: true });
+    runNextStepsFromSource();
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     rmSync(cwd, { recursive: true, force: true });
   });
 
@@ -72,6 +76,30 @@ describe('thymian test against an API that is not running', () => {
     expect(stderr).not.toContain('TestLinterError');
     expect(stderr).not.toContain('is unavailable');
     expect(stdout).not.toContain('Summary:');
+  }, 60_000);
+
+  it('prints the error, then Next Steps that carry the passed --target-url, then the feedback tip', async () => {
+    const url = `http://127.0.0.1:${await getClosedPort()}`;
+
+    const { stderr } = await captureOutput(async () => {
+      await Test.run(['--cwd', cwd, '--target-url', url], oclifConfig);
+    });
+
+    const error = stderr.indexOf('is not reachable');
+    const nextSteps = stderr.indexOf('\nNext steps:\n');
+    const tip = stderr.indexOf('thymian feedback');
+
+    expect(error).toBeGreaterThan(-1);
+    expect(nextSteps).toBeGreaterThan(error);
+    expect(tip).toBeGreaterThan(nextSteps);
+    // Set up comes before Evaluate; the placeholder takes the passed URL.
+    expect(stderr).toContain(
+      [
+        'Next steps:',
+        '  Start the API you want to test: https://thymian.dev/tutorials/thymian-test-workflow/',
+        `  thymian test --target-url ${url} --cwd ${cwd} — point test at the running API`,
+      ].join('\n'),
+    );
   }, 60_000);
 
   it('ends with the same one error when the API goes down partway through the run', async () => {

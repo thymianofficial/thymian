@@ -124,6 +124,13 @@ describe('an evaluation, on BaseCliRunCommand', () => {
     ]);
   });
 
+  it('emits nothing with --no-guidance', async () => {
+    const result = await run(ReportMerge, [...MERGE_ARGV, '--no-guidance']);
+
+    expect(result.error).toBeUndefined();
+    expect(emitted).toEqual([]);
+  });
+
   it('emits findings when the run exits 1', async () => {
     mockState.reportConvertResult = {
       report: findingsReport(),
@@ -193,6 +200,20 @@ describe('any other command, on ThymianBaseCommand', () => {
         },
       },
     ]);
+  });
+
+  it('emits nothing with --no-guidance', async () => {
+    const result = await run(GenerateConfig, [
+      '--no-interactive',
+      '--no-guidance',
+      '--cwd',
+      tmpDir,
+      '--for-spec',
+      'openapi:./api.yaml',
+    ]);
+
+    expect(result.error).toBeUndefined();
+    expect(emitted).toEqual([]);
   });
 
   it('emits failed when the run fails', async () => {

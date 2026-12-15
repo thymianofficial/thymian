@@ -21,6 +21,7 @@ function config(commandIDs: string[], specFound = false): Config {
   return {
     commandIDs,
     cacheDir: dir,
+    findCommand: () => undefined,
     runHook: vi.fn(async () => ({
       successes: [
         {
