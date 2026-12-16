@@ -2,7 +2,7 @@
 
 | Status   | Date       | Supersedes | Superseded by |
 | -------- | ---------- | ---------- | ------------- |
-| Proposed | 2026-12-16 | —          | —             |
+| Accepted | 2026-12-16 | —          | —             |
 
 ## Context
 
@@ -212,6 +212,7 @@ A stream mode can be added later, behind its own flag, without breaking anything
 
 ## Status History
 
-| Date       | Status   | Notes                       |
-| ---------- | -------- | --------------------------- |
-| 2026-12-16 | Proposed | Initial draft (ticket #883) |
+| Date       | Status   | Notes                                                              |
+| ---------- | -------- | ------------------------------------------------------------------ |
+| 2026-12-16 | Proposed | Initial draft (ticket #883)                                        |
+| 2026-12-16 | Accepted | Implemented: `--json` and the Error Document on both base commands |
