@@ -10,6 +10,7 @@ import { join } from 'node:path';
 
 import { captureOutput } from '@oclif/test';
 import { prompts } from '@thymian/common-cli';
+import { ajv } from '@thymian/core';
 import open from 'open';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -27,6 +28,7 @@ vi.mock('@thymian/common-cli', async (importOriginal) => {
 });
 
 import { Feedback } from '../../src/commands/feedback.js';
+import type { FeedbackPayload } from '../../src/payloads/feedback.js';
 import { aCachedError } from '../support/cached-error.js';
 import { loadOclifConfig } from '../support/oclif-config.js';
 
@@ -75,6 +77,38 @@ function answer(confirmed: boolean | Error, ...selections: string[]): void {
   }
 }
 
+const payloadSchema: unknown = JSON.parse(
+  readFileSync(
+    new URL('../../schemas/feedback.schema.json', import.meta.url),
+    'utf-8',
+  ),
+);
+
+/** stdout as exactly one JSON document, printed the one way it is printed. */
+function document<T>(stdout: string): T {
+  const parsed: unknown = JSON.parse(stdout);
+
+  expect(stdout).toBe(`${JSON.stringify(parsed, null, 2)}\n`);
+
+  return parsed as T;
+}
+
+/** stdout as the payload, valid against the JSON Schema the package ships. */
+function payload(stdout: string): FeedbackPayload {
+  const parsed = document<FeedbackPayload>(stdout);
+
+  expect(
+    ajv.validate(payloadSchema as object, parsed),
+    ajv.errorsText(ajv.errors),
+  ).toBe(true);
+
+  return parsed;
+}
+
+type ErrorDocument = {
+  error: { name: string; message: string; suggestions?: string[] };
+};
+
 function exitCodeOf(error: Error | undefined): number | undefined {
   return (error as { oclif?: { exit?: number } } | undefined)?.oclif?.exit;
 }
@@ -104,8 +138,8 @@ describe('feedback command', () => {
     return content;
   }
 
-  function run() {
-    return captureOutput(() => Feedback.run([], oclifConfig), {
+  function run(argv: string[] = []) {
+    return captureOutput(() => Feedback.run(argv, oclifConfig), {
       stripAnsi: true,
     });
   }
@@ -317,5 +351,273 @@ describe('feedback command', () => {
 
     expect(error?.message).toBe('no browser');
     expect(readFileSync(recordFile, 'utf-8')).toBe(content);
+  });
+
+  /** The exit code a run ends with: thrown, or set under --json. */
+  function exitCode(error: Error | undefined): number {
+    return exitCodeOf(error) ?? Number(process.exitCode ?? 0);
+  }
+
+  function expectNoPrompt(): void {
+    expect(confirm).not.toHaveBeenCalled();
+    expect(select).not.toHaveBeenCalled();
+  }
+
+  describe('driven by flags', () => {
+    it('reports the recorded error without a terminal or a prompt', async () => {
+      writeRecord();
+      setTTY(false, false);
+
+      const { error, stdout, stderr } = await run([
+        '--report-error',
+        '--channel',
+        'github',
+        '--send',
+      ]);
+
+      expect(error).toBeUndefined();
+      expectNoPrompt();
+      expect(openMock).toHaveBeenCalledTimes(1);
+      const opened = new URL(openMock.mock.calls[0]![0]);
+      expect(stdout).toContain(`Title: ${opened.searchParams.get('title')}`);
+      expect(opened.searchParams.get('body')).toContain(
+        'at ~/project/src/lint.ts:10:5',
+      );
+      expect(stderr).toContain('Opened the issue draft in the browser.');
+      expect(stderr).toContain('Deleted the record of the reported error.');
+      expect(existsSync(recordFile)).toBe(false);
+    });
+
+    it('leaves the stack out from the start with --without-stack', async () => {
+      writeRecord();
+
+      const { error, stdout } = await run([
+        '--report-error',
+        '--channel',
+        'email',
+        '--without-stack',
+        '--send',
+      ]);
+
+      expect(error).toBeUndefined();
+      expectNoPrompt();
+      const mailto = openMock.mock.calls[0]![0];
+      const params = new URLSearchParams(mailto.slice(mailto.indexOf('?') + 1));
+      expect(params.get('body')).toContain('[Stack trace left out]');
+      expect(stdout).not.toContain('lint.ts:10:5');
+    });
+
+    it('shows the draft, opens nothing and keeps the record with --no-send', async () => {
+      const content = writeRecord();
+
+      const { error, stdout, stderr } = await run([
+        '--report-error',
+        '--channel',
+        'github',
+        '--no-send',
+      ]);
+
+      expect(error).toBeUndefined();
+      expectNoPrompt();
+      expect(stdout).toContain('This issue draft is what would be sent:');
+      expect(openMock).not.toHaveBeenCalled();
+      expect(stderr).not.toContain('Opened');
+      expect(readFileSync(recordFile, 'utf-8')).toBe(content);
+    });
+
+    it('gives feedback with --no-report-error, keeping the record', async () => {
+      const content = writeRecord();
+      setTTY(false, false);
+
+      const { error } = await run(['--no-report-error', '--channel', 'github']);
+
+      expect(error).toBeUndefined();
+      expectNoPrompt();
+      expect(openMock).toHaveBeenCalledWith(
+        'https://github.com/thymianofficial/thymian/issues/new',
+      );
+      expect(readFileSync(recordFile, 'utf-8')).toBe(content);
+    });
+
+    it('gives feedback with --channel alone when no error is recorded', async () => {
+      setTTY(false, false);
+
+      const { error } = await run(['--channel', 'email']);
+
+      expect(error).toBeUndefined();
+      expectNoPrompt();
+      expect(openMock.mock.calls[0]![0]).toMatch(/^mailto:/);
+    });
+
+    it('shows the feedback draft it did not open with --no-send', async () => {
+      const { error, stdout } = await run(['--channel', 'github', '--no-send']);
+
+      expect(error).toBeUndefined();
+      expect(openMock).not.toHaveBeenCalled();
+      expect(stdout).toContain(
+        'This issue draft was not opened: https://github.com/thymianofficial/thymian/issues/new',
+      );
+    });
+
+    it('asks only for what no flag answers, at a terminal', async () => {
+      writeRecord();
+      answer(true);
+
+      const { error } = await run(['--channel', 'github', '--send']);
+
+      expect(error).toBeUndefined();
+      expect(confirm).toHaveBeenCalledTimes(1);
+      expect(select).not.toHaveBeenCalled();
+      expect(openMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('still refuses without a terminal when a flag is missing', async () => {
+      const content = writeRecord();
+      setTTY(false, false);
+
+      const { error, stderr } = await run(['--channel', 'github']);
+
+      expect(exitCodeOf(error)).toBe(2);
+      expect(stderr.trim()).toBe(REFUSAL);
+      expectNoPrompt();
+      expect(openMock).not.toHaveBeenCalled();
+      expect(readFileSync(recordFile, 'utf-8')).toBe(content);
+    });
+  });
+
+  describe('--json', () => {
+    const report = ['--report-error', '--channel', 'github', '--json'];
+
+    it('prints the error report it drafted and opened as the payload', async () => {
+      writeRecord();
+      setTTY(false, false);
+
+      const { error, stdout, stderr } = await run([...report, '--send']);
+
+      expect(exitCode(error)).toBe(0);
+      expectNoPrompt();
+      const result = payload(stdout);
+      const opened = new URL(openMock.mock.calls[0]![0]);
+      expect(result).toEqual({
+        recordedError: { commandName: 'lint' },
+        about: 'error',
+        channel: 'github',
+        draft: {
+          kind: 'issue',
+          heading: opened.searchParams.get('title'),
+          body: opened.searchParams.get('body'),
+          stackTrace: 'included',
+          url: opened.href,
+        },
+        opened: true,
+        recordDeleted: true,
+      });
+      expect(stderr).toContain('Opened the issue draft in the browser.');
+      expect(stderr).toContain('Deleted the record of the reported error.');
+      expect(existsSync(recordFile)).toBe(false);
+    });
+
+    it('lists the draft as not opened with --no-send, keeping the record', async () => {
+      const content = writeRecord();
+
+      const { error, stdout } = await run([
+        ...report,
+        '--without-stack',
+        '--no-send',
+      ]);
+
+      expect(exitCode(error)).toBe(0);
+      const result = payload(stdout);
+      expect(result.draft?.stackTrace).toBe('left-out');
+      expect(result.draft?.body).toContain('_Stack trace left out._');
+      expect(result.opened).toBe(false);
+      expect(result.recordDeleted).toBe(false);
+      expect(openMock).not.toHaveBeenCalled();
+      expect(readFileSync(recordFile, 'utf-8')).toBe(content);
+    });
+
+    it('prints the same payload with --no-guidance', async () => {
+      writeRecord();
+
+      const guided = await run([...report, '--no-send']);
+      const unguided = await run([...report, '--no-send', '--no-guidance']);
+
+      expect(unguided.stdout).toBe(guided.stdout);
+    });
+
+    it('prints the feedback draft it opened when no error is recorded', async () => {
+      const { error, stdout } = await run(['--channel', 'email', '--json']);
+
+      expect(exitCode(error)).toBe(0);
+      expect(payload(stdout)).toEqual({
+        about: 'feedback',
+        channel: 'email',
+        draft: { kind: 'email', url: openMock.mock.calls[0]![0] },
+        opened: true,
+        recordDeleted: false,
+      });
+    });
+
+    it('names the recorded error but drafts nothing on --channel none', async () => {
+      writeRecord();
+
+      const { error, stdout } = await run([
+        '--no-report-error',
+        '--channel',
+        'none',
+        '--json',
+      ]);
+
+      expect(exitCode(error)).toBe(0);
+      expect(payload(stdout)).toEqual({
+        recordedError: { commandName: 'lint' },
+        about: 'feedback',
+        channel: 'none',
+        opened: false,
+        recordDeleted: false,
+      });
+      expect(openMock).not.toHaveBeenCalled();
+    });
+
+    it('ends in one Error Document naming every missing flag, even at a terminal', async () => {
+      const content = writeRecord();
+
+      const { error, stdout } = await run(['--json']);
+
+      expect(exitCode(error)).toBe(2);
+      expectNoPrompt();
+      const { error: doc } = document<ErrorDocument>(stdout);
+      expect(doc.name).toBe('MissingInputError');
+      expect(doc.message).toContain('--report-error or --no-report-error');
+      expect(doc.message).toContain('--channel');
+      expect(doc.message).toContain('--send or --no-send');
+      expect(doc.suggestions?.join('\n')).toContain(
+        '--channel github|email|none',
+      );
+      expect(openMock).not.toHaveBeenCalled();
+      expect(readFileSync(recordFile, 'utf-8')).toBe(content);
+    });
+
+    it('names only --channel when no error is recorded', async () => {
+      const { error, stdout } = await run(['--json']);
+
+      expect(exitCode(error)).toBe(2);
+      expectNoPrompt();
+      const { error: doc } = document<ErrorDocument>(stdout);
+      expect(doc.name).toBe('MissingInputError');
+      expect(doc.message).toContain('--channel');
+      expect(doc.message).not.toContain('--report-error');
+      expect(doc.message).not.toContain('--send');
+    });
+
+    it('ends in an Error Document on --report-error when no error is recorded', async () => {
+      const { error, stdout } = await run([...report, '--send']);
+
+      expect(exitCode(error)).toBe(2);
+      expect(document<ErrorDocument>(stdout).error.name).toBe(
+        'NoRecordedErrorError',
+      );
+      expect(openMock).not.toHaveBeenCalled();
+    });
   });
 });
