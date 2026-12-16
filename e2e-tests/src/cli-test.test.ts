@@ -449,7 +449,7 @@ describe('thymian test', () => {
     }
   }, 180_000);
 
-  it('should print the bare Report on stdout under --json and exit 0 on a clean run', async () => {
+  it('should print what the terminal shows on stdout under --json and exit 0 on a clean run', async () => {
     const { server, targetUrl } = await setupTestEnvironment(
       'dynamic-test',
       getTempDir(),
@@ -462,9 +462,10 @@ describe('thymian test', () => {
       );
 
       expect(result.exitCode).toBe(0);
-      const report = JSON.parse(result.stdout);
-      expect(Array.isArray(report)).toBe(false);
-      expect(report.runs[0].tool.name).toBe('@thymian/plugin-http-tester');
+      const payload = JSON.parse(result.stdout);
+      expect(payload).not.toHaveProperty('reportId');
+      expect(payload.summary.errors).toBe(0);
+      expect(payload.runs[0].tool).toBe('@thymian/plugin-http-tester');
       expect(result.stderr).not.toContain('Summary:');
     } finally {
       await server.close();

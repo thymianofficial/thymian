@@ -43,10 +43,12 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
-    }
+    },
+    "./schemas/*.json": "./schemas/*.json"
   },
   "files": [
     "dist",
+    "schemas",
     "!**/*.tsbuildinfo"
   ],
   "dependencies": {
@@ -68,7 +70,8 @@
     "@thymian/plugin-har": "0.0.0-PLACEHOLDER",
     "open": "^8.4.2",
     "tslib": "^2.3.0",
-    "@thymian/core": "0.0.0-PLACEHOLDER"
+    "@thymian/core": "0.0.0-PLACEHOLDER",
+    "typebox": "^1.4.9"
   },
   "bin": {
     "thymian": "./bin/run.js"

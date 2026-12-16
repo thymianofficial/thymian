@@ -482,22 +482,39 @@ describe('thymian report merge', () => {
     expect(stderr).not.toContain('fixture-linter-a');
   }, 90_000);
 
-  it('should take lint --json output as input and print the merged Report under --json', () => {
+  it("should take lint's json Report File as input and print the merged Report under --json", () => {
     copyFixturesToTempDir(join(fixturesDir, 'static-lint'), getTempDir());
-    const lint = execThymianResult(['lint', '--json', '--suppress-feedback'], {
-      cwd: getTempDir(),
-    });
-    writeFileSync(join(getTempDir(), 'lint.json'), lint.stdout, 'utf-8');
+    execThymianResult(
+      [
+        'lint',
+        '--suppress-feedback',
+        '--option',
+        '@thymian/plugin-reporter.formatters.json={}',
+      ],
+      { cwd: getTempDir() },
+    );
+    const lintReport = readFileSync(
+      reportPath(join('.thymian', 'reports'), 'json'),
+      'utf-8',
+    );
+    const parsed = JSON.parse(lintReport);
+    const input = Array.isArray(parsed) ? parsed[0] : parsed;
 
     const { stdout, exitCode } = execThymianResult(
-      ['report', 'merge', '--report', 'thymian:lint.json', '--json'],
+      [
+        'report',
+        'merge',
+        '--report',
+        `thymian:${reportPath(join('.thymian', 'reports'), 'json')}`,
+        '--json',
+      ],
       { cwd: getTempDir() },
     );
 
     expect(exitCode).toBe(1);
     const merged = JSON.parse(stdout);
     expect(Array.isArray(merged)).toBe(false);
-    expect(merged.runs).toEqual(JSON.parse(lint.stdout).runs);
+    expect(merged.runs).toEqual(input.runs);
     expect(stdout).not.toContain('Summary:');
   }, 180_000);
 });

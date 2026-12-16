@@ -86,10 +86,12 @@ function emitGuidance(
  * which the command returns in turn.
  *
  * Without `--json`, the Report is rendered for people on stdout. Under
- * `--json` it is not: the returned Report is the command's Command Document
- * (ADR-0035), which the base command prints once the run is over. A findings
+ * `--json` it is not: the command returns a Command Document (ADR-0035),
+ * which the base command prints once the run is over. `report convert` and
+ * `report merge` return the Report itself; `lint`, `test` and `analyze` turn
+ * it into the payload of what the terminal shows. A findings
  * run then sets exit code `1` instead of exiting through oclif's error path,
- * which would end the run before the Report is printed. A tool error ends in
+ * which would end the run before the document is printed. A tool error ends in
  * the Error Document, since exit `2` always means that shape.
  */
 export function handleWorkflowOutcome(

@@ -102,7 +102,7 @@ describe('thymian analyze', () => {
   });
 
   describe('--json', () => {
-    it('should print the bare Report on stdout and exit 1 on findings', () => {
+    it('should print what the terminal shows on stdout and exit 1 on findings', () => {
       copyFixturesToTempDir(join(fixturesDir, 'analyze'), getTempDir());
 
       const result = execThymianRaw(['analyze', '--json'], {
@@ -111,9 +111,10 @@ describe('thymian analyze', () => {
       });
 
       expect(result.exitCode).toBe(1);
-      const report = JSON.parse(result.stdout);
-      expect(Array.isArray(report)).toBe(false);
-      expect(report.runs[0].tool.name).toBe('@thymian/plugin-http-analyzer');
+      const payload = JSON.parse(result.stdout);
+      expect(payload).not.toHaveProperty('reportId');
+      expect(payload.runs[0].tool).toBe('@thymian/plugin-http-analyzer');
+      expect(payload.runs[0].executions.length).toBeGreaterThan(0);
       expect(result.stderr).not.toContain('Summary:');
     }, 90_000);
   });

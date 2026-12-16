@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -26,9 +27,10 @@ import { runNextStepsFromSource } from '../support/next-steps.js';
 import { loadThymianOclifConfig } from '../support/oclif-config.js';
 
 /**
- * `--json` on the Report-producing commands (ADR-0035): stdout holds the bare
- * Report, exactly one, and the exit code tells the outcome — `0` clean, `1`
- * findings, `2` the Error Document.
+ * `--json` on the Report-producing commands (ADR-0035 §2): `lint`, `test` and
+ * `analyze` print what the terminal shows, as a payload; `report convert` and
+ * `report merge` print the bare Report. Exactly one document, and the exit
+ * code tells the outcome — `0` clean, `1` findings, `2` the Error Document.
  */
 
 // With the package's own commands, so the Next Steps to them stay.
@@ -96,6 +98,44 @@ function oneReport(stdout: string): Record<string, unknown> {
   return report;
 }
 
+type RunResult = {
+  summary: { errors: number; warnings: number; hints: number; infos: number };
+  runs: {
+    tool: string;
+    runType: string;
+    executions: Record<string, unknown>[];
+  }[];
+};
+
+/**
+ * stdout as exactly one payload of what the terminal shows, printed the one
+ * way it is printed, valid against the JSON Schema the package ships.
+ */
+function oneRunResult(
+  stdout: string,
+  command: 'lint' | 'test' | 'analyze',
+): RunResult {
+  const document: unknown = JSON.parse(stdout);
+  const schema: unknown = JSON.parse(
+    readFileSync(
+      new URL(`../../schemas/${command}.schema.json`, import.meta.url),
+      'utf-8',
+    ),
+  );
+
+  expect(stdout).toBe(`${JSON.stringify(document, null, 2)}\n`);
+  expect(
+    ajv.validate(schema as object, document),
+    ajv.errorsText(ajv.errors),
+  ).toBe(true);
+  // Not the Report: none of its own fields.
+  for (const reportField of ['reportId', 'createdAt', 'thymianFormat']) {
+    expect(document).not.toHaveProperty(reportField);
+  }
+
+  return document as RunResult;
+}
+
 function reportFiles(): string[] {
   const reportsDir = join(cwd, '.thymian', 'reports');
 
@@ -105,13 +145,33 @@ function reportFiles(): string[] {
 }
 
 describe('lint --json', () => {
-  it('prints the bare Report and exits 1 on findings', async () => {
+  it('prints what the terminal shows and exits 1 on findings', async () => {
     useFixture('static-lint');
 
     const { stdout, stderr, exitCode } = await runJson(Lint, []);
 
     expect(exitCode).toBe(1);
-    oneReport(stdout);
+    expect(oneRunResult(stdout, 'lint')).toEqual({
+      summary: { errors: 1, warnings: 0, hints: 0, infos: 0 },
+      runs: [
+        {
+          tool: '@thymian/plugin-http-linter',
+          runType: 'lint',
+          executions: [
+            {
+              ruleId:
+                'rfc9110/origin-server-with-clock-must-generate-date-for-2xx-3xx-4xx',
+              status: 'failed',
+              severity: 'error',
+              message:
+                'Origin servers with a clock MUST generate Date header in 2xx, 3xx, and 4xx responses.',
+              location: 'GET /api/hello -> 200 (*/*)',
+              findings: [],
+            },
+          ],
+        },
+      ],
+    });
     expect(stdout).not.toContain('Summary:');
     expect(stderr).not.toContain('Summary:');
     expect(stderr).toContain('\nNext steps:\n');
@@ -119,13 +179,20 @@ describe('lint --json', () => {
     expect(reportFiles()).toContainEqual(expect.stringMatching(/report\.md$/));
   }, 60_000);
 
-  it('prints the bare Report and exits 0 on a clean run', async () => {
+  it('prints an empty result and exits 0 on a clean run', async () => {
     useFixture('clean-lint');
 
     const { stdout, stderr, exitCode } = await runJson(Lint, []);
 
     expect(exitCode).toBe(0);
-    oneReport(stdout);
+    const result = oneRunResult(stdout, 'lint');
+    expect(result.summary).toEqual({
+      errors: 0,
+      warnings: 0,
+      hints: 0,
+      infos: 0,
+    });
+    expect(result.runs.flatMap((run) => run.executions)).toEqual([]);
     expect(stderr).not.toContain('Summary:');
   }, 60_000);
 
@@ -142,31 +209,49 @@ describe('lint --json', () => {
   }, 60_000);
 });
 
+/** Run lint with the json formatter on; the path of its Report File, relative to cwd. */
+async function lintReportFile(): Promise<string> {
+  await runJson(Lint, [
+    '--option',
+    '@thymian/plugin-reporter.formatters.json={}',
+  ]);
+  const file = reportFiles().find((path) => path.endsWith('report.json'));
+  expect(file).toBeDefined();
+
+  return join('.thymian', 'reports', file as string);
+}
+
+/** A json Report File holds one Report, bare or in the legacy array. */
+function reportOf(content: string): { runs: unknown[] } {
+  const parsed = JSON.parse(content) as
+    { runs: unknown[] } | { runs: unknown[] }[];
+
+  return Array.isArray(parsed) ? (parsed[0] as { runs: unknown[] }) : parsed;
+}
+
 describe('report merge --json', () => {
-  it('takes the output of lint --json as input and prints the merged Report', async () => {
+  it("takes lint's json Report File as input and prints the merged Report", async () => {
     useFixture('static-lint');
-    const lint = await runJson(Lint, []);
-    writeFileSync(join(cwd, 'lint.json'), lint.stdout);
+    const lintReport = await lintReportFile();
 
     const { stdout, exitCode } = await runJson(ReportMerge, [
       '--report',
-      'thymian:lint.json',
+      `thymian:${lintReport}`,
     ]);
 
     expect(exitCode).toBe(1);
     expect(oneReport(stdout).runs).toEqual(
-      (JSON.parse(lint.stdout) as { runs: unknown[] }).runs,
+      reportOf(readFileSync(join(cwd, lintReport), 'utf-8')).runs,
     );
   }, 60_000);
 
   it('exits 0 on a clean merged Report', async () => {
     useFixture('clean-lint');
-    const lint = await runJson(Lint, []);
-    writeFileSync(join(cwd, 'lint.json'), lint.stdout);
+    const lintReport = await lintReportFile();
 
     const { stdout, exitCode } = await runJson(ReportMerge, [
       '--report',
-      'thymian:lint.json',
+      `thymian:${lintReport}`,
     ]);
 
     expect(exitCode).toBe(0);
@@ -213,13 +298,23 @@ describe('report convert --json', () => {
 });
 
 describe('analyze --json', () => {
-  it('prints the bare Report and exits 1 on findings', async () => {
+  it('prints what the terminal shows and exits 1 on findings', async () => {
     useFixture('analyze');
 
     const { stdout, stderr, exitCode } = await runJson(Analyze, []);
 
     expect(exitCode).toBe(1);
-    oneReport(stdout);
+    const result = oneRunResult(stdout, 'analyze');
+    const executions = result.runs.flatMap((run) => run.executions);
+    expect(result.runs.map((run) => run.runType)).toContain('analyze');
+    expect(executions.length).toBeGreaterThan(0);
+    for (const execution of executions) {
+      expect(['failed', 'skipped']).toContain(execution.status);
+      expect(execution.location).toEqual(expect.any(String));
+    }
+    expect(result.summary.errors).toBe(
+      executions.filter((execution) => execution.severity === 'error').length,
+    );
     expect(stderr).not.toContain('Summary:');
     expect(stderr).toContain('\nNext steps:\n');
   }, 60_000);
@@ -244,7 +339,9 @@ describe('analyze --json', () => {
     const { stdout, exitCode } = await runJson(Analyze, []);
 
     expect(exitCode).toBe(0);
-    oneReport(stdout);
+    expect(
+      oneRunResult(stdout, 'analyze').runs.flatMap((run) => run.executions),
+    ).toEqual([]);
   }, 60_000);
 });
 
@@ -256,7 +353,7 @@ describe('test --json', () => {
     await new Promise((resolve) => server.close(resolve));
   });
 
-  it('prints the bare Report and exits 0 on a clean run', async () => {
+  it('lists the skipped test cases and exits 0 when nothing failed', async () => {
     useFixture('dynamic-test');
     server = createServer((req, res) => {
       const name = new URL(req.url ?? '/', 'http://localhost').searchParams.get(
@@ -278,7 +375,26 @@ describe('test --json', () => {
     ]);
 
     expect(exitCode).toBe(0);
-    oneReport(stdout);
+    const result = oneRunResult(stdout, 'test');
+    expect(result.runs.map((run) => run.runType)).toEqual(['test']);
+    expect(result.summary).toEqual({
+      errors: 0,
+      warnings: 0,
+      hints: 0,
+      infos: 0,
+    });
+    // Nothing failed; the terminal still lists the skipped test cases.
+    const executions = result.runs.flatMap((run) => run.executions);
+    expect(executions.length).toBeGreaterThan(0);
+    for (const execution of executions) {
+      expect(execution).toMatchObject({
+        status: 'skipped',
+        name: 'GET /api/hello -> 200 (application/json)',
+        message: expect.any(String),
+        findings: [],
+      });
+      expect(execution).not.toHaveProperty('severity');
+    }
     expect(stderr).not.toContain('Summary:');
   }, 60_000);
 });

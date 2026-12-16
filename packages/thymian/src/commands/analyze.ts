@@ -7,12 +7,16 @@ import {
   toRuleSetInputs,
 } from '@thymian/common-cli';
 import { Flags } from '@thymian/common-cli/oclif';
-import type { Report } from '@thymian/core';
 import type {} from '@thymian/plugin-har';
 import type {} from '@thymian/plugin-openapi';
 import type {} from '@thymian/plugin-reporter';
 import type {} from '@thymian/plugin-sampler';
 import type {} from '@thymian/plugin-websocket-proxy';
+
+import {
+  type RunResultPayload,
+  toRunResultPayload,
+} from '../payloads/run-result.js';
 
 export default class Analyze extends BaseCliRunCommand<typeof Analyze> {
   static override isEvaluation = true;
@@ -38,7 +42,7 @@ export default class Analyze extends BaseCliRunCommand<typeof Analyze> {
   static override requiresSpecifications = false;
   static override requiresTraffic = true;
 
-  override async run(): Promise<Report> {
+  override async run(): Promise<RunResultPayload> {
     const specifications = this.thymianConfig.specifications ?? [];
     const traffic = this.thymianConfig.traffic ?? [];
 
@@ -64,11 +68,13 @@ export default class Analyze extends BaseCliRunCommand<typeof Analyze> {
       });
     });
 
-    return handleWorkflowOutcome(
-      this,
-      outcome,
-      {},
-      { sortReportsBy: this.flags['sort-reports-by'] },
+    return toRunResultPayload(
+      handleWorkflowOutcome(
+        this,
+        outcome,
+        {},
+        { sortReportsBy: this.flags['sort-reports-by'] },
+      ),
     );
   }
 }
