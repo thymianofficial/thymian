@@ -4,6 +4,7 @@ import { Args } from '@thymian/common-cli/oclif';
 import { ThymianBaseError } from '@thymian/core';
 
 import { loadOpenApi } from '../../../load-openapi.js';
+import type { OpenApiInfoPayload } from '../../payloads/openapi-info.js';
 
 export default class Info extends BaseCliRunCommand<typeof Info> {
   static override requiresSpecifications = false;
@@ -21,7 +22,7 @@ export default class Info extends BaseCliRunCommand<typeof Info> {
     '<%= config.bin %> <%= command.id %> openapi.yaml',
   ];
 
-  override async run(): Promise<void> {
+  override async run(): Promise<OpenApiInfoPayload> {
     const { document } = await loadOpenApi(this.args.content, this.flags.cwd);
 
     const { valid, version, specification } = await validate(document);
@@ -39,5 +40,13 @@ export default class Info extends BaseCliRunCommand<typeof Info> {
     this.log(`OpenAPI version: ${version}`);
     this.log(`API Title: ${specification.info.title}`);
     this.log(`API Version: ${specification.info.version}`);
+
+    return {
+      openapiVersion: version,
+      info: {
+        title: specification.info.title,
+        version: specification.info.version,
+      },
+    };
   }
 }

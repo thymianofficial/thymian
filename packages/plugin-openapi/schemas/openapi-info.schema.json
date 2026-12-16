@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "required": ["openapiVersion", "info"],
+  "properties": {
+    "openapiVersion": {
+      "type": "string",
+      "description": "The OpenAPI or Swagger version of the document, major and minor, e.g. `3.1`."
+    },
+    "info": {
+      "type": "object",
+      "required": ["title", "version"],
+      "properties": {
+        "title": { "type": "string", "description": "The API title." },
+        "version": { "type": "string", "description": "The API version." }
+      }
+    }
+  },
+  "title": "thymian openapi info --json"
+}

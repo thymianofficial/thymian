@@ -1,0 +1,16 @@
+{
+  "type": "object",
+  "required": ["plugins"],
+  "properties": {
+    "plugins": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": { "name": { "type": "string" } }
+      },
+      "description": "The registered plugins, in the order they were loaded."
+    }
+  },
+  "title": "thymian plugins list --json"
+}

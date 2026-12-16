@@ -5,6 +5,9 @@ import {
   wrapIndented,
 } from '@thymian/common-cli';
 import { ux } from '@thymian/common-cli/oclif';
+import { ThymianBaseError } from '@thymian/core';
+
+import type { ValidatePayload } from '../payloads/validate.js';
 
 export default class Validate extends BaseCliRunCommand<typeof Validate> {
   static override description =
@@ -15,7 +18,7 @@ export default class Validate extends BaseCliRunCommand<typeof Validate> {
     '<%= config.bin %> <%= command.id %> --spec openapi:./openapi.yaml',
   ];
 
-  override async run(): Promise<void> {
+  override async run(): Promise<ValidatePayload> {
     const specifications = this.thymianConfig.specifications ?? [];
 
     if (specifications.length === 0) {
@@ -35,6 +38,35 @@ export default class Validate extends BaseCliRunCommand<typeof Validate> {
 
     const exitCode = classificationToExitCode(outcome.classification);
     const totalResults = outcome.results.length;
+    const unvalidated = outcome.results.filter(
+      (r) => r.status === 'unsupported' || r.status === 'error',
+    );
+    const payload: ValidatePayload = {
+      specifications: outcome.results.map(({ location, status, issues }) => ({
+        location,
+        status,
+        issues: issues.map(({ message, path }) => ({
+          message,
+          ...(path ? { path } : {}),
+        })),
+      })),
+    };
+
+    if (this.jsonEnabled()) {
+      // Exit 2 always means the Error Document (ADR-0035), so the specifications
+      // that could not be validated are named in its message.
+      if (exitCode === 2) {
+        throw new ThymianBaseError(
+          `${unvalidated.length} of ${totalResults} specifications could not be validated: ${unvalidated.map((r) => r.location).join(', ')}.`,
+          { name: 'SpecificationValidationError' },
+        );
+      }
+
+      // Not `this.exit()`: it would end the run before the payload is printed.
+      process.exitCode = exitCode;
+
+      return payload;
+    }
 
     for (const result of outcome.results) {
       const icon =
@@ -72,7 +104,7 @@ export default class Validate extends BaseCliRunCommand<typeof Validate> {
       ux.stdout(
         '\n' +
           wrap(
-            `${outcome.results.filter((r) => r.status === 'unsupported' || r.status === 'error').length} of ${totalResults} specifications could not be validated.`,
+            `${unvalidated.length} of ${totalResults} specifications could not be validated.`,
           ),
       );
     }
@@ -80,5 +112,7 @@ export default class Validate extends BaseCliRunCommand<typeof Validate> {
     if (exitCode !== 0) {
       this.exit(exitCode);
     }
+
+    return payload;
   }
 }

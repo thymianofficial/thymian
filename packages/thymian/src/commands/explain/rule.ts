@@ -15,6 +15,8 @@ import {
   SEVERITY_SYMBOLS,
 } from '@thymian/core';
 
+import type { ExplainRulePayload } from '../../payloads/explain-rule.js';
+
 export default class ExplainRule extends BaseCliRunCommand<typeof ExplainRule> {
   static override description =
     'Explain a single rule: what it checks, why it matters, and how to act on it. ' +
@@ -36,7 +38,7 @@ export default class ExplainRule extends BaseCliRunCommand<typeof ExplainRule> {
     }),
   };
 
-  override async run(): Promise<void> {
+  override async run(): Promise<ExplainRulePayload> {
     const { rules: ruleSpecifiers, ruleProfiles } = toRuleSetInputs(
       mergeRuleSets(this.thymianConfig.ruleSets, this.flags['rule-set']),
     );
@@ -70,8 +72,40 @@ export default class ExplainRule extends BaseCliRunCommand<typeof ExplainRule> {
       );
     }
 
-    this.log(formatRuleDetail(rule).join(EOL));
+    const detail = ruleDetail(rule);
+
+    this.log(formatRuleDetail(detail).join(EOL));
+
+    return { rule: detail };
   }
+}
+
+/**
+ * The fields the human output shows, those absent from the rule left out: the
+ * payload under --json, and what the human output is rendered from.
+ */
+function ruleDetail(rule: Rule): ExplainRulePayload['rule'] {
+  const {
+    name,
+    summary,
+    description,
+    explanation,
+    recommendation,
+    severity,
+    appliesTo,
+    url,
+  } = rule.meta;
+
+  return {
+    name,
+    ...(summary ? { summary } : {}),
+    ...(description ? { description } : {}),
+    ...(explanation ? { explanation } : {}),
+    ...(recommendation ? { recommendation } : {}),
+    severity,
+    ...(appliesTo && appliesTo.length > 0 ? { appliesTo } : {}),
+    ...(url ? { url } : {}),
+  };
 }
 
 /**
@@ -84,7 +118,7 @@ export default class ExplainRule extends BaseCliRunCommand<typeof ExplainRule> {
  * `oclif.ux.colorize` when the stream is not a TTY) differs. Unicode severity
  * symbols are always preserved.
  */
-function formatRuleDetail(rule: Rule): string[] {
+function formatRuleDetail(detail: ExplainRulePayload['rule']): string[] {
   const {
     name,
     summary,
@@ -94,7 +128,7 @@ function formatRuleDetail(rule: Rule): string[] {
     severity,
     appliesTo,
     url,
-  } = rule.meta;
+  } = detail;
 
   const lines: string[] = [];
 

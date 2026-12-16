@@ -1,0 +1,42 @@
+{
+  "type": "object",
+  "required": ["rule"],
+  "properties": {
+    "rule": {
+      "type": "object",
+      "required": ["name", "severity"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Canonical rule id, `<rule set>/<rule name>`."
+        },
+        "summary": { "type": "string" },
+        "description": { "type": "string" },
+        "explanation": { "type": "string" },
+        "recommendation": { "type": "string" },
+        "severity": { "enum": ["off", "error", "warn", "hint"] },
+        "appliesTo": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "intermediary",
+              "proxy",
+              "gateway",
+              "tunnel",
+              "origin server",
+              "server",
+              "client",
+              "user-agent",
+              "cache"
+            ]
+          }
+        },
+        "url": {
+          "type": "string",
+          "description": "Where the rule is specified."
+        }
+      }
+    }
+  },
+  "title": "thymian explain rule --json"
+}

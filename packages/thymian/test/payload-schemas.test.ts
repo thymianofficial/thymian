@@ -4,11 +4,16 @@ import { format, resolveConfig } from 'prettier';
 import type { TSchema } from 'typebox';
 import { describe, expect, it } from 'vitest';
 
+import { ConfigShowPayload } from '../src/payloads/config-show.js';
+import { ExplainRulePayload } from '../src/payloads/explain-rule.js';
+import { PluginsListPayload } from '../src/payloads/plugins-list.js';
+import { RulesListPayload } from '../src/payloads/rules-list.js';
 import {
   AnalyzePayload,
   LintPayload,
   TestPayload,
 } from '../src/payloads/run-result.js';
+import { ValidatePayload } from '../src/payloads/validate.js';
 
 /**
  * The JSON Schemas shipped in `schemas/` are derived from the TypeBox
@@ -17,8 +22,13 @@ import {
  */
 const payloads: Record<string, TSchema> = {
   analyze: AnalyzePayload,
+  'config-show': ConfigShowPayload,
+  'explain-rule': ExplainRulePayload,
   lint: LintPayload,
+  'plugins-list': PluginsListPayload,
+  'rules-list': RulesListPayload,
   test: TestPayload,
+  validate: ValidatePayload,
 };
 
 describe('the shipped payload JSON Schemas', () => {
