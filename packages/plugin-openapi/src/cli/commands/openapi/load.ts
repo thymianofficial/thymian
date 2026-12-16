@@ -3,6 +3,7 @@ import { Args } from '@thymian/common-cli/oclif';
 import { constant } from '@thymian/core';
 
 import { loadAndTransform } from '../../../load-openapi.js';
+import type { OpenApiLoadPayload } from '../../payloads/openapi-load.js';
 
 export default class Load extends BaseCliRunCommand<typeof Load> {
   static override requiresSpecifications = false;
@@ -20,7 +21,7 @@ export default class Load extends BaseCliRunCommand<typeof Load> {
     '<%= config.bin %> <%= command.id %> openapi.yaml',
   ];
 
-  override async run(): Promise<void> {
+  override async run(): Promise<OpenApiLoadPayload> {
     const [, format] = await loadAndTransform(this.args.content, {
       filter: constant(true),
       cwd: this.flags.cwd,
@@ -33,6 +34,10 @@ export default class Load extends BaseCliRunCommand<typeof Load> {
       },
     });
 
-    this.log(JSON.stringify(format.export()));
+    const exported = format.export();
+
+    this.log(JSON.stringify(exported));
+
+    return { format: exported };
   }
 }

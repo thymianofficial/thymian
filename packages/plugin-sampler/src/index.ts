@@ -14,7 +14,7 @@ import { generateTypeSurface } from './generation/types/generate-type-surface.js
 import { selfCheckSurface } from './generation/types/self-check-surface.js';
 import {
   readGenerated,
-  rootExcludeNote,
+  rootExcludeEntry,
   scaffoldTsconfig,
   surfaceAsFiles,
   writeGenerated,
@@ -110,8 +110,12 @@ declare module '@thymian/core' {
         generated: string[];
         /** Whether a tsconfig was scaffolded, or one was already there. */
         tsconfig: 'written' | 'kept';
-        /** What the user has to do to their own tsconfig, in their own words. */
-        rootExcludeNote: string[];
+        /**
+         * The entry the user adds to the `exclude` list of their project's own
+         * tsconfig.json: the sampler root, relative to the working directory,
+         * with forward slashes.
+         */
+        rootExclude: string;
       };
     };
   }
@@ -284,7 +288,7 @@ export const samplePlugin: ThymianPlugin<Partial<SamplerPluginOptions>> = {
         root: paths.root,
         generated: Object.keys(surfaceAsFiles(surface)).sort(),
         tsconfig: hadTsconfig ? 'kept' : 'written',
-        rootExcludeNote: rootExcludeNote(paths, options.cwd),
+        rootExclude: rootExcludeEntry(paths, options.cwd),
       });
     });
 

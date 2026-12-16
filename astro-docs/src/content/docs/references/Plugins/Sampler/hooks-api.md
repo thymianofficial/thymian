@@ -390,7 +390,8 @@ whether or not you have run `init`** and whether or not anything is committed.
 Optional, one-time. Creates the sampler root, generates the committed type
 surface, scaffolds a `tsconfig.json`, and prints the one line you have to add to
 your own `tsconfig.json`. It is what gives you Selector autocomplete and a type
-gate; it is never required to run hooks.
+gate; it is never required to run hooks. That line goes to stderr; under
+`--json` the payload carries the entry to add as `rootExclude`.
 
 The scaffolded `tsconfig.json` is **yours from the moment it is written**.
 Neither `init` nor `sync` will touch it again.

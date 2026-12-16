@@ -16,6 +16,8 @@ import {
 import { Flags } from '@thymian/common-cli/oclif';
 import { loadRules, type Rule, type RuleType, ruleTypes } from '@thymian/core';
 
+import type { RulesListPayload } from '../../payloads/rules-list.js';
+
 export default class ListRules extends BaseCliRunCommand<typeof ListRules> {
   static override description = 'List all rules from the configured rule sets.';
 
@@ -40,7 +42,7 @@ export default class ListRules extends BaseCliRunCommand<typeof ListRules> {
     }),
   };
 
-  override async run(): Promise<void> {
+  override async run(): Promise<RulesListPayload> {
     const { rules: ruleSpecifiers, ruleProfiles } = toRuleSetInputs(
       mergeRuleSets(this.thymianConfig.ruleSets, this.flags['rule-set']),
     );
@@ -67,13 +69,14 @@ export default class ListRules extends BaseCliRunCommand<typeof ListRules> {
 
     if (filtered.length === 0) {
       this.log(wrap('No rules found.'));
-      return;
+      return { rules: [] };
     }
 
     const sorted = filtered.sort((a, b) =>
       a.meta.name.localeCompare(b.meta.name),
     );
 
+    const wrote: string[] = [];
     const csvPath = this.flags['to-csv'];
     if (csvPath) {
       const outputPath = join(this.flags.cwd, csvPath);
@@ -93,6 +96,7 @@ export default class ListRules extends BaseCliRunCommand<typeof ListRules> {
 
         stream.end();
         await streamFinished;
+        wrote.push(outputPath);
       } catch (err) {
         this.error(
           `Failed to write CSV report to ${outputPath}: ${err instanceof Error ? err.message : String(err)}`,
@@ -108,6 +112,21 @@ export default class ListRules extends BaseCliRunCommand<typeof ListRules> {
     this.log(lines.join(EOL));
     this.log();
     this.log(wrap(`${sorted.length} rule(s) loaded.`));
+
+    // On stderr, so it is still shown under --json, where the payload lists it.
+    for (const file of wrote) {
+      oclif.ux.stderr(wrap(`Wrote ${file}`));
+    }
+
+    return {
+      rules: sorted.map(({ meta: { name, severity, type, summary } }) => ({
+        name,
+        severity,
+        type,
+        ...(summary ? { summary } : {}),
+      })),
+      ...(wrote.length > 0 ? { wrote } : {}),
+    };
   }
 }
 

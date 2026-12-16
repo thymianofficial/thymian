@@ -29,6 +29,7 @@
   ],
   "files": [
     "dist",
+    "schemas",
     "!**/*.tsbuildinfo"
   ],
   "type": "module",
@@ -47,6 +48,7 @@
     "jsonc-parser": "^3.2.0",
     "tinyglobby": "^0.2.14",
     "tslib": "^2.3.0",
+    "typebox": "^1.4.9",
     "yaml": "^2.8.3"
   },
   "oclif": {

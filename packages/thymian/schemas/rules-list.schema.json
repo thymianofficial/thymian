@@ -1,0 +1,34 @@
+{
+  "type": "object",
+  "required": ["rules"],
+  "properties": {
+    "rules": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "severity", "type"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Canonical rule id, `<rule set>/<rule name>`."
+          },
+          "severity": { "enum": ["off", "error", "warn", "hint"] },
+          "type": {
+            "type": "array",
+            "items": {
+              "enum": ["static", "analytics", "test", "informational"]
+            }
+          },
+          "summary": { "type": "string" }
+        }
+      },
+      "description": "The rules loaded at the active severity threshold, after the `--type` filter, sorted by name."
+    },
+    "wrote": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Files the command wrote: the CSV file of `--to-csv`, as an absolute path."
+    }
+  },
+  "title": "thymian rules list --json"
+}

@@ -1,0 +1,39 @@
+{
+  "type": "object",
+  "required": ["format"],
+  "properties": {
+    "format": {
+      "type": "object",
+      "required": ["attributes", "options", "nodes", "edges"],
+      "properties": {
+        "attributes": {
+          "type": "object",
+          "required": ["hash"],
+          "properties": { "hash": { "type": "string" } }
+        },
+        "options": { "type": "object", "properties": {} },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["key"],
+            "properties": { "key": { "type": "string" } }
+          }
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["source", "target"],
+            "properties": {
+              "source": { "type": "string" },
+              "target": { "type": "string" }
+            }
+          }
+        }
+      },
+      "description": "The document converted to the Thymian format, as the exported graph."
+    }
+  },
+  "title": "thymian openapi load --json"
+}

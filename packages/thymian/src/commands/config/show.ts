@@ -2,6 +2,8 @@ import { BaseCliRunCommand } from '@thymian/common-cli';
 import { Flags, ux } from '@thymian/common-cli/oclif';
 import { stringify } from '@thymian/common-cli/yaml';
 
+import type { ConfigShowPayload } from '../../payloads/config-show.js';
+
 export default class ShowConfig extends BaseCliRunCommand<typeof ShowConfig> {
   static override description = 'Show the current Thymian configuration.';
 
@@ -14,7 +16,8 @@ export default class ShowConfig extends BaseCliRunCommand<typeof ShowConfig> {
       description: 'Output configuration in YAML format.',
     }),
   };
-  public async run(): Promise<void> {
+
+  public async run(): Promise<ConfigShowPayload> {
     if (this.flags.yaml) {
       this.log(stringify(this.thymianConfig));
     } else {
@@ -35,5 +38,7 @@ export default class ShowConfig extends BaseCliRunCommand<typeof ShowConfig> {
         }),
       );
     }
+
+    return { config: this.thymianConfig };
   }
 }
