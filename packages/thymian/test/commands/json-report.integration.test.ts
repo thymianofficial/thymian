@@ -319,7 +319,7 @@ describe('analyze --json', () => {
     expect(stderr).toContain('\nNext steps:\n');
   }, 60_000);
 
-  it('prints the bare Report and exits 0 on clean traffic', async () => {
+  it('prints an empty result and exits 0 on clean traffic', async () => {
     useFixture('analyze');
     writeFileSync(
       join(cwd, 'thymian.config.yaml'),
