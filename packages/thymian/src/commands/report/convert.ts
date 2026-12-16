@@ -3,7 +3,7 @@ import {
   reportFlag,
   runReportAssembly,
 } from '@thymian/common-cli';
-import type { ReportInput, SpecificationInput } from '@thymian/core';
+import type { Report, ReportInput, SpecificationInput } from '@thymian/core';
 import type {} from '@thymian/plugin-spectral';
 
 export default class ReportConvert extends BaseCliRunCommand<
@@ -29,7 +29,7 @@ export default class ReportConvert extends BaseCliRunCommand<
   // command.
   static override requiresSpecifications = false;
 
-  override async run(): Promise<void> {
+  override async run(): Promise<Report> {
     // Flags-over-config for --report, mirroring Step C's --spec handling
     // (which has already folded --spec into thymianConfig.specifications by
     // the time this runs); resolved here because --report is command-level,
@@ -40,7 +40,7 @@ export default class ReportConvert extends BaseCliRunCommand<
     const specification: SpecificationInput[] =
       this.thymianConfig.specifications ?? [];
 
-    await runReportAssembly(
+    return await runReportAssembly(
       this,
       {
         thymian: this.thymian,

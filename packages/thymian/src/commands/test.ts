@@ -17,6 +17,11 @@ import {
 import type {} from '@thymian/plugin-sampler';
 import type {} from '@thymian/plugin-websocket-proxy';
 
+import {
+  type RunResultPayload,
+  toRunResultPayload,
+} from '../payloads/run-result.js';
+
 export default class Test extends BaseCliRunCommand<typeof Test> {
   static override isEvaluation = true;
 
@@ -37,7 +42,7 @@ export default class Test extends BaseCliRunCommand<typeof Test> {
     }),
   };
 
-  override async run(): Promise<void> {
+  override async run(): Promise<RunResultPayload> {
     const specifications = this.thymianConfig.specifications ?? [];
 
     const { rules, ruleProfiles } = toRuleSetInputs(
@@ -84,11 +89,13 @@ export default class Test extends BaseCliRunCommand<typeof Test> {
       throw apiNotReachableError(unreachable);
     }
 
-    handleWorkflowOutcome(
-      this,
-      outcome,
-      {},
-      { sortReportsBy: this.flags['sort-reports-by'] },
+    return toRunResultPayload(
+      handleWorkflowOutcome(
+        this,
+        outcome,
+        {},
+        { sortReportsBy: this.flags['sort-reports-by'] },
+      ),
     );
   }
 }
