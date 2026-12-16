@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import { captureOutput } from '@oclif/test';
 import { ajv } from '@thymian/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import Info from '../src/cli/commands/openapi/info.js';
 import Load from '../src/cli/commands/openapi/load.js';
@@ -13,6 +13,10 @@ import Load from '../src/cli/commands/openapi/load.js';
 // `@thymian/plugin-openapi`'s own `package.json` carries an `oclif` field, so
 // it stands in for the CLI root.
 process.env.OCLIF_TEST_ROOT = fileURLToPath(new URL('..', import.meta.url));
+
+// Each run pays oclif's cold config load, which exceeds vitest's 5 s default
+// on the Windows runner.
+vi.setConfig({ testTimeout: 20_000 });
 
 /**
  * `--json` on the `openapi` commands (ADR-0035): stdout holds one top-level

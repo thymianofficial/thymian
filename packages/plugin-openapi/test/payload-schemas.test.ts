@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url';
+
 import { format, resolveConfig } from 'prettier';
 import type { TSchema } from 'typebox';
 import { describe, expect, it } from 'vitest';
@@ -24,6 +26,6 @@ describe('the shipped payload JSON Schemas', () => {
         ...(await resolveConfig(file)),
         parser: 'json',
       }),
-    ).toMatchFileSnapshot(file.pathname);
+    ).toMatchFileSnapshot(fileURLToPath(file));
   });
 });
