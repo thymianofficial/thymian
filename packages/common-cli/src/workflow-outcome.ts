@@ -79,13 +79,31 @@ function emitGuidance(
   }
 }
 
+/**
+ * The end of every Report-producing command (`lint`, `test`, `analyze`,
+ * `report convert`, `report merge`): classify the Report, give Guidance, and
+ * end with exit `0` on a clean run or `1` on findings. It returns the Report,
+ * which the command returns in turn.
+ *
+ * Without `--json`, the Report is rendered for people on stdout. Under
+ * `--json` it is not: the returned Report is the command's Command Document
+ * (ADR-0035), which the base command prints once the run is over. A findings
+ * run then sets exit code `1` instead of exiting through oclif's error path,
+ * which would end the run before the Report is printed.
+ */
 export function handleWorkflowOutcome(
-  command: Pick<Command, 'exit'> & { guidance(message: string): void },
+  command: Pick<Command, 'exit' | 'jsonEnabled'> & {
+    guidance(message: string): void;
+  },
   report: Report,
   options: ReportClassificationOptions = {},
   renderOptions: { sortReportsBy?: SortReportsBy } = {},
-): void {
-  ux.stdout(renderReport(report, renderOptions));
+): Report {
+  const json = command.jsonEnabled();
+
+  if (!json) {
+    ux.stdout(renderReport(report, renderOptions));
+  }
 
   const classification = classifyReport(report, options);
 
@@ -93,7 +111,11 @@ export function handleWorkflowOutcome(
 
   const exitCode = classificationToExitCode(classification);
 
-  if (exitCode !== 0) {
+  if (exitCode === 1 && json) {
+    process.exitCode = 1;
+  } else if (exitCode !== 0) {
     command.exit(exitCode);
   }
+
+  return report;
 }

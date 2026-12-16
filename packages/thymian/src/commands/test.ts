@@ -37,7 +37,7 @@ export default class Test extends BaseCliRunCommand<typeof Test> {
     }),
   };
 
-  override async run(): Promise<void> {
+  override async run(): Promise<Report> {
     const specifications = this.thymianConfig.specifications ?? [];
 
     const { rules, ruleProfiles } = toRuleSetInputs(
@@ -84,7 +84,7 @@ export default class Test extends BaseCliRunCommand<typeof Test> {
       throw apiNotReachableError(unreachable);
     }
 
-    handleWorkflowOutcome(
+    return handleWorkflowOutcome(
       this,
       outcome,
       {},

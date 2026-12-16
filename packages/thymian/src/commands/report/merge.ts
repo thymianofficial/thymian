@@ -3,7 +3,7 @@ import {
   reportFlag,
   runReportAssembly,
 } from '@thymian/common-cli';
-import type { ReportInput, SpecificationInput } from '@thymian/core';
+import type { Report, ReportInput, SpecificationInput } from '@thymian/core';
 import type {} from '@thymian/plugin-reporter';
 
 export default class ReportMerge extends BaseCliRunCommand<typeof ReportMerge> {
@@ -27,7 +27,7 @@ export default class ReportMerge extends BaseCliRunCommand<typeof ReportMerge> {
   // command.
   static override requiresSpecifications = false;
 
-  override async run(): Promise<void> {
+  override async run(): Promise<Report> {
     // Report inputs are CLI-only for merge (ADR-0020, #362 review decision):
     // the config `reports` key never feeds a merge, so a config entry can't
     // silently widen or alter an explicit merge request. Specifications keep
@@ -40,7 +40,7 @@ export default class ReportMerge extends BaseCliRunCommand<typeof ReportMerge> {
     const specification: SpecificationInput[] =
       this.thymianConfig.specifications ?? [];
 
-    await runReportAssembly(
+    return await runReportAssembly(
       this,
       {
         thymian: this.thymian,

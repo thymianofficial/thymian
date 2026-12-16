@@ -6,6 +6,7 @@ import {
   resolveRuleSeverity,
   toRuleSetInputs,
 } from '@thymian/common-cli';
+import type { Report } from '@thymian/core';
 import type {} from '@thymian/plugin-openapi';
 import type {} from '@thymian/plugin-reporter';
 import type {} from '@thymian/plugin-sampler';
@@ -23,7 +24,7 @@ export default class Lint extends BaseCliRunCommand<typeof Lint> {
     '<%= config.bin %> <%= command.id %> --rule-set @thymian/rules-rfc-9110',
   ];
 
-  override async run(): Promise<void> {
+  override async run(): Promise<Report> {
     const specifications = this.thymianConfig.specifications ?? [];
 
     const { rules, ruleProfiles } = toRuleSetInputs(
@@ -46,7 +47,7 @@ export default class Lint extends BaseCliRunCommand<typeof Lint> {
       });
     });
 
-    handleWorkflowOutcome(
+    return handleWorkflowOutcome(
       this,
       outcome,
       {},

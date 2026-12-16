@@ -260,4 +260,36 @@ describe('thymian lint', () => {
     expect(exitCode).toBe(0);
     expect(stderr).not.toContain('Next steps:');
   }, 90_000);
+
+  it('should print the bare Report on stdout under --json and exit 1 on findings', () => {
+    copyFixturesToTempDir(join(fixturesDir, 'static-lint'), getTempDir());
+
+    const { stdout, stderr, exitCode } = execThymianResult(
+      ['lint', '--json', '--suppress-feedback'],
+      { cwd: getTempDir() },
+    );
+
+    expect(exitCode).toBe(1);
+    const report = JSON.parse(stdout);
+    expect(Array.isArray(report)).toBe(false);
+    expect(report.runs[0].tool.name).toBe('@thymian/plugin-http-linter');
+    expect(report).not.toHaveProperty('outcome');
+    expect(report).not.toHaveProperty('nextSteps');
+    expect(stdout).not.toContain('Summary:');
+    expect(stderr).not.toContain('Summary:');
+    expect(stderr).toContain('Next steps:');
+  }, 90_000);
+
+  it('should print the bare Report on stdout under --json and exit 0 on a clean run', () => {
+    copyFixturesToTempDir(join(fixturesDir, 'clean-lint'), getTempDir());
+
+    const { stdout, exitCode } = execThymianResult(['lint', '--json'], {
+      cwd: getTempDir(),
+    });
+
+    expect(exitCode).toBe(0);
+    expect(JSON.parse(stdout).runs[0].tool.name).toBe(
+      '@thymian/plugin-http-linter',
+    );
+  }, 90_000);
 });

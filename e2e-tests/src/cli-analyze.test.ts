@@ -101,6 +101,23 @@ describe('thymian analyze', () => {
     }, 90_000);
   });
 
+  describe('--json', () => {
+    it('should print the bare Report on stdout and exit 1 on findings', () => {
+      copyFixturesToTempDir(join(fixturesDir, 'analyze'), getTempDir());
+
+      const result = execThymianRaw(['analyze', '--json'], {
+        cwd: getTempDir(),
+        allowFailure: true,
+      });
+
+      expect(result.exitCode).toBe(1);
+      const report = JSON.parse(result.stdout);
+      expect(Array.isArray(report)).toBe(false);
+      expect(report.runs[0].tool.name).toBe('@thymian/plugin-http-analyzer');
+      expect(result.stderr).not.toContain('Summary:');
+    }, 90_000);
+  });
+
   describe('stream separation', () => {
     it('should write report output to stdout, not stderr', () => {
       copyFixturesToTempDir(join(fixturesDir, 'analyze'), getTempDir());

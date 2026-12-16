@@ -7,6 +7,7 @@ import {
   toRuleSetInputs,
 } from '@thymian/common-cli';
 import { Flags } from '@thymian/common-cli/oclif';
+import type { Report } from '@thymian/core';
 import type {} from '@thymian/plugin-har';
 import type {} from '@thymian/plugin-openapi';
 import type {} from '@thymian/plugin-reporter';
@@ -37,7 +38,7 @@ export default class Analyze extends BaseCliRunCommand<typeof Analyze> {
   static override requiresSpecifications = false;
   static override requiresTraffic = true;
 
-  override async run(): Promise<void> {
+  override async run(): Promise<Report> {
     const specifications = this.thymianConfig.specifications ?? [];
     const traffic = this.thymianConfig.traffic ?? [];
 
@@ -63,7 +64,7 @@ export default class Analyze extends BaseCliRunCommand<typeof Analyze> {
       });
     });
 
-    handleWorkflowOutcome(
+    return handleWorkflowOutcome(
       this,
       outcome,
       {},
