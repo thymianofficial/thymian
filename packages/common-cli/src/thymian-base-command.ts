@@ -1,6 +1,11 @@
-import { Command, Flags, Interfaces } from '@oclif/core';
+import { Command, Flags, Interfaces, settings } from '@oclif/core';
 import type { CommandError } from '@oclif/core/interfaces';
 
+import {
+  endJsonRun,
+  jsonFlag,
+  printCommandDocument,
+} from './command-document.js';
 import {
   endCommand,
   printErrorAndRethrow,
@@ -15,6 +20,7 @@ import {
   type PassedFlags,
   passedFlags,
 } from './hooks/next-steps-hook.js';
+import { refusePrompts } from './prompt-refusal.js';
 import { writeErrorRecord } from './write-error-record.js';
 
 type Flags<T extends typeof Command> = Interfaces.InferredFlags<
@@ -25,7 +31,7 @@ type Args<T extends typeof Command> = Interfaces.InferredArgs<T['args']>;
 export abstract class ThymianBaseCommand<
   T extends typeof Command,
 > extends Command {
-  static override enableJsonFlag = false;
+  static override enableJsonFlag = true;
 
   /**
    * Whether this command is an evaluation, whose Outcome is `clean-run`,
@@ -34,6 +40,7 @@ export abstract class ThymianBaseCommand<
   static isEvaluation = false;
 
   static override baseFlags = {
+    json: jsonFlag(),
     guidance: guidanceFlag(),
     ['suppress-feedback']: Flags.boolean({
       default: false,
@@ -57,6 +64,7 @@ export abstract class ThymianBaseCommand<
     await super.init();
 
     this.errorCache = ErrorCache.forCommand(this);
+    refusePrompts(this.jsonEnabled(), this.id);
 
     const { args, flags, metadata } = await this.parse({
       flags: this.ctor.flags,
@@ -77,7 +85,17 @@ export abstract class ThymianBaseCommand<
     if (this.shouldWriteErrorRecord()) {
       await writeErrorRecord(this, err, this.errorCache);
     }
+
+    if (this.jsonEnabled()) {
+      return endJsonRun(err, settings.debug === true);
+    }
+
     return printErrorAndRethrow(() => super.catch(err));
+  }
+
+  /** Under `--json`, the command's return value is its Command Document. */
+  public override logJson(json: unknown): void {
+    printCommandDocument(json);
   }
 
   /**

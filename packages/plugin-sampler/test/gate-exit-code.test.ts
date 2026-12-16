@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { captureOutput } from '@oclif/test';
+import { ThymianBaseError } from '@thymian/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import Sync from '../src/cli/commands/sampler/sync.js';
@@ -36,6 +37,7 @@ type ValidateReport = {
 const mockState: {
   syncResult?: SyncResult;
   validateReport?: ValidateReport;
+  actionError?: Error;
 } = {};
 
 vi.mock('@thymian/core', async () => {
@@ -50,6 +52,9 @@ vi.mock('@thymian/core', async () => {
     public run = vi.fn(async (fn: (emitter: unknown) => Promise<unknown>) =>
       fn({
         emitAction: vi.fn(async (name: string) => {
+          if (mockState.actionError) {
+            throw mockState.actionError;
+          }
           if (name === 'sampler.sync') {
             return mockState.syncResult;
           }
@@ -93,6 +98,7 @@ describe('sampler sync / validate: human-mode gate failures', () => {
     );
     mockState.syncResult = undefined;
     mockState.validateReport = undefined;
+    mockState.actionError = undefined;
   });
 
   afterEach(() => {
@@ -197,5 +203,74 @@ describe('sampler sync / validate: human-mode gate failures', () => {
       expect(error).toBeUndefined();
       expect(process.exitCode).toBeUndefined();
     });
+  });
+});
+
+describe('sampler validate --json', () => {
+  let tempDir: string;
+
+  beforeEach(() => {
+    tempDir = mkdtempSync(join(tmpdir(), 'thymian-gate-exit-code-'));
+    writeFileSync(
+      join(tempDir, 'thymian.config.yaml'),
+      [
+        'specifications:',
+        '  - type: openapi',
+        '    location: api.yaml',
+        'plugins: {}',
+      ].join('\n'),
+      'utf-8',
+    );
+    mockState.validateReport = undefined;
+    mockState.actionError = undefined;
+  });
+
+  afterEach(() => {
+    rmSync(tempDir, { recursive: true, force: true });
+    vi.clearAllMocks();
+    process.exitCode = undefined;
+  });
+
+  it('prints its report unchanged, as one pretty document', async () => {
+    const report: ValidateReport = {
+      verdict: 'drifted',
+      surface: 'behind',
+      warnings: ['a warning'],
+      unresolved: [],
+      conflicts: [],
+      unexported: [],
+      typeErrors: [],
+      changedFiles: ['request-types.d.ts'],
+    };
+    mockState.validateReport = report;
+
+    const { stdout } = await captureOutput(async () => {
+      await Validate.run(['--json', '--cwd', tempDir, '--no-autoload']);
+    });
+
+    expect(stdout).toBe(`${JSON.stringify(report, null, 2)}\n`);
+    expect(process.exitCode).toBe(1);
+  });
+
+  it('prints an error as the Error Document and exits 2', async () => {
+    mockState.actionError = new ThymianBaseError('No hooks to validate.', {
+      name: 'HookError',
+      ref: 'https://thymian.dev/references/errors/hook-error/',
+      suggestions: ['Run "thymian sampler init" first.'],
+    });
+
+    const { stdout } = await captureOutput(async () => {
+      await Validate.run(['--json', '--cwd', tempDir, '--no-autoload']);
+    });
+
+    expect(JSON.parse(stdout)).toEqual({
+      error: {
+        name: 'HookError',
+        message: 'No hooks to validate.',
+        ref: 'https://thymian.dev/references/errors/hook-error/',
+        suggestions: ['Run "thymian sampler init" first.'],
+      },
+    });
+    expect(process.exitCode).toBe(2);
   });
 });
