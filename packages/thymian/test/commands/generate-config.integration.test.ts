@@ -1,4 +1,10 @@
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,7 +32,16 @@ import { parse } from 'yaml';
 
 process.env.OCLIF_TEST_ROOT = join(import.meta.url, '../../..');
 
+vi.mock('@thymian/common-cli/prompts', () => ({
+  confirm: vi.fn(),
+  input: vi.fn(),
+  select: vi.fn(),
+}));
+
+import { confirm, input, select } from '@thymian/common-cli/prompts';
+
 import GenerateConfig from '../../src/commands/generate/config.js';
+import type { GenerateConfigPayload } from '../../src/payloads/generate-config.js';
 import { loadOclifConfig } from '../support/oclif-config.js';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
@@ -39,6 +54,62 @@ async function loadGeneratedConfig(
 ): Promise<Record<string, unknown>> {
   const content = await readFile(filePath, 'utf-8');
   return parse(content) as Record<string, unknown>;
+}
+
+const PETSTORE = [
+  'openapi: "3.0.0"',
+  'info:',
+  '  title: Petstore',
+  '  version: 1.0.0',
+  'paths: {}',
+].join('\n');
+
+const EXISTING = 'plugins:\n  "@thymian/plugin-openapi": {}\n';
+
+const payloadSchema: unknown = JSON.parse(
+  readFileSync(
+    new URL('../../schemas/generate-config.schema.json', import.meta.url),
+    'utf-8',
+  ),
+);
+
+/** stdout as exactly one JSON document, printed the one way it is printed. */
+function document<T>(stdout: string): T {
+  const parsed: unknown = JSON.parse(stdout);
+
+  expect(stdout).toBe(`${JSON.stringify(parsed, null, 2)}\n`);
+
+  return parsed as T;
+}
+
+/** stdout as the payload, valid against the JSON Schema the package ships. */
+function payload(stdout: string): GenerateConfigPayload {
+  const parsed = document<GenerateConfigPayload>(stdout);
+
+  expect(
+    ajv.validate(payloadSchema as object, parsed),
+    ajv.errorsText(ajv.errors),
+  ).toBe(true);
+
+  return parsed;
+}
+
+type ErrorDocument = {
+  error: { name: string; message: string; suggestions?: string[] };
+};
+
+/** The exit code a run ends with: thrown, or set under --json. */
+function exitCode(error: Error | undefined): number {
+  const thrown = (error as { oclif?: { exit?: number } } | undefined)?.oclif
+    ?.exit;
+
+  return thrown ?? Number(process.exitCode ?? 0);
+}
+
+function expectNoPrompt(): void {
+  expect(vi.mocked(input)).not.toHaveBeenCalled();
+  expect(vi.mocked(confirm)).not.toHaveBeenCalled();
+  expect(vi.mocked(select)).not.toHaveBeenCalled();
 }
 
 const oclifConfig = await loadOclifConfig();
@@ -70,6 +141,330 @@ describe('generate config (integration)', () => {
   afterEach(() => {
     exitSpy.mockRestore();
     vi.clearAllMocks();
+    process.exitCode = undefined;
+  });
+
+  /** A fresh folder for one test, holding the given files. */
+  function project(name: string, files: Record<string, string> = {}): string {
+    const dir = join(tmpDir, name);
+    mkdirSync(dir, { recursive: true });
+    for (const [file, content] of Object.entries(files)) {
+      writeFileSync(join(dir, file), content);
+    }
+    return dir;
+  }
+
+  function run(dir: string, argv: string[]) {
+    return captureOutput(() =>
+      GenerateConfig.run(['--cwd', dir, ...argv], oclifConfig),
+    );
+  }
+
+  describe('driven by flags', () => {
+    it('asks nothing when --for-spec is given and no file exists', async () => {
+      const dir = project('flags-new');
+
+      const { error, stdout, stderr } = await run(dir, [
+        '--for-spec',
+        'openapi:./petstore.yaml',
+      ]);
+
+      expect(exitCode(error)).toBe(0);
+      expectNoPrompt();
+      expect(stdout).toBe('');
+      expect(stderr).toContain('Configuration written to thymian.config.yaml');
+      const loaded = await loadGeneratedConfig(
+        join(dir, 'thymian.config.yaml'),
+      );
+      expect(loaded.specifications).toEqual([
+        { type: 'openapi', location: './petstore.yaml' },
+      ]);
+    });
+
+    it('overwrites the existing default file with --overwrite, asking nothing', async () => {
+      const dir = project('flags-overwrite', {
+        'thymian.config.yaml': EXISTING,
+      });
+
+      const { error } = await run(dir, [
+        '--for-spec',
+        'openapi:./petstore.yaml',
+        '--overwrite',
+      ]);
+
+      expect(exitCode(error)).toBe(0);
+      expectNoPrompt();
+      const loaded = await loadGeneratedConfig(
+        join(dir, 'thymian.config.yaml'),
+      );
+      expect(loaded.specifications).toEqual([
+        { type: 'openapi', location: './petstore.yaml' },
+      ]);
+    });
+
+    it('overwrites an existing --output file with --overwrite, asking nothing', async () => {
+      const dir = project('flags-overwrite-output', {
+        'my.config.yaml': EXISTING,
+      });
+
+      const { error } = await run(dir, [
+        '--for-spec',
+        'openapi:./petstore.yaml',
+        '--output',
+        'my.config.yaml',
+        '--overwrite',
+      ]);
+
+      expect(exitCode(error)).toBe(0);
+      expectNoPrompt();
+      expect(readFileSync(join(dir, 'my.config.yaml'), 'utf-8')).toContain(
+        '# Generated by `thymian generate config`',
+      );
+    });
+
+    it('keeps the existing file with --no-overwrite, asking nothing', async () => {
+      const dir = project('flags-no-overwrite', {
+        'thymian.config.yaml': EXISTING,
+        'petstore.yaml': PETSTORE,
+      });
+
+      const { error, stderr } = await run(dir, ['--no-overwrite']);
+
+      expect(exitCode(error)).toBe(0);
+      expectNoPrompt();
+      expect(readFileSync(join(dir, 'thymian.config.yaml'), 'utf-8')).toBe(
+        EXISTING,
+      );
+      expect(stderr).toContain(
+        'Kept the existing configuration file thymian.config.yaml',
+      );
+    });
+
+    it('writes a new file with --no-overwrite when none exists', async () => {
+      const dir = project('flags-no-overwrite-new');
+
+      const { error } = await run(dir, [
+        '--for-spec',
+        'openapi:./petstore.yaml',
+        '--no-overwrite',
+      ]);
+
+      expect(exitCode(error)).toBe(0);
+      expect(existsSync(join(dir, 'thymian.config.yaml'))).toBe(true);
+    });
+  });
+
+  describe('interactive flow', () => {
+    it('still asks for a new path when the default file exists', async () => {
+      const dir = project('interactive-existing', {
+        'thymian.config.yaml': EXISTING,
+      });
+      vi.mocked(input).mockResolvedValueOnce('other.config.yaml');
+
+      const { error, stdout } = await run(dir, [
+        '--for-spec',
+        'openapi:./petstore.yaml',
+      ]);
+
+      expect(exitCode(error)).toBe(0);
+      expect(vi.mocked(input)).toHaveBeenCalledOnce();
+      expect(stdout).toContain('A configuration file already exists');
+      expect(existsSync(join(dir, 'other.config.yaml'))).toBe(true);
+      expect(readFileSync(join(dir, 'thymian.config.yaml'), 'utf-8')).toBe(
+        EXISTING,
+      );
+    });
+
+    it('still asks before overwriting an existing --output file', async () => {
+      const dir = project('interactive-overwrite', {
+        'my.config.yaml': EXISTING,
+      });
+      vi.mocked(confirm).mockResolvedValueOnce(false);
+
+      const { error } = await run(dir, [
+        '--for-spec',
+        'openapi:./petstore.yaml',
+        '--output',
+        'my.config.yaml',
+      ]);
+
+      expect(vi.mocked(confirm)).toHaveBeenCalledOnce();
+      expect(error?.message).toMatch(/Aborted to avoid overwriting/);
+      expect(readFileSync(join(dir, 'my.config.yaml'), 'utf-8')).toBe(EXISTING);
+    });
+
+    it('still asks to confirm a single detected specification', async () => {
+      const dir = project('interactive-detected', {
+        'petstore.yaml': PETSTORE,
+      });
+      vi.mocked(confirm).mockResolvedValueOnce(true);
+
+      const { error } = await run(dir, []);
+
+      expect(exitCode(error)).toBe(0);
+      expect(vi.mocked(confirm)).toHaveBeenCalledOnce();
+      const loaded = await loadGeneratedConfig(
+        join(dir, 'thymian.config.yaml'),
+      );
+      expect(loaded.specifications).toEqual([
+        { type: 'openapi', location: 'petstore.yaml' },
+      ]);
+    });
+  });
+
+  describe('--json', () => {
+    it('lists the file it wrote and what it configured', async () => {
+      const dir = project('json-written');
+
+      const { error, stdout, stderr } = await run(dir, [
+        '--for-spec',
+        'openapi:./petstore.yaml',
+        '--for-report',
+        'spectral:./report.json',
+        '--json',
+      ]);
+
+      expect(exitCode(error)).toBe(0);
+      expectNoPrompt();
+      expect(payload(stdout)).toEqual({
+        wrote: [join(dir, 'thymian.config.yaml')],
+        specifications: [{ type: 'openapi', location: './petstore.yaml' }],
+        reports: [{ type: 'spectral', location: './report.json' }],
+      });
+      expect(stderr).toContain('Configuration written to thymian.config.yaml');
+    });
+
+    it('lists an overwritten file as changed', async () => {
+      const dir = project('json-changed', { 'my.config.yaml': EXISTING });
+
+      const { error, stdout } = await run(dir, [
+        '--for-spec',
+        'openapi:./petstore.yaml',
+        '--output',
+        'my.config.yaml',
+        '--overwrite',
+        '--json',
+      ]);
+
+      expect(exitCode(error)).toBe(0);
+      const result = payload(stdout);
+      expect(result.changed).toEqual([join(dir, 'my.config.yaml')]);
+      expect(result.wrote).toBeUndefined();
+    });
+
+    it('lists a kept file as skipped, and configures nothing', async () => {
+      const dir = project('json-skipped', {
+        'thymian.config.yaml': EXISTING,
+      });
+
+      const { error, stdout, stderr } = await run(dir, [
+        '--no-overwrite',
+        '--json',
+      ]);
+
+      expect(exitCode(error)).toBe(0);
+      expectNoPrompt();
+      expect(payload(stdout)).toEqual({
+        skipped: [join(dir, 'thymian.config.yaml')],
+      });
+      expect(stderr).toContain('Kept the existing configuration file');
+      expect(readFileSync(join(dir, 'thymian.config.yaml'), 'utf-8')).toBe(
+        EXISTING,
+      );
+    });
+
+    it('lists the detected specifications with --no-interactive', async () => {
+      const dir = project('json-detected', {
+        'petstore.yaml': PETSTORE,
+        'orders.yaml': PETSTORE,
+      });
+
+      const { error, stdout } = await run(dir, ['--no-interactive', '--json']);
+
+      expect(exitCode(error)).toBe(0);
+      const result = payload(stdout);
+      expect([...(result.detectedSpecifications ?? [])].sort()).toEqual([
+        'orders.yaml',
+        'petstore.yaml',
+      ]);
+      expect(result.specifications).toEqual([
+        { type: 'openapi', location: result.detectedSpecifications![0] },
+      ]);
+      expect(result.reports).toEqual([]);
+    });
+
+    it('prints the same payload with --no-guidance', async () => {
+      const argv = ['--for-spec', 'openapi:./petstore.yaml', '--json'];
+
+      const guided = await run(project('json-guided'), argv);
+      const unguided = await run(project('json-guided'), [
+        ...argv,
+        '--overwrite',
+        '--no-guidance',
+      ]);
+
+      expect(unguided.stdout).toBe(
+        guided.stdout.replace('"wrote"', '"changed"'),
+      );
+    });
+
+    it('ends in one Error Document naming every missing flag', async () => {
+      const dir = project('json-missing', {
+        'thymian.config.yaml': EXISTING,
+        'petstore.yaml': PETSTORE,
+      });
+
+      const { error, stdout } = await run(dir, ['--json']);
+
+      expect(exitCode(error)).toBe(2);
+      expectNoPrompt();
+      const { error: doc } = document<ErrorDocument>(stdout);
+      expect(doc.name).toBe('MissingInputError');
+      expect(doc.message).toContain('--output, --overwrite or --no-overwrite');
+      expect(doc.message).toContain('--for-spec');
+      const suggestions = doc.suggestions?.join('\n');
+      expect(suggestions).toContain('--for-spec openapi:petstore.yaml');
+      expect(suggestions).toContain('--no-interactive');
+      expect(readFileSync(join(dir, 'thymian.config.yaml'), 'utf-8')).toBe(
+        EXISTING,
+      );
+    });
+
+    it('names only --for-spec when no file is in the way', async () => {
+      const dir = project('json-missing-spec');
+
+      const { error, stdout } = await run(dir, ['--json']);
+
+      expect(exitCode(error)).toBe(2);
+      expectNoPrompt();
+      const { error: doc } = document<ErrorDocument>(stdout);
+      expect(doc.name).toBe('MissingInputError');
+      expect(doc.message).not.toContain('--overwrite');
+      expect(doc.suggestions?.join('\n')).toContain(
+        '--for-spec <type>:<location>',
+      );
+      expect(existsSync(join(dir, 'thymian.config.yaml'))).toBe(false);
+    });
+
+    it('names --overwrite or --no-overwrite for an existing --output file', async () => {
+      const dir = project('json-missing-overwrite', {
+        'my.config.yaml': EXISTING,
+      });
+
+      const { error, stdout } = await run(dir, [
+        '--for-spec',
+        'openapi:./petstore.yaml',
+        '--output',
+        'my.config.yaml',
+        '--json',
+      ]);
+
+      expect(exitCode(error)).toBe(2);
+      expectNoPrompt();
+      const { error: doc } = document<ErrorDocument>(stdout);
+      expect(doc.message).toContain('--overwrite or --no-overwrite');
+      expect(doc.message).not.toContain('--for-spec');
+    });
   });
 
   describe('--no-interactive mode', () => {
@@ -90,14 +485,14 @@ describe('generate config (integration)', () => {
         ].join('\n'),
       );
 
-      const { stdout } = await captureOutput(async () => {
+      const { stderr } = await captureOutput(async () => {
         await GenerateConfig.run(
           ['--cwd', testDir, '--no-interactive'],
           oclifConfig,
         );
       });
 
-      expect(stdout).toContain('Configuration written to');
+      expect(stderr).toContain('Configuration written to');
 
       // Verify file was created
       const configPath = join(testDir, 'thymian.config.yaml');
@@ -135,7 +530,7 @@ describe('generate config (integration)', () => {
         ].join('\n'),
       );
 
-      const { stdout } = await captureOutput(async () => {
+      const { stderr } = await captureOutput(async () => {
         await GenerateConfig.run(
           [
             '--cwd',
@@ -148,7 +543,7 @@ describe('generate config (integration)', () => {
         );
       });
 
-      expect(stdout).toContain('Configuration written to');
+      expect(stderr).toContain('Configuration written to');
 
       const configPath = join(testDir, 'my-api.config.yaml');
       expect(existsSync(configPath)).toBe(true);
@@ -209,7 +604,7 @@ describe('generate config (integration)', () => {
       const testDir = join(tmpDir, 'for-spec');
       mkdirSync(testDir, { recursive: true });
 
-      const { stdout } = await captureOutput(async () => {
+      const { stderr } = await captureOutput(async () => {
         await GenerateConfig.run(
           [
             '--cwd',
@@ -222,7 +617,7 @@ describe('generate config (integration)', () => {
         );
       });
 
-      expect(stdout).toContain('Configuration written to');
+      expect(stderr).toContain('Configuration written to');
 
       const configPath = join(testDir, 'thymian.config.yaml');
       expect(existsSync(configPath)).toBe(true);
@@ -366,7 +761,7 @@ describe('generate config (integration)', () => {
 
       // No OpenAPI files in this directory
 
-      const { stdout } = await captureOutput(async () => {
+      const { stderr } = await captureOutput(async () => {
         await GenerateConfig.run(
           [
             '--cwd',
@@ -379,7 +774,7 @@ describe('generate config (integration)', () => {
         );
       });
 
-      expect(stdout).toContain('Configuration written to');
+      expect(stderr).toContain('Configuration written to');
 
       const configPath = join(testDir, 'thymian.config.yaml');
       expect(existsSync(configPath)).toBe(true);
@@ -400,7 +795,7 @@ describe('generate config (integration)', () => {
       const testDir = join(tmpDir, 'for-spec-no-type');
       mkdirSync(testDir, { recursive: true });
 
-      const { stdout } = await captureOutput(async () => {
+      const { stderr } = await captureOutput(async () => {
         await GenerateConfig.run(
           [
             '--cwd',
@@ -413,7 +808,7 @@ describe('generate config (integration)', () => {
         );
       });
 
-      expect(stdout).toContain('Configuration written to');
+      expect(stderr).toContain('Configuration written to');
 
       const configPath = join(testDir, 'thymian.config.yaml');
       const loadedConfig = await loadGeneratedConfig(configPath);

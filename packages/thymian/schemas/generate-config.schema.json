@@ -1,0 +1,59 @@
+{
+  "type": "object",
+  "properties": {
+    "wrote": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "description": "The configuration file, as an absolute path."
+      },
+      "description": "The configuration file, when the command wrote it new."
+    },
+    "changed": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "description": "The configuration file, as an absolute path."
+      },
+      "description": "The configuration file, when the command overwrote an existing one (`--overwrite`, or the confirm prompt)."
+    },
+    "skipped": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "description": "The configuration file, as an absolute path."
+      },
+      "description": "The configuration file, when it existed and the command left it as it was (`--no-overwrite`)."
+    },
+    "specifications": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["type", "location"],
+        "properties": {
+          "type": { "type": "string" },
+          "location": { "type": "string" }
+        }
+      },
+      "description": "The specifications the configuration file lists, in its `specifications` key. Absent when the file was skipped."
+    },
+    "reports": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["type", "location"],
+        "properties": {
+          "type": { "type": "string" },
+          "location": { "type": "string" }
+        }
+      },
+      "description": "The external reports the configuration file lists, in its `reports` key, from `--for-report`. Absent when the file was skipped."
+    },
+    "detectedSpecifications": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "The OpenAPI and Swagger files found in the working directory, relative to it. Present only when the command searched for them: without `--for-spec`."
+    }
+  },
+  "title": "thymian generate config --json"
+}
