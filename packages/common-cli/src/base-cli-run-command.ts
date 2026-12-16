@@ -27,6 +27,11 @@ import {
 } from '@thymian/core/user-module';
 
 import { applyReporterSortReportsBy } from './apply-plugin-options.js';
+import {
+  endJsonRun,
+  jsonFlag,
+  printCommandDocument,
+} from './command-document.js';
 import { describePluginLoadFailure } from './describe-plugin-load-failure.js';
 import {
   endCommand,
@@ -49,6 +54,7 @@ import {
 } from './hooks/next-steps-hook.js';
 import type { ThymianSpecSearchResult } from './hooks/spec-search-hook.js';
 import type { ThymianTrafficSearchResult } from './hooks/traffic-search-hook.js';
+import { refusePrompts } from './prompt-refusal.js';
 import type { ThymianConfig } from './thymian-config.js';
 import { writeErrorRecord } from './write-error-record.js';
 
@@ -100,7 +106,7 @@ export type CommandArgs<T extends typeof Command> = Interfaces.InferredArgs<
 export abstract class BaseCliRunCommand<
   T extends typeof Command,
 > extends Command {
-  static override enableJsonFlag = false;
+  static override enableJsonFlag = true;
 
   /**
    * Whether this command requires API specifications to run.
@@ -124,6 +130,7 @@ export abstract class BaseCliRunCommand<
   static isEvaluation = false;
 
   static override baseFlags = {
+    json: jsonFlag(),
     verbose: Flags.boolean({
       default: false,
       description: 'Run thymian in verbose mode.',
@@ -229,6 +236,7 @@ export abstract class BaseCliRunCommand<
     await super.init();
 
     this.errorCache = ErrorCache.forCommand(this);
+    refusePrompts(this.jsonEnabled(), this.id);
 
     const { args, flags, metadata } = await this.parse({
       flags: this.ctor.flags,
@@ -277,10 +285,26 @@ export abstract class BaseCliRunCommand<
 
       if (discovered.length > 0) {
         // Step E: Specifications found — suggest user actions and exit
-        const fileList = discovered
-          .flatMap((d) => d.specifications.map((s) => `  - ${s.location}`))
-          .join('\n');
-        const firstSpec = discovered[0]!.specifications[0]!;
+        const detected = discovered.flatMap((d) => d.specifications);
+        const firstSpec = detected[0]!;
+
+        if (this.jsonEnabled()) {
+          throw new ThymianBaseError(
+            'No specification configured, but specification files were detected.',
+            {
+              name: 'SpecificationNotFoundError',
+              suggestions: [
+                ...detected.map(
+                  (spec) =>
+                    `Rerun with --spec to use a detected file: thymian ${this.id} --spec ${formatSpecInput(spec)}`,
+                ),
+                `Or generate a reusable config: thymian generate config --for-spec ${formatSpecInput(firstSpec)}`,
+              ],
+            },
+          );
+        }
+
+        const fileList = detected.map((s) => `  - ${s.location}`).join('\n');
 
         ux.stderr(
           `No specification configured. The following specification files were detected:\n\n${fileList}\n`,
@@ -300,16 +324,29 @@ export abstract class BaseCliRunCommand<
           configPath: this.flags.config,
           cwd: this.flags.cwd,
         });
+        const searched = [
+          existsSync(configFile)
+            ? `The config file ${configFile} lists no specification.`
+            : `No config file at ${configFile}.`,
+          `No specification files in ${resolve(this.flags.cwd)} or its subdirectories.`,
+        ];
+
+        if (this.jsonEnabled()) {
+          throw new ThymianBaseError(
+            `No specification found. ${searched.join(' ')}`,
+            {
+              name: 'SpecificationNotFoundError',
+              suggestions: [
+                `Rerun with --spec to name a specification: thymian ${this.id} --spec openapi:./openapi.yaml`,
+                'Or generate a reusable config: thymian generate config',
+              ],
+            },
+          );
+        }
 
         ux.stderr('No specification found.');
-        ux.stderr(
-          existsSync(configFile)
-            ? `  - The config file ${configFile} lists no specification.`
-            : `  - No config file at ${configFile}.`,
-        );
-        ux.stderr(
-          `  - No specification files in ${resolve(this.flags.cwd)} or its subdirectories.\n`,
-        );
+        ux.stderr(`  - ${searched[0]}`);
+        ux.stderr(`  - ${searched[1]}\n`);
         ux.stderr('Rerun with --spec to name a specification, for example:\n');
         ux.stderr(`  $ thymian ${this.id} --spec openapi:./openapi.yaml\n`);
         ux.stderr('Or generate a reusable config:\n');
@@ -337,10 +374,28 @@ export abstract class BaseCliRunCommand<
       const discovered = await this.runTrafficSearch();
 
       if (discovered.length > 0) {
-        const fileList = discovered
-          .flatMap((d) => d.traffic.map((t) => `  * ${formatTrafficInput(t)}`))
+        const detected = discovered.flatMap((d) => d.traffic);
+        const firstTraffic = detected[0]!;
+
+        if (this.jsonEnabled()) {
+          throw new ThymianBaseError(
+            'No traffic configured, but traffic files were detected.',
+            {
+              name: 'TrafficNotFoundError',
+              suggestions: [
+                ...detected.map(
+                  (traffic) =>
+                    `Rerun with --traffic to use a detected file: thymian ${this.id} --traffic ${formatTrafficInput(traffic)}`,
+                ),
+                'Or add the traffic to your configuration file; thymian generate config creates one.',
+              ],
+            },
+          );
+        }
+
+        const fileList = detected
+          .map((t) => `  * ${formatTrafficInput(t)}`)
           .join('\n');
-        const firstTraffic = discovered[0]!.traffic[0]!;
 
         ux.stderr(
           `No traffic configured. The following traffic files were detected:\n\n${fileList}\n`,
@@ -353,6 +408,17 @@ export abstract class BaseCliRunCommand<
         );
         this.exit(2);
       } else {
+        if (this.jsonEnabled()) {
+          throw new ThymianBaseError('No traffic found.', {
+            name: 'TrafficNotFoundError',
+            suggestions: [
+              `Rerun with --traffic to name a traffic file: thymian ${this.id} --traffic har:./traffic.har`,
+              'Or add the traffic to your configuration file; thymian generate config creates one.',
+              `To record a HAR file, open your browser's DevTools, load the pages that call your API, and choose "Save all as HAR" in the Network tab. See ${RECORD_TRAFFIC_DOCS_URL}`,
+            ],
+          });
+        }
+
         ux.stderr(
           'No traffic found. Provide traffic with --traffic or add it to your configuration file, for example:\n',
         );
@@ -396,15 +462,25 @@ export abstract class BaseCliRunCommand<
   protected override async catch(err: CommandError): Promise<void> {
     await writeErrorRecord(this, err, this.errorCache);
 
+    if (this.jsonEnabled()) {
+      // A flag-parse error leaves no flags to read `--debug` from.
+      return endJsonRun(
+        err,
+        settings.debug ||
+          (this.flags?.debug ??
+            this.argv.some((arg) => arg === '--debug' || arg === '-d')),
+      );
+    }
+
     if (err instanceof ThymianBaseError) {
-      const cliError = new CLIError(err.message, {
+      const cliError: CLIError & { ref?: string } = new CLIError(err.message, {
         suggestions: err.options.suggestions,
         exit: 2,
         code: err.options.code,
       });
 
       cliError.name = err.name;
-      Object.defineProperty(cliError, 'ref', { value: err.options.ref });
+      cliError.ref = err.options.ref;
 
       if (settings.debug) {
         this.printStackTraces(err);
@@ -416,6 +492,19 @@ export abstract class BaseCliRunCommand<
     return printErrorAndRethrow(() => super.catch(err));
   }
 
+  /** The end of a successful `--json` run, held back by {@link finally}. */
+  private deferredEnd?: () => Promise<void>;
+
+  /**
+   * oclif prints the Command Document of a successful `--json` run after
+   * `finally()`; the end of the command held back there goes out after it.
+   */
+  protected override async _run<T>(): Promise<T> {
+    const result = await super._run<T>();
+    await this.deferredEnd?.();
+    return result;
+  }
+
   /**
    * oclif calls `finally()` after `catch()` on every run, a failed one
    * included, which is why the end of a command is signalled here, and
@@ -423,6 +512,18 @@ export abstract class BaseCliRunCommand<
    * gives every run an id, though the type allows none.
    */
   protected override async finally(err: Error | undefined): Promise<void> {
+    const end = () => this.printEndOfCommand(err);
+
+    if (err === undefined && this.jsonEnabled()) {
+      this.deferredEnd = end;
+    } else {
+      await end();
+    }
+
+    return super.finally(err);
+  }
+
+  private async printEndOfCommand(err: Error | undefined): Promise<void> {
     const commandId = this.id;
 
     // With `--no-guidance` nothing is emitted, so no Fact is evaluated.
@@ -443,15 +544,16 @@ export abstract class BaseCliRunCommand<
       this.feedback,
       this.debug,
     );
+  }
 
-    return super.finally(err);
+  /** Under `--json`, the command's return value is its Command Document. */
+  public override logJson(json: unknown): void {
+    printCommandDocument(json);
   }
 
   protected printStackTraces(err: unknown): void {
     if (err instanceof Error) {
-      if (this.jsonEnabled() && err.cause) {
-        this.logJson(this.toErrorJson(err.cause));
-      } else if (err.cause) {
+      if (err.cause) {
         ux.stderr(
           err.cause instanceof Error
             ? String(err.cause)
