@@ -196,6 +196,26 @@ describe('lint --json', () => {
     expect(stderr).not.toContain('Summary:');
   }, 60_000);
 
+  it('prints the same bytes the json formatter writes as its Report File', async () => {
+    useFixture('static-lint');
+
+    const { stdout } = await runJson(Lint, [
+      '-o',
+      '@thymian/plugin-reporter.formatters.json={}',
+    ]);
+
+    const jsonFiles = reportFiles().filter((file) =>
+      file.endsWith('report.json'),
+    );
+    expect(jsonFiles).toHaveLength(1);
+    expect(
+      readFileSync(
+        join(cwd, '.thymian', 'reports', jsonFiles[0] ?? ''),
+        'utf-8',
+      ),
+    ).toBe(stdout);
+  }, 60_000);
+
   it('prints only the Error Document when the run ends in an error', async () => {
     writeFileSync(join(cwd, 'broken.yaml'), '{{not: valid yaml at all');
 
@@ -256,6 +276,56 @@ describe('report merge --json', () => {
 
     expect(exitCode).toBe(0);
     oneReport(stdout);
+  }, 60_000);
+});
+
+/**
+ * The `thymian:` input reads the bare Report the json formatter writes now and
+ * the `[Report]` array it wrote before, permanently and without a warning.
+ */
+describe.each([
+  ['report merge', ReportMerge],
+  ['report convert', ReportConvert],
+])('%s --json with a thymian: input', (_, command) => {
+  async function lintReport(): Promise<string> {
+    useFixture('static-lint');
+
+    return (await runJson(Lint, [])).stdout;
+  }
+
+  it('reads a bare Report file', async () => {
+    const report = await lintReport();
+    writeFileSync(join(cwd, 'bare.json'), report);
+
+    const { stdout, stderr, exitCode } = await runJson(command, [
+      '--report',
+      'thymian:bare.json',
+    ]);
+
+    expect(exitCode).toBe(1);
+    expect(oneReport(stdout).runs).toEqual(
+      (JSON.parse(report) as { runs: unknown[] }).runs,
+    );
+    expect(stderr).not.toContain('WARN');
+  }, 60_000);
+
+  it('reads a legacy [Report] file, without a warning', async () => {
+    const report = await lintReport();
+    writeFileSync(
+      join(cwd, 'legacy.json'),
+      JSON.stringify([JSON.parse(report)]),
+    );
+
+    const { stdout, stderr, exitCode } = await runJson(command, [
+      '--report',
+      'thymian:legacy.json',
+    ]);
+
+    expect(exitCode).toBe(1);
+    expect(oneReport(stdout).runs).toEqual(
+      (JSON.parse(report) as { runs: unknown[] }).runs,
+    );
+    expect(stderr).not.toContain('WARN');
   }, 60_000);
 });
 

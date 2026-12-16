@@ -188,14 +188,14 @@ describe('thymian report merge', () => {
     ) as {
       runs: { thymianFormatVersion?: string }[];
       thymianFormat?: Record<string, unknown>;
-    }[];
+    };
     // Both format maps survive the merge under distinct hashes, and each
     // run still points at its own hash.
-    const hashes = Object.keys(merged[0]?.thymianFormat ?? {});
+    const hashes = Object.keys(merged.thymianFormat ?? {});
     expect(hashes).toHaveLength(2);
-    expect(
-      merged[0]?.runs.map((run) => run.thymianFormatVersion).sort(),
-    ).toEqual([...hashes].sort());
+    expect(merged.runs.map((run) => run.thymianFormatVersion).sort()).toEqual(
+      [...hashes].sort(),
+    );
     // Resolution goes through each run's own hash (there is no sole-entry
     // fallback). Run 1's endpoint-resolved location must still render; run
     // 2's findings keep file locations because their `source`
@@ -299,8 +299,8 @@ describe('thymian report merge', () => {
     expect(stdout).toContain('fixture-linter-a');
     const written = JSON.parse(
       readFileSync(reportPath('.thymian/reports', 'json'), 'utf-8'),
-    ) as { runs: unknown[] }[];
-    expect(written[0]?.runs).toHaveLength(1);
+    ) as { runs: unknown[] };
+    expect(written.runs).toHaveLength(1);
   }, 90_000);
 
   it('should ignore config-file reports — report inputs are CLI-only (ADR-0020)', () => {
@@ -342,8 +342,8 @@ describe('thymian report merge', () => {
     expect(exitCode).toBe(1);
     const written = JSON.parse(
       readFileSync(reportPath('.thymian/reports', 'json'), 'utf-8'),
-    ) as { runs: { runId: string }[] }[];
-    expect(written[0]?.runs).toHaveLength(1);
+    ) as { runs: { runId: string }[] };
+    expect(written.runs).toHaveLength(1);
   }, 90_000);
 
   it('should exit 2 when no report input is found anywhere (AC 4)', () => {

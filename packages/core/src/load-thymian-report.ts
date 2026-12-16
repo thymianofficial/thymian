@@ -7,10 +7,10 @@ import { ThymianBaseError } from './thymian.error.js';
 /**
  * Reads a persisted Thymian JSON report file and returns its reports.
  *
- * Accepts both the reporter plugin's JSON formatter's native output (an
- * **array** of reports — a session can emit several) and a bare single
- * `Report` object. Each report is validated structurally against the loose
- * `reportSchema` (`additionalProperties: true` — the persisted-report
+ * Accepts both a bare `Report` object (the reporter plugin's JSON formatter's
+ * output and `--json`'s stdout, ADR-0035) and an **array** of reports (the
+ * formatter's legacy output), permanently and without a warning. Each report
+ * is validated structurally against the loose `reportSchema` (`additionalProperties: true` — the persisted-report
  * compatibility contract), never strict-parsed, so reports written by newer
  * or older Thymian versions stay readable as long as the core shape holds.
  * The file boundary itself (path resolution, BOM tolerance, read/parse error
