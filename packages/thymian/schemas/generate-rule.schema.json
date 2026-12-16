@@ -1,0 +1,83 @@
+{
+  "type": "object",
+  "required": ["rule", "source"],
+  "properties": {
+    "rule": {
+      "type": "object",
+      "required": ["name", "severity", "type"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "The rule name, `--prefix` included."
+        },
+        "severity": { "enum": ["error", "warn", "hint"] },
+        "type": {
+          "type": "array",
+          "items": { "enum": ["static", "analytics", "test", "informational"] },
+          "description": "The rule types, as the generated `.type()` call names them: `static` for lint, `analytics` for analyze."
+        },
+        "url": { "type": "string" },
+        "description": { "type": "string" },
+        "summary": { "type": "string" },
+        "appliesTo": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "intermediary",
+              "proxy",
+              "gateway",
+              "tunnel",
+              "origin server",
+              "server",
+              "client",
+              "user-agent",
+              "cache"
+            ]
+          }
+        },
+        "impossibility": {
+          "type": "object",
+          "required": ["reason", "note"],
+          "properties": {
+            "reason": {
+              "enum": [
+                "only-origin-knows",
+                "peer-not-observable",
+                "nothing-to-check",
+                "tool-limitation"
+              ]
+            },
+            "issue": {
+              "type": "string",
+              "description": "The tracker issue, for the `tool-limitation` reason."
+            },
+            "note": { "type": "string" }
+          },
+          "description": "Why an informational rule cannot be checked."
+        }
+      },
+      "description": "The rule the generated source declares."
+    },
+    "source": {
+      "type": "string",
+      "description": "The generated rule source: printed without `--output`, written to the rule file with it."
+    },
+    "wrote": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "description": "The rule file, as an absolute path."
+      },
+      "description": "The rule file, when the command wrote it new."
+    },
+    "changed": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "description": "The rule file, as an absolute path."
+      },
+      "description": "The rule file, when one existed at the `--output` path and the command overwrote it."
+    }
+  },
+  "title": "thymian generate rule --json"
+}
