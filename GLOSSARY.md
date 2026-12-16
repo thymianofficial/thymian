@@ -308,6 +308,22 @@ means more severe. A run's `ruleSeverity` floor compares it in that order to dec
 the rule loads at all; a `Promotion` sets a rule above it within a `Profile`.
 _Avoid_: level, priority, importance
 
+**Command Document**:
+The single JSON document a command prints on stdout when asked for machine-readable output.
+For a command that produces a Report, it is that Report, unwrapped; for any other command, a
+JSON object holding as data what the command shows and what it changed; for a run that ends in
+an error, it is the `Error Document`.
+_Avoid_: JSON result, JSON output
+
+**Error Document**:
+The `Command Document` of a run that ended in an error: the error alone, never alongside a
+payload.
+_Avoid_: error JSON, error output
+
+**Report File**:
+A Report a formatter writes to disk for a run, kept beside the run rather than printed.
+_Avoid_: JSON report, report output
+
 ### Journey
 
 The vocabulary of the path through the CLI. One module in `packages/thymian` defines it, as
