@@ -89,9 +89,9 @@ function oneReport(stdout: string): Record<string, unknown> {
   expect(stdout).toBe(`${JSON.stringify(report, null, 2)}\n`);
   expect(Array.isArray(report)).toBe(false);
   expect(ajv.validate(reportSchema, report), ajv.errorsText()).toBe(true);
-  expect(Object.keys(report).sort()).toEqual(
-    expect.not.arrayContaining(['outcome', 'nextSteps', 'exitCode']),
-  );
+  for (const cliField of ['outcome', 'nextSteps', 'exitCode']) {
+    expect(report).not.toHaveProperty(cliField);
+  }
 
   return report;
 }
@@ -158,6 +158,20 @@ describe('report merge --json', () => {
       (JSON.parse(lint.stdout) as { runs: unknown[] }).runs,
     );
   }, 60_000);
+
+  it('exits 0 on a clean merged Report', async () => {
+    useFixture('clean-lint');
+    const lint = await runJson(Lint, []);
+    writeFileSync(join(cwd, 'lint.json'), lint.stdout);
+
+    const { stdout, exitCode } = await runJson(ReportMerge, [
+      '--report',
+      'thymian:lint.json',
+    ]);
+
+    expect(exitCode).toBe(0);
+    oneReport(stdout);
+  }, 60_000);
 });
 
 describe('report convert --json', () => {
@@ -182,6 +196,20 @@ describe('report convert --json', () => {
     expect(exitCode).toBe(0);
     oneReport(stdout);
   }, 60_000);
+
+  it('prints only the Error Document when an input is unclaimed after the conversion ran', async () => {
+    useFixture('report-convert');
+
+    const { stdout, exitCode } = await runJson(ReportConvert, [
+      '--report',
+      'spectral:spectral-findings.json',
+      '--report',
+      'unknown:other.json',
+    ]);
+
+    expect(exitCode).toBe(2);
+    expect(Object.keys(JSON.parse(stdout))).toEqual(['error']);
+  }, 60_000);
 });
 
 describe('analyze --json', () => {
@@ -194,6 +222,29 @@ describe('analyze --json', () => {
     oneReport(stdout);
     expect(stderr).not.toContain('Summary:');
     expect(stderr).toContain('\nNext steps:\n');
+  }, 60_000);
+
+  it('prints the bare Report and exits 0 on clean traffic', async () => {
+    useFixture('analyze');
+    writeFileSync(
+      join(cwd, 'thymian.config.yaml'),
+      [
+        'traffic:',
+        '  - type: fixture',
+        '    location: static',
+        'ruleSets:',
+        "  - '@thymian/rules-rfc-9110'",
+        'plugins:',
+        "  '@thymian/plugin-http-analyzer': {}",
+        "  '@thymian/e2e-clean-traffic-loader':",
+        '    path: ./clean-traffic-loader-plugin.mjs',
+      ].join('\n'),
+    );
+
+    const { stdout, exitCode } = await runJson(Analyze, []);
+
+    expect(exitCode).toBe(0);
+    oneReport(stdout);
   }, 60_000);
 });
 

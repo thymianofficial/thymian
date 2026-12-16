@@ -9,6 +9,7 @@ import {
 describe('handleWorkflowOutcome', () => {
   it('renders the report and exits on non-clean outcomes', () => {
     const command = {
+      error: vi.fn(),
       exit: vi.fn(),
       guidance: vi.fn(),
       jsonEnabled: () => false,
@@ -42,6 +43,7 @@ describe('handleWorkflowOutcome', () => {
 
   it('exits 0 on a run whose results are only notApplicable and passed', () => {
     const command = {
+      error: vi.fn(),
       exit: vi.fn(),
       guidance: vi.fn(),
       jsonEnabled: () => false,
@@ -82,6 +84,7 @@ describe('handleWorkflowOutcome', () => {
 
   it('exits 0 on an analyze run whose results are only notApplicable and passed', () => {
     const command = {
+      error: vi.fn(),
       exit: vi.fn(),
       guidance: vi.fn(),
       jsonEnabled: () => false,
@@ -125,6 +128,7 @@ describe('handleWorkflowOutcome', () => {
 
   it('speaks of conformance and API description findings when there are many', () => {
     const command = {
+      error: vi.fn(),
       exit: vi.fn(),
       guidance: vi.fn(),
       jsonEnabled: () => false,
@@ -192,6 +196,7 @@ function reportWith(status: 'failed' | 'passed'): Report {
 
 describe('handleWorkflowOutcome under --json', () => {
   const command = {
+    error: vi.fn(),
     exit: vi.fn(),
     guidance: vi.fn(),
     jsonEnabled: () => true,
@@ -208,6 +213,7 @@ describe('handleWorkflowOutcome under --json', () => {
   afterEach(() => {
     process.exitCode = previousExitCode;
     vi.restoreAllMocks();
+    command.error.mockClear();
     command.exit.mockClear();
     command.guidance.mockClear();
   });
@@ -234,5 +240,17 @@ describe('handleWorkflowOutcome under --json', () => {
     handleWorkflowOutcome(command, reportWith('failed'));
 
     expect(command.guidance).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends a tool error in an error, so exit 2 prints the Error Document', () => {
+    handleWorkflowOutcome(command, reportWith('failed'), {
+      isToolError: () => true,
+    });
+
+    expect(command.error).toHaveBeenCalledWith(
+      'The run ended in a tool error.',
+      { exit: 2 },
+    );
+    expect(command.exit).not.toHaveBeenCalled();
   });
 });

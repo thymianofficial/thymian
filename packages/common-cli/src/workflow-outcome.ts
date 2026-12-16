@@ -89,10 +89,11 @@ function emitGuidance(
  * `--json` it is not: the returned Report is the command's Command Document
  * (ADR-0035), which the base command prints once the run is over. A findings
  * run then sets exit code `1` instead of exiting through oclif's error path,
- * which would end the run before the Report is printed.
+ * which would end the run before the Report is printed. A tool error ends in
+ * the Error Document, since exit `2` always means that shape.
  */
 export function handleWorkflowOutcome(
-  command: Pick<Command, 'exit' | 'jsonEnabled'> & {
+  command: Pick<Command, 'error' | 'exit' | 'jsonEnabled'> & {
     guidance(message: string): void;
   },
   report: Report,
@@ -111,8 +112,10 @@ export function handleWorkflowOutcome(
 
   const exitCode = classificationToExitCode(classification);
 
-  if (exitCode === 1 && json) {
-    process.exitCode = 1;
+  if (json && classification === 'findings') {
+    process.exitCode = exitCode;
+  } else if (json && classification === 'tool-error') {
+    command.error('The run ended in a tool error.', { exit: exitCode });
   } else if (exitCode !== 0) {
     command.exit(exitCode);
   }
