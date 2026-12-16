@@ -15,6 +15,10 @@ import type { Feedback } from './feedback.js';
  *   3. the Next Steps                        — {@link endCommand}, from `finally()`
  *   4. the feedback tip                      — {@link endCommand}, from `finally()`
  *
+ * Under `--json`, the command's own output is its Command Document, which
+ * oclif prints only after `finally()` on a successful run; there `finally()`
+ * holds the end back and `_run()` prints it after the document.
+ *
  * oclif prints a thrown error in `Errors.handle()`, which runs only after
  * `finally()`. To put the error before what `finally()` prints, `catch()`
  * prints it itself and marks it so `handle()` does not print it again; the

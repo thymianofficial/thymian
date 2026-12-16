@@ -66,22 +66,35 @@ afterEach(() => {
 async function runToEnd(
   command: typeof Command,
   argv: string[],
-): Promise<{ stdout: string; stderr: string; exitCode: number | undefined }> {
+): Promise<{
+  stdout: string;
+  stderr: string;
+  /** stdout and stderr as a terminal shows them, interleaved. */
+  terminal: string;
+  exitCode: number | undefined;
+}> {
   const out: string[] = [];
   const err: string[] = [];
+  const terminal: string[] = [];
+  const to = (stream: string[]) => (text: string) => {
+    stream.push(text);
+    terminal.push(text);
+  };
+  const toOut = to(out);
+  const toErr = to(err);
   vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => {
-    out.push(String(chunk));
+    toOut(String(chunk));
     return true;
   });
   vi.spyOn(process.stderr, 'write').mockImplementation((chunk: unknown) => {
-    err.push(String(chunk));
+    toErr(String(chunk));
     return true;
   });
   vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => {
-    out.push(`${args.map(String).join(' ')}\n`);
+    toOut(`${args.map(String).join(' ')}\n`);
   });
   vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
-    err.push(`${args.map(String).join(' ')}\n`);
+    toErr(`${args.map(String).join(' ')}\n`);
   });
   let exitCode: number | undefined;
   vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
@@ -103,6 +116,7 @@ async function runToEnd(
   return {
     stdout: out.join(''),
     stderr: stripAnsi(err.join('')),
+    terminal: stripAnsi(terminal.join('')),
     exitCode,
   };
 }
@@ -165,6 +179,15 @@ class RunFailing extends BaseCliRunCommand<typeof RunFailing> {
   }
 }
 
+class RunReturning extends BaseCliRunCommand<typeof RunReturning> {
+  static override id = 'run-returning';
+  static override requiresSpecifications = false;
+
+  override async run(): Promise<{ rules: string[] }> {
+    return { rules: ['a', 'b'] };
+  }
+}
+
 class NeedsSpec extends BaseCliRunCommand<typeof NeedsSpec> {
   static override id = 'lint';
 
@@ -196,6 +219,26 @@ describe('--json on a run that succeeds', () => {
     expect(stderr).toContain(NEXT_STEPS);
     expect(exitCode).toBe(0);
   });
+
+  it.each([
+    ['ThymianBaseCommand', Returning, []],
+    ['BaseCliRunCommand', RunReturning, ['--no-autoload', '--cwd']],
+  ] as const)(
+    'prints the Next Steps after the Command Document on %s, as without --json',
+    async (_, command, argv) => {
+      const { stdout, terminal } = await runToEnd(command, [
+        '--json',
+        '--suppress-feedback',
+        ...argv,
+        ...(argv.length > 0 ? [workDir] : []),
+      ]);
+
+      expect(oneDocument(stdout)).toEqual({ rules: ['a', 'b'] });
+      expect(terminal.indexOf(NEXT_STEPS)).toBeGreaterThan(
+        terminal.indexOf(stdout),
+      );
+    },
+  );
 
   it('prints the same stdout with --no-guidance', async () => {
     const withGuidance = await runToEnd(Returning, ['--json']);

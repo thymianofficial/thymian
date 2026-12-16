@@ -492,6 +492,19 @@ export abstract class BaseCliRunCommand<
     return printErrorAndRethrow(() => super.catch(err));
   }
 
+  /** The end of a successful `--json` run, held back by {@link finally}. */
+  private deferredEnd?: () => Promise<void>;
+
+  /**
+   * oclif prints the Command Document of a successful `--json` run after
+   * `finally()`; the end of the command held back there goes out after it.
+   */
+  protected override async _run<T>(): Promise<T> {
+    const result = await super._run<T>();
+    await this.deferredEnd?.();
+    return result;
+  }
+
   /**
    * oclif calls `finally()` after `catch()` on every run, a failed one
    * included, which is why the end of a command is signalled here, and
@@ -499,6 +512,18 @@ export abstract class BaseCliRunCommand<
    * gives every run an id, though the type allows none.
    */
   protected override async finally(err: Error | undefined): Promise<void> {
+    const end = () => this.printEndOfCommand(err);
+
+    if (err === undefined && this.jsonEnabled()) {
+      this.deferredEnd = end;
+    } else {
+      await end();
+    }
+
+    return super.finally(err);
+  }
+
+  private async printEndOfCommand(err: Error | undefined): Promise<void> {
     const commandId = this.id;
 
     // With `--no-guidance` nothing is emitted, so no Fact is evaluated.
@@ -519,8 +544,6 @@ export abstract class BaseCliRunCommand<
       this.feedback,
       this.debug,
     );
-
-    return super.finally(err);
   }
 
   /** Under `--json`, the command's return value is its Command Document. */
