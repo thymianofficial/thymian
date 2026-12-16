@@ -96,8 +96,8 @@ describe('reporter close behavior (#362 review)', () => {
     // flight when close returns would be lost to serve's process.exit.
     const written = JSON.parse(
       await readFile(join(runDirectory, 'report.json'), 'utf-8'),
-    ) as { runs: unknown[] }[];
-    expect(written[0]?.runs).toHaveLength(1);
+    ) as { runs: unknown[] };
+    expect(written.runs).toHaveLength(1);
   }, 30_000);
 
   it('makes a second, concurrent close wait for the flush already running', async () => {

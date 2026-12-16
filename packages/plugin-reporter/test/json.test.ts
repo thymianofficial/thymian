@@ -215,7 +215,7 @@ describe('JsonFormatter output', () => {
 
     // Deep equality against the emitted Report proves nothing was flattened,
     // grouped, re-sorted, or location-resolved on the way out.
-    expect(parsed).toEqual([report]);
+    expect(parsed).toEqual(report);
   });
 
   it('preserves nested detail that human-readable formatters drop', async () => {
@@ -224,7 +224,7 @@ describe('JsonFormatter output', () => {
       paths: [path = ''],
     } = await writeReports('json-detail', [report]);
 
-    const [parsed] = JSON.parse(await readFile(path, 'utf-8')) as Report[];
+    const parsed = JSON.parse(await readFile(path, 'utf-8')) as Report;
 
     const testRun = parsed?.runs.find((run) => run.runType === 'test');
     const testExecution = testRun?.executions?.[0];
@@ -258,27 +258,30 @@ describe('JsonFormatter output', () => {
     expect(parsed?.thymianFormat?.['v1']).toBeDefined();
   });
 
-  it('wraps every report in a top-level array, so the payload shape never changes', async () => {
+  it('writes the bare Report: no array, no envelope', async () => {
     const report = createReport([
       createToolRun({ tool: { name: 'first' }, runType: 'lint' }),
     ]);
 
     const {
       paths: [path = ''],
-    } = await writeReports('json-array-shape', [report]);
-    const parsed = JSON.parse(await readFile(path, 'utf-8')) as Report[];
+    } = await writeReports('json-bare-shape', [report]);
+    const parsed: unknown = JSON.parse(await readFile(path, 'utf-8'));
 
-    expect(parsed).toHaveLength(1);
-    expect(parsed[0]?.reportId).toBe(report.reportId);
+    expect(Array.isArray(parsed)).toBe(false);
+    expect(parsed).toEqual(report);
   });
 
-  it('writes compact JSON', async () => {
-    const { output } = await writeReports('json-compact', [
-      representativeReport(),
-    ]);
+  it('writes the Report pretty, with a 2-space indent and a trailing newline', async () => {
+    const report = representativeReport();
+    const {
+      paths: [path = ''],
+      output,
+    } = await writeReports('json-pretty', [report]);
 
-    expect(output).toBeDefined();
-    expect(output).not.toContain('\n');
+    const expected = `${JSON.stringify(report, null, 2)}\n`;
+    expect(await readFile(path, 'utf-8')).toBe(expected);
+    expect(output).toBe(expected);
   });
 
   it('writes no file and returns undefined when the session produced no report', async () => {
@@ -299,11 +302,9 @@ describe('JsonFormatter schema validity', () => {
       paths: [path = ''],
     } = await writeReports('json-schema', [representativeReport()]);
 
-    const parsed = JSON.parse(await readFile(path, 'utf-8')) as unknown[];
+    const parsed: unknown = JSON.parse(await readFile(path, 'utf-8'));
 
-    for (const report of parsed) {
-      expect(validate(reportSchema, report)).toBe(true);
-    }
+    expect(validate(reportSchema, parsed)).toBe(true);
   });
 });
 
@@ -349,11 +350,10 @@ describe('JsonFormatter derived run directory', () => {
     for (const [index, report] of [first, second].entries()) {
       const parsed = JSON.parse(
         await readFile(paths[index] ?? '', 'utf-8'),
-      ) as Report[];
+      ) as Report;
 
       // Each file holds exactly its own report — nothing pooled, nothing lost.
-      expect(parsed).toHaveLength(1);
-      expect(parsed[0]?.reportId).toBe(report.reportId);
+      expect(parsed.reportId).toBe(report.reportId);
     }
   });
 

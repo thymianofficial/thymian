@@ -1,7 +1,11 @@
 import { inspect } from 'node:util';
 
 import { Errors, Flags, ux } from '@oclif/core';
-import { isRecord, ThymianBaseError } from '@thymian/core';
+import {
+  isRecord,
+  serializeCommandDocument,
+  ThymianBaseError,
+} from '@thymian/core';
 
 /**
  * The Command Document (ADR-0035): under `--json`, stdout holds exactly one
@@ -35,14 +39,6 @@ export const jsonFlag = () =>
       'Print one JSON document to stdout: the result, or the error. Guidance and other messages stay on stderr.',
     helpGroup: 'BASE',
   });
-
-/**
- * A Command Document as it is printed: pretty, with a 2-space indent and a
- * trailing newline.
- */
-export function serializeCommandDocument(document: unknown): string {
-  return `${JSON.stringify(document, null, 2)}\n`;
-}
 
 /** Print a Command Document to stdout. */
 export function printCommandDocument(document: unknown): void {

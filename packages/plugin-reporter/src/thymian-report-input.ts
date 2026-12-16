@@ -11,8 +11,9 @@ import {
 
 /**
  * Registers the native `thymian:` report-input claim: reads persisted Thymian
- * JSON reports (this package's JSON formatter's output — a report **array** —
- * or a bare single report object) back into the report pipeline.
+ * JSON reports back into the report pipeline — a bare Report (this package's
+ * JSON formatter's output and `--json`'s stdout) or a `[Report]` array (the
+ * formatter's legacy output, accepted permanently and without a warning).
  * `@thymian/plugin-reporter` owns the `thymian:` claim and the write side
  * (the JSON formatter that produces these files); the read/validate logic
  * lives beside `readTypedInputJson` in `@thymian/core` (`loadThymianReports`,

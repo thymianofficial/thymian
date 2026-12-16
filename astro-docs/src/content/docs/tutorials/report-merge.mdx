@@ -29,11 +29,12 @@ A Thymian report contains an array of tool runs. Merging concatenates the runs o
 - exact duplicate inputs (same type and path) are collapsed to their first occurrence, and so is the **same run** arriving under two different paths (a copied report file contributes once — identity is the `runId`, not the path); a single input is a valid "identity merge"
 
 <Aside type="note">
-  A `thymian:` input must be a **Thymian JSON report** — either the JSON
-  formatter's native output (an *array* of reports; every report in the array is
-  merged) or a single bare report object. Files that fail structural validation
-  are rejected with an error naming the input, as are files that contain no runs
-  at all (an empty array, or only run-less reports); in a multi-report file,
+  A `thymian:` input must be a **Thymian JSON report** — either a single bare
+  report object (the JSON formatter's output, and what `report merge --json`
+  prints) or an *array* of reports, as the JSON formatter wrote before (every
+  report in the array is merged). Files that fail structural validation are
+  rejected with an error naming the input, as are files that contain no runs at
+  all (an empty array, or only run-less reports); in a multi-report file,
   individual reports without runs are skipped.
 </Aside>
 
