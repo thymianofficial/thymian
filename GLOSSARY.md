@@ -310,9 +310,9 @@ _Avoid_: level, priority, importance
 
 **Command Document**:
 The single JSON document a command prints on stdout when asked for machine-readable output.
-For a command that produces a Report, it is that Report, unwrapped; for any other command, a
-JSON object holding as data what the command shows and what it changed; for a run that ends in
-an error, it is the `Error Document`.
+For `report convert` and `report merge` it is the Report they produce, unwrapped; for any other
+command, `lint`, `test` and `analyze` included, a JSON object holding as data what the command
+shows and what it changed; for a run that ends in an error, it is the `Error Document`.
 _Avoid_: JSON result, JSON output
 
 **Error Document**:

@@ -42,29 +42,58 @@ Under `--json`, stdout holds **exactly one Command Document**, for every command
 `--json`, and nothing else. There is no envelope. The exit code ([ADR-0015](0015-cli-exit-status-is-severity-independent.md))
 says which shape it is:
 
-| Exit     | Command Document                                     |
-| -------- | ---------------------------------------------------- |
-| `0`, `1` | the command's payload: a Report (2) or an object (3) |
-| `2`      | the Error Document (4)                               |
+| Exit     | Command Document                                        |
+| -------- | ------------------------------------------------------- |
+| `0`, `1` | the command's payload: an object (2, 3) or a Report (2) |
+| `2`      | the Error Document (4)                                  |
 
 Every Command Document, the Error Document included, is pretty-printed with a 2-space indent
 and a trailing newline.
 
-### 2. A command that produces a Report prints the bare Report
+### 2. `lint`, `test` and `analyze` print what they show; the report commands print the Report
 
-`lint`, `test`, `analyze`, `report convert` and `report merge` print **the Report**, unwrapped:
-no envelope, no array, exactly one per run. The output is itself a valid Report: it validates
-against the Report's published schema and is a direct input to `report merge`.
+`lint`, `test` and `analyze` print a payload under the rule of (3): **their human output, as
+data**. It holds what the terminal shows, and nothing else:
 
-- A run with findings prints the Report and exits `1`. The findings exit does not go through
+- every Execution the terminal lists, that is every `failed` and `skipped` one, with its rule,
+  its status, its severity already resolved, its reason, and its location rendered as the
+  terminal renders it (`GET /api/hello -> 200 (*/*)`). A test case carries its name, and its
+  steps when it has more than one;
+- the findings the terminal renders for it;
+- the summary counts per severity.
+
+`passed` and `notApplicable` Executions are left out, as in the terminal
+([ADR-0033](0033-the-cli-does-not-list-not-applicable-executions.md)). `--sort-reports-by`
+groups the terminal output only; the payload is a flat list in the Report's order. The Report
+itself is not printed. A caller that needs it writes a Report File: `--formatter json`.
+
+`report convert` and `report merge` print **the Report**, unwrapped: no envelope, no array,
+exactly one per run. A Report is what they produce, so the output is itself a valid Report: it
+validates against the Report's published schema and is a direct input to `report merge`.
+
+- A run with findings prints its document and exits `1`. The findings exit does not go through
   the error path.
 - The outcome lives only in the exit code. The CLI never adds a field of its own (`outcome`,
-  `nextSteps`, …) to the printed Report, so it never differs from a Report File in a way the
+  `nextSteps`, …) to a printed Report, so it never differs from a Report File in a way the
   schema can't see.
+
+Rejected:
+
+- **The bare Report from `lint`, `test` and `analyze`.** It is complete, but it is not what the
+  command shows. Measured on a `lint` run with one failed Execution: 440 bytes in the terminal,
+  41.8 KB as a Report, 84 % of it the descriptions of every rule that ran and 7 % the API's
+  format graph. Reading the one failure takes three lookups: the Execution, its severity in the
+  rule list, its endpoint by resolving an edge hash in the format graph.
+- **Making the Report readable instead** (severity and a location label on each Execution, a
+  rule list trimmed to the rules that failed). `report merge`, `report convert` and the
+  formatters need everything the Report holds; it stays complete.
+- **A separate command deriving the view from a Report**, piped behind `lint --json`: a second
+  step for the common case, and `lint --json` would still not be what `lint` shows.
 
 ### 3. Every other command prints an object, under a payload rule
 
-Commands that produce no Report get no enumerated schema here; each follows this rule:
+Commands that don't print a Report, `lint`, `test` and `analyze` among them, get no enumerated
+schema here; each follows this rule:
 
 - **Schema**: the payload is defined in TypeBox, one schema per command, from which the type and
   a JSON Schema are derived and shipped in the npm package.
@@ -135,11 +164,11 @@ without `--json`; `--no-guidance` therefore never changes stdout. Their machine-
 is `thymian next --json`, whose payload _is_ the Next Steps as structured data. Nothing that
 prints a suggestion for an agent writes to stdout under `--json` either.
 
-### 7. The `json` Report File is a Command Document
+### 7. The `json` Report File is the bare Report
 
-The `json` formatter writes **the bare Report**, byte-identical to what `--json` prints:
-pretty-printed, 2-space indent, trailing newline. `thymian lint --json > x.json` and the Report
-File do not differ.
+The `json` formatter writes **the bare Report**, serialised as a Command Document:
+pretty-printed, 2-space indent, trailing newline. It is byte-identical to what `report convert
+--json` and `report merge --json` print for the same Report.
 
 The `[Report]` files written so far stay readable: the `thymian:` input of `report merge` and
 `report convert` keeps accepting them, permanently and without a warning. The change of shape
@@ -170,8 +199,10 @@ A stream mode can be added later, behind its own flag, without breaking anything
 **Positive:**
 
 - One rule for every reader: parse stdout as one JSON document, branch on the exit code.
-- `--json`'s output and the `json` Report File are the same bytes, so whatever reads one reads
-  the other, and both feed `report merge`.
+- `lint`, `test` and `analyze` under `--json` say what they say in the terminal, small enough
+  to read in one step, by a script or an agent.
+- The Report `report convert` and `report merge` print and the `json` Report File are the same
+  bytes, so whatever reads one reads the other, and both feed `report merge`.
 - Reports stay valid against their own schema; nothing CLI-specific leaks into them.
 - Every interactive command becomes scriptable, because `--json` forbids prompts.
 - A machine reader never has to separate data from warnings or advice: those are only on
@@ -183,6 +214,11 @@ A stream mode can be added later, behind its own flag, without breaking anything
   Report. Anyone parsing it themselves (`jq '.[0]'`) has to adapt.
 - **Breaking:** error output under `--json` loses oclif's shape (`oclif.exit`), and debug causes
   leave stdout. Affects the `sampler` commands, the only ones with `--json` today.
+- `lint`, `test` and `analyze` under `--json` don't print the Report. Who needs it, for
+  `report merge` or for a rule's full description, has to write the Report File as well
+  (`--formatter json`), and `lint --json` is no input to `report merge`.
+- Two shapes come out of Report-producing work: the result payload of `lint`, `test` and
+  `analyze`, and the Report of `report convert` and `report merge`. Each needs its own schema.
 - The outcome is in the exit code only, so a reader that drops the exit code (some CI steps
   capture output alone) can't tell a clean run from one with findings without inspecting the
   Report.
@@ -198,14 +234,18 @@ A stream mode can be added later, behind its own flag, without breaking anything
   stays: `<reportsDir>/<run>/report.json`. Only the file's content changes.
 - Whether the Report carries a format version is left to the Report Format.
 - An NDJSON stream for `serve` and a `--formatter none` remain open and non-breaking.
+- The paths of the Report Files a run wrote are not yet in the payload of `lint`, `test` and
+  `analyze`, nor on stderr (5): the command does not learn them today. Adding them is not
+  breaking.
 
 ## Related
 
 - [Quality Requirement 10.2.4](../10-quality-requirements.md#102-quality-scenarios): Interoperability — other tools integrate Thymian through one documented JSON contract.
 - [Quality Requirement 10.2.1](../10-quality-requirements.md#102-quality-scenarios): Learnability — stdout for data, stderr for messages, exit code for the outcome, as in other CLIs.
 - [ADR-0015](0015-cli-exit-status-is-severity-independent.md): the exit codes that tell a payload from an Error Document.
-- [ADR-0020](0020-report-inputs-are-cli-only-for-merge-and-diff.md): `report merge`, which reads `--json`'s output and Report Files alike.
+- [ADR-0020](0020-report-inputs-are-cli-only-for-merge-and-diff.md): `report merge`, which reads the Report `report convert --json` and `report merge --json` print and Report Files alike.
 - [ADR-0022](0022-reports-land-in-per-report-run-directories.md): where Report Files land; this ADR fixes what the `json` one holds.
+- [ADR-0033](0033-the-cli-does-not-list-not-applicable-executions.md): which Executions the terminal lists, and therefore the payload of `lint`, `test` and `analyze`.
 - [clig.dev, _The Basics_](https://clig.dev/#the-basics): machine-readable output on stdout.
 
 ---

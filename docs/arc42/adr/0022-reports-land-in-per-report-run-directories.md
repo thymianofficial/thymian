@@ -79,7 +79,7 @@ This difference is deliberate, and a code comment in `get-formatters.ts` guards 
 - [ADR-0016](0016-two-stage-report-actions.md): the report actions whose output this ADR places on disk
 - [ADR-0020](0020-report-inputs-are-cli-only-for-merge-and-diff.md): `report merge`, which combines reports now that the formatters no longer aggregate
 - [ADR-0015](0015-cli-exit-status-is-severity-independent.md): the CLI's exit codes; the `2` used here signals a setup failure, not an outcome based on findings
-- [ADR-0035](0035-one-command-document-on-stdout.md): what `report.json` holds: the bare Report, byte-identical to `--json`'s output
+- [ADR-0035](0035-one-command-document-on-stdout.md): what `report.json` holds: the bare Report, byte-identical to what `report convert --json` and `report merge --json` print
 - Tracking issue: thymian-workspace#209; implementation and review: [thymian PR #389](https://github.com/thymianofficial/thymian/pull/389)
 
 ---
