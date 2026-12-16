@@ -78,6 +78,38 @@ describe('serve command', () => {
     expect(exitSpy).toHaveBeenCalledWith(0);
   });
 
+  it('refuses --json with an Error Document naming the websocket proxy and --formatter json', async () => {
+    const previousExitCode = process.exitCode;
+    const { stdout, error } = await captureOutput(async () => {
+      await Serve.run(['--json', '--suppress-feedback'], oclifConfig);
+    });
+    const exitCode = process.exitCode;
+    process.exitCode = previousExitCode;
+
+    expect(error).toBeUndefined();
+    expect(exitCode).toBe(2);
+    expect(stdout).not.toContain('serve" mode');
+
+    const document = JSON.parse(stdout);
+    expect(stdout).toBe(`${JSON.stringify(document, null, 2)}\n`);
+    expect(document).toEqual({
+      error: {
+        name: 'JsonNotSupportedError',
+        message: expect.stringContaining('serve has no --json'),
+        suggestions: [
+          expect.stringContaining('websocket proxy'),
+          expect.stringContaining('--formatter json'),
+        ],
+      },
+    });
+  });
+
+  it('says in its help why it has no --json', () => {
+    expect(Serve.description).toContain('serve has no --json');
+    expect(Serve.description).toContain('websocket proxy');
+    expect(Serve.description).toContain('--formatter json');
+  });
+
   it.todo(
     'closes Thymian and exits process if exit event is emitted',
     async () => {
