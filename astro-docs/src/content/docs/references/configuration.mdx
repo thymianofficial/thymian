@@ -321,8 +321,9 @@ The file contains the canonical report payload exactly as Thymian emitted it on 
 event, with no presentation transforms applied. The top level is the **bare report object** of the
 run that directory belongs to — a session that produces several reports produces several
 directories, each with its own report. It is pretty-printed with a 2-space indent and a trailing
-newline, byte for byte what `--json` prints on stdout for the same run, so `thymian lint --json`
-and `report.json` are interchangeable inputs to `thymian report merge`.
+newline, byte for byte what `thymian report merge --json` and `thymian report convert --json` print
+on stdout for the same report. `thymian lint`, `test` and `analyze` print what the terminal shows
+under `--json`, not the report: configure this formatter to keep the report of such a run.
 
 Files written by earlier versions hold a one-element **JSON array** instead. `thymian report merge`
 and `thymian report convert` keep reading them; a script that unwrapped them with `jq '.[0]'` now

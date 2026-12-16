@@ -482,6 +482,28 @@ describe('thymian report merge', () => {
     expect(stderr).not.toContain('fixture-linter-a');
   }, 90_000);
 
+  it('should print under --json the same bytes the json formatter writes as its Report File', () => {
+    copyFixturesToTempDir(join(fixturesDir, 'report-merge'), getTempDir());
+
+    const { stdout, exitCode } = execThymianResult(
+      [
+        'report',
+        'merge',
+        '--report',
+        'thymian:thymian-report.json',
+        '--json',
+        '--option',
+        '@thymian/plugin-reporter.formatters.json={}',
+        '--option',
+        '@thymian/plugin-reporter.reportsDir=merge-out',
+      ],
+      { cwd: getTempDir() },
+    );
+
+    expect(exitCode).toBe(1);
+    expect(readFileSync(reportPath('merge-out', 'json'), 'utf-8')).toBe(stdout);
+  }, 90_000);
+
   it("should take lint's json Report File as input and print the merged Report under --json", () => {
     copyFixturesToTempDir(join(fixturesDir, 'static-lint'), getTempDir());
     execThymianResult(

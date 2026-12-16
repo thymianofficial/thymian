@@ -23,10 +23,9 @@ export type JsonFormatterOptions = FileFormatterOptions;
  * session that emits several reports produces several files rather than one
  * aggregate pinned to the first report.
  *
- * The file is a Command Document (ADR-0035): the bare Report, pretty with a
- * 2-space indent and a trailing newline, serialised by the same function the
- * CLI prints `--json` with, so `thymian lint --json` and this file are
- * byte-identical.
+ * The file is the bare Report (ADR-0035 §7), pretty with a 2-space indent and
+ * a trailing newline, serialised by the same function the CLI prints `--json`
+ * with, so `thymian report merge --json` and this file are byte-identical.
  */
 export class JsonFormatter implements Formatter<JsonFormatterOptions> {
   options!: JsonFormatterOptions & FormatterRuntimeOptions;

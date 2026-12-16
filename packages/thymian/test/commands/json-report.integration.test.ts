@@ -196,26 +196,6 @@ describe('lint --json', () => {
     expect(stderr).not.toContain('Summary:');
   }, 60_000);
 
-  it('prints the same bytes the json formatter writes as its Report File', async () => {
-    useFixture('static-lint');
-
-    const { stdout } = await runJson(Lint, [
-      '-o',
-      '@thymian/plugin-reporter.formatters.json={}',
-    ]);
-
-    const jsonFiles = reportFiles().filter((file) =>
-      file.endsWith('report.json'),
-    );
-    expect(jsonFiles).toHaveLength(1);
-    expect(
-      readFileSync(
-        join(cwd, '.thymian', 'reports', jsonFiles[0] ?? ''),
-        'utf-8',
-      ),
-    ).toBe(stdout);
-  }, 60_000);
-
   it('prints only the Error Document when the run ends in an error', async () => {
     writeFileSync(join(cwd, 'broken.yaml'), '{{not: valid yaml at all');
 
@@ -241,14 +221,6 @@ async function lintReportFile(): Promise<string> {
   return join('.thymian', 'reports', file as string);
 }
 
-/** A json Report File holds one Report, bare or in the legacy array. */
-function reportOf(content: string): { runs: unknown[] } {
-  const parsed = JSON.parse(content) as
-    { runs: unknown[] } | { runs: unknown[] }[];
-
-  return Array.isArray(parsed) ? (parsed[0] as { runs: unknown[] }) : parsed;
-}
-
 describe('report merge --json', () => {
   it("takes lint's json Report File as input and prints the merged Report", async () => {
     useFixture('static-lint');
@@ -261,8 +233,34 @@ describe('report merge --json', () => {
 
     expect(exitCode).toBe(1);
     expect(oneReport(stdout).runs).toEqual(
-      reportOf(readFileSync(join(cwd, lintReport), 'utf-8')).runs,
+      (
+        JSON.parse(readFileSync(join(cwd, lintReport), 'utf-8')) as {
+          runs: unknown[];
+        }
+      ).runs,
     );
+  }, 60_000);
+
+  it('prints the same bytes the json formatter writes as its Report File', async () => {
+    useFixture('static-lint');
+    const lintReport = await lintReportFile();
+
+    const { stdout } = await runJson(ReportMerge, [
+      '--report',
+      `thymian:${lintReport}`,
+      '-o',
+      '@thymian/plugin-reporter.formatters.json={}',
+      '-o',
+      '@thymian/plugin-reporter.reportsDir=merge-out',
+    ]);
+
+    const [runDirectory] = readdirSync(join(cwd, 'merge-out'));
+    expect(
+      readFileSync(
+        join(cwd, 'merge-out', runDirectory ?? '', 'report.json'),
+        'utf-8',
+      ),
+    ).toBe(stdout);
   }, 60_000);
 
   it('exits 0 on a clean merged Report', async () => {
@@ -287,10 +285,11 @@ describe.each([
   ['report merge', ReportMerge],
   ['report convert', ReportConvert],
 ])('%s --json with a thymian: input', (_, command) => {
+  /** The Report of a lint run, as its json Report File holds it. */
   async function lintReport(): Promise<string> {
     useFixture('static-lint');
 
-    return (await runJson(Lint, [])).stdout;
+    return readFileSync(join(cwd, await lintReportFile()), 'utf-8');
   }
 
   it('reads a bare Report file', async () => {

@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -305,31 +305,5 @@ describe('thymian lint', () => {
     const payload = JSON.parse(stdout);
     expect(payload.runs[0].tool).toBe('@thymian/plugin-http-linter');
     expect(payload.runs[0].executions).toEqual([]);
-  }, 90_000);
-
-  it('should print under --json the same bytes the json formatter writes as its Report File', () => {
-    copyFixturesToTempDir(join(fixturesDir, 'static-lint'), getTempDir());
-
-    const { stdout, exitCode } = execThymianResult(
-      [
-        'lint',
-        '--json',
-        '--suppress-feedback',
-        '-o',
-        '@thymian/plugin-reporter.formatters.json={}',
-      ],
-      { cwd: getTempDir() },
-    );
-
-    expect(exitCode).toBe(1);
-    const reportsDir = join(getTempDir(), '.thymian', 'reports');
-    const runDirectories = readdirSync(reportsDir);
-    expect(runDirectories).toHaveLength(1);
-    expect(
-      readFileSync(
-        join(reportsDir, runDirectories[0] ?? '', 'report.json'),
-        'utf-8',
-      ),
-    ).toBe(stdout);
   }, 90_000);
 });
