@@ -95,7 +95,7 @@ export type SamplerHarness = {
     root: string;
     generated: string[];
     tsconfig: 'written' | 'kept';
-    rootExcludeNote: string[];
+    rootExclude: string;
   }>;
   /** What `sampler sync` does, and reports. */
   sync(check?: boolean): Promise<{

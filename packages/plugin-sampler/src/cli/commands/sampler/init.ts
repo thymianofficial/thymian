@@ -2,7 +2,7 @@ import { join, relative } from 'node:path';
 
 import { BaseCliRunCommand, oclif } from '@thymian/common-cli';
 
-const { colorize } = oclif.ux;
+const { ux } = oclif;
 
 export default class Init extends BaseCliRunCommand<typeof Init> {
   static override enableJsonFlag = true;
@@ -30,10 +30,7 @@ export default class Init extends BaseCliRunCommand<typeof Init> {
         { strategy: 'first' },
       );
 
-      if (this.jsonEnabled()) {
-        return result;
-      }
-
+      // Silent under --json: `this.log` prints nothing there.
       const root = relative(this.flags.cwd, result.root) || result.root;
 
       // `result.generated` names files inside the surface directory, so the
@@ -41,25 +38,27 @@ export default class Init extends BaseCliRunCommand<typeof Init> {
       // does not exist.
       for (const file of result.generated) {
         this.log(
-          `${colorize('green', 'created')} ${join(root, 'generated', file)}`,
+          `${ux.colorize('green', 'created')} ${join(root, 'generated', file)}`,
         );
       }
 
       if (result.tsconfig === 'written') {
         this.log(
-          `${colorize('green', 'created')} ${join(root, 'tsconfig.json')}`,
+          `${ux.colorize('green', 'created')} ${join(root, 'tsconfig.json')}`,
         );
       }
 
-      if (result.rootExcludeNote.length > 0) {
-        this.log();
-        this.log('One thing left, which only you can do:');
-        this.log();
-
-        for (const line of result.rootExcludeNote) {
-          this.log(`  ${line}`);
-        }
-      }
+      // On stderr, so it is still shown under --json, where the payload
+      // carries the entry as data.
+      ux.stderr();
+      ux.stderr('One thing left, which only you can do:');
+      ux.stderr();
+      ux.stderr(
+        `  Add ${JSON.stringify(result.rootExclude)} to the "exclude" list of your project's own tsconfig.json.`,
+      );
+      ux.stderr(
+        '  Without it your project compiles the hooks with its own settings, and the sampler tsconfig — the one that knows where `@thymian/hooks` lives — never governs them.',
+      );
 
       return result;
     });

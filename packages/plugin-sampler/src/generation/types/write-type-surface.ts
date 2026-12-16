@@ -51,24 +51,19 @@ export function scaffoldTsconfig(): string {
 }
 
 /**
- * The note `init` prints about the repository's own tsconfig.
+ * The entry `init` asks the user to add to the `exclude` list of their
+ * repository's own tsconfig: the sampler root, relative to `cwd`.
  *
  * The root tsconfig is never modified — it is the project's, not the sampler's —
- * so the one thing a user has to do by hand is say so.
+ * so the one thing a user has to do by hand is say so; `sampler init` tells them
+ * why.
  */
-export function rootExcludeNote(paths: SamplerPaths, cwd: string): string[] {
+export function rootExcludeEntry(paths: SamplerPaths, cwd: string): string {
   // A tsconfig `exclude` entry is a glob TypeScript matches against its own
-  // forward-slashed file names, so the hint has to be printed in that form on
-  // every platform — a Windows `\` here is a suggestion the user's own
-  // tsconfig would silently fail to honour.
-  const rootRelative = toTypeScriptPath(
-    relative(cwd, paths.root) || paths.root,
-  );
-
-  return [
-    `Add ${JSON.stringify(rootRelative)} to the "exclude" list of your project's own tsconfig.json.`,
-    'Without it your project compiles the hooks with its own settings, and the sampler tsconfig — the one that knows where `@thymian/hooks` lives — never governs them.',
-  ];
+  // forward-slashed file names, so it has to be given in that form on every
+  // platform — a Windows `\` here is an entry the user's own tsconfig would
+  // silently fail to honour.
+  return toTypeScriptPath(relative(cwd, paths.root) || paths.root);
 }
 
 /**

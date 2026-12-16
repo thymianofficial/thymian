@@ -51,15 +51,14 @@ describe('sampler init', () => {
     ]);
   });
 
-  it('says what the user has to do to their own tsconfig', async () => {
+  it('names the entry the user adds to their own tsconfig exclude list', async () => {
     const harness = await sampler();
 
     await harness.loadFormat(FIXTURE);
 
-    const { rootExcludeNote } = await harness.init();
+    const { rootExclude } = await harness.init();
 
-    expect(rootExcludeNote.join('\n')).toContain('"exclude"');
-    expect(rootExcludeNote.join('\n')).toContain('.thymian/sampler');
+    expect(rootExclude).toBe('.thymian/sampler');
   });
 
   it('never overwrites a tsconfig the user has edited', async () => {
