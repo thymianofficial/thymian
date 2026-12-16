@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ConfigShowPayload } from '../src/payloads/config-show.js';
 import { ExplainRulePayload } from '../src/payloads/explain-rule.js';
+import { FeedbackPayload } from '../src/payloads/feedback.js';
 import { PluginsListPayload } from '../src/payloads/plugins-list.js';
 import { RequestPayload } from '../src/payloads/request.js';
 import { RulesListPayload } from '../src/payloads/rules-list.js';
@@ -25,6 +26,7 @@ const payloads: Record<string, TSchema> = {
   analyze: AnalyzePayload,
   'config-show': ConfigShowPayload,
   'explain-rule': ExplainRulePayload,
+  feedback: FeedbackPayload,
   lint: LintPayload,
   'plugins-list': PluginsListPayload,
   request: RequestPayload,
