@@ -44,6 +44,12 @@ const KNOWN_RULE_SETS = [
   '@thymian/rules-rfc-6797',
 ];
 
+/** A config with its specifications always present. */
+type SpecifiedConfig = ThymianConfig & { specifications: SpecificationInput[] };
+
+/** A config to write, and where, relative to cwd. */
+type ConfigFile = { path: string; config: ThymianConfig };
+
 /** How several specs are split into configs. */
 type SpecStrategy = 'one' | 'per-spec' | 'subset';
 
@@ -113,12 +119,12 @@ export default class Init extends ThymianBaseCommand<typeof Init> {
     const { strategy, specs } = interactive
       ? await askSpecStrategy(discoveries.filter(isSpec))
       : { strategy: 'one' as const, specs: discoveries.filter(isSpec) };
-    const used = discoveries.filter(
+    const keptDiscoveries = discoveries.filter(
       (discovery) => !isSpec(discovery) || specs.includes(discovery),
     );
     const preselected = inPluginOrder([
       ...BASELINE_PLUGINS,
-      ...used.map(({ plugin }) => plugin),
+      ...keptDiscoveries.map(({ plugin }) => plugin),
     ]);
     const selection: ThymianInitSelection = interactive
       ? {
@@ -146,7 +152,12 @@ export default class Init extends ThymianBaseCommand<typeof Init> {
       if (configure) {
         fragments.push(
           await this.inPhase(name, 'configure', () =>
-            configure({ cwd, interactive, discoveries: used, selection }),
+            configure({
+              cwd,
+              interactive,
+              discoveries: keptDiscoveries,
+              selection,
+            }),
           ),
         );
       }
@@ -163,7 +174,7 @@ export default class Init extends ThymianBaseCommand<typeof Init> {
         },
       );
     }
-    const configs: Array<{ path: string; config: ThymianConfig }> =
+    const configs: ConfigFile[] =
       strategy === 'per-spec'
         ? perSpecConfigs(config)
         : [
@@ -244,7 +255,7 @@ export default class Init extends ThymianBaseCommand<typeof Init> {
     interactive: boolean,
     taken: string[],
   ): Promise<string> {
-    const configPath = relative(cwd, resolve(cwd, path));
+    const configPath = fromCwd(cwd, path);
     if (!existsSync(resolve(cwd, configPath))) {
       return configPath;
     }
@@ -282,7 +293,7 @@ export default class Init extends ThymianBaseCommand<typeof Init> {
           if (value.trim() === '') {
             return 'Enter a path.';
           }
-          const candidate = relative(cwd, resolve(cwd, value.trim()));
+          const candidate = fromCwd(cwd, value.trim());
           return existsSync(resolve(cwd, candidate)) ||
             taken.includes(candidate)
             ? `${candidate} exists too; enter another path.`
@@ -291,7 +302,7 @@ export default class Init extends ThymianBaseCommand<typeof Init> {
       }),
     );
 
-    return relative(cwd, resolve(cwd, answer.trim()));
+    return fromCwd(cwd, answer.trim());
   }
 
   /**
@@ -391,7 +402,7 @@ export default class Init extends ThymianBaseCommand<typeof Init> {
 function assembleConfig(
   selection: ThymianInitSelection,
   fragments: ThymianInitConfigureResult[],
-): ThymianConfig & { specifications: SpecificationInput[] } {
+): SpecifiedConfig {
   const configured = new Map(
     fragments.map((fragment) => [fragment.pluginName, fragment.configuration]),
   );
@@ -424,9 +435,7 @@ function isSpec({ kind }: Discovery): boolean {
  * `thymian.<spec-basename>.config.yaml`. Two specs with one basename get a
  * numbered second name rather than one config.
  */
-function perSpecConfigs(
-  config: ThymianConfig & { specifications: SpecificationInput[] },
-): Array<{ path: string; config: ThymianConfig }> {
+function perSpecConfigs(config: SpecifiedConfig): ConfigFile[] {
   const taken = new Set<string>();
 
   return config.specifications.map((specification) => {
@@ -513,30 +522,43 @@ async function askPlugins(
   names: string[],
   preselected: string[],
 ): Promise<string[]> {
-  const chosen = await prompts.runPrompts(() =>
-    prompts.checkbox({
-      message: 'Which plugins should the config use?',
-      choices: names.map((name) => ({
-        name,
-        value: name,
-        checked: preselected.includes(name),
-      })),
-    }),
+  return inPluginOrder(
+    await askChecklist(
+      'Which plugins should the config use?',
+      names,
+      preselected,
+    ),
   );
-
-  return inPluginOrder(chosen);
 }
 
 /** Which rule sets the config applies, with the defaults checked. */
 function askRuleSets(installed: string[]): Promise<string[]> {
+  return askChecklist(
+    'Which rule sets should the config apply?',
+    installed,
+    DEFAULT_RULE_SETS,
+  );
+}
+
+/** A multi-select over `names`, with `checked` pre-selected. */
+function askChecklist(
+  message: string,
+  names: string[],
+  checked: readonly string[],
+): Promise<string[]> {
   return prompts.runPrompts(() =>
     prompts.checkbox({
-      message: 'Which rule sets should the config apply?',
-      choices: installed.map((name) => ({
+      message,
+      choices: names.map((name) => ({
         name,
         value: name,
-        checked: DEFAULT_RULE_SETS.includes(name),
+        checked: checked.includes(name),
       })),
     }),
   );
+}
+
+/** `path` relative to cwd, whether it was given relative or absolute. */
+function fromCwd(cwd: string, path: string): string {
+  return relative(cwd, resolve(cwd, path));
 }
