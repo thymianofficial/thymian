@@ -65,12 +65,14 @@ export type RunAnalyzeConfiguration = {
    *
    * A trace is core's `CapturedTrace`, of any number of hops, stored as it is
    * with the role and the Capture Gaps each message carries in its `meta`. It
-   * is one recording, of the transaction its first hop matches: executions on
-   * its label or on any hop's label are listed in that place. An empty trace
+   * is one recording, of the transaction its first hop matches: what the rule
+   * says about it in its own run, on its label, on any hop's label or on the
+   * transaction a later hop matches, is listed in that place. An empty trace
    * throws.
    *
    * A transaction may be recorded several times, and each recording is judged
-   * on its own; a trace is judged whole.
+   * on its own; a trace is judged whole. A rule that compares recordings is
+   * placed by location instead.
    */
   traffic?: (RecordedPair | CapturedTrace)[];
 };

@@ -64,17 +64,24 @@ type Analysis = {
 /**
  * Runs a rule in `analytics` against the traffic: every transaction of the
  * format recorded once, conforming, unless traffic is handed in. A `default`
- * transaction declares no status to answer with, so it is not recorded.
+ * transaction declares no status to answer with, so it is not recorded. The
+ * format recorded once is listed as in `static`.
  *
- * The list is the recordings in traffic order, each on the transaction of the
- * format it matches, then the transactions that were never recorded, then the
- * executions the engine located anywhere else. A trace is one recording, of
- * the transaction its first hop matches. An execution the engine located on a
- * recording's label, or on the label of any hop of a trace, takes the place of
- * the transaction that recording matched and keeps the label as its location.
- * A recording that matches no transaction has no entry of its own: what the
- * engine reports on it, it locates on the operation's request node when only
- * the response is undocumented, otherwise on a free string.
+ * Handed-in traffic is listed per recording. A trace is one recording, of the
+ * transaction its first hop matches. With two recordings or more, the rule
+ * also runs on each recording alone, a trace as a whole. When their
+ * executions together equal the whole run's, ignoring order, each recording's
+ * place holds every execution of its own run, keeping its location. A
+ * recording the rule reported nothing on is `passed` when the rule applied to
+ * anything in its own run, else `notApplicable`. Recordings come in traffic
+ * order, then the transactions no first hop matched, as `notApplicable`, then
+ * the executions of recordings that match no transaction.
+ *
+ * A rule that compares recordings makes the runs alone differ. The whole run
+ * is then placed by location: a recording's or hop's label goes to the place
+ * of the transaction that recording matched (a matched recording wins a label
+ * it shares with an unmatched one), an edge to its transaction's place, and
+ * each recording of a transaction shows all that was reported on it.
  *
  * Throws, before anything runs, for a handed-in trace without hops.
  */
