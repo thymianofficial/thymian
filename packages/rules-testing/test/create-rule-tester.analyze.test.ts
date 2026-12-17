@@ -1359,6 +1359,47 @@ describe('createRuleTester(rule).runAnalyze(format)', () => {
       expect(executions).toHaveLength(2);
     });
 
+    it('places a trace that holds one hop twice by its label, under a rule that compares recordings', async () => {
+      const rule = httpRule('test/flags-proxied-among-several')
+        .severity('error')
+        .type('analytics')
+        .rule((ctx) => {
+          const flagged = ctx.validateCapturedHttpTraces((trace, label) =>
+            trace.length === 2
+              ? [{ location: label, violation: {}, findings: [] }]
+              : [],
+          );
+          const recordings = ctx.validateCapturedHttpTraces(() => [
+            { location: 'counted', findings: [] },
+          ]).length;
+
+          return recordings > 1 ? flagged : [];
+        })
+        .done();
+      const format = createThymianFormat();
+      const launchesListed = addTransaction(
+        format,
+        createGetRequest({ path: '/launches' }),
+        createOkResponse(),
+      );
+      const astronautCreated = addTransaction(
+        format,
+        createPostRequest({ path: '/astronauts' }),
+        createCreatedResponse(),
+      );
+      const proxied = hop(recorded(format, launchesListed), 'proxy', 'proxy');
+
+      const executions = await createRuleTester(rule).runAnalyze(format, {
+        traffic: [[proxied, proxied], recorded(format, astronautCreated)],
+      });
+
+      expect(executions).toMatchObject([
+        { location: expect.stringContaining(' -> '), status: 'failed' },
+        { location: { elementId: astronautCreated }, status: 'passed' },
+      ]);
+      expect(executions).toHaveLength(2);
+    });
+
     it('throws for a trace without hops, naming the entry, before anything runs', async () => {
       const analyzeRule = vi.fn(() => []);
       const rule = httpRule('test/reads-traces')

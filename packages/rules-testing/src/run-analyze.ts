@@ -306,10 +306,14 @@ async function analyze(
  * A handed-in entry as the analyzer stores it. A recorded pair is recorded as
  * traffic read from a HAR file is by default, a user agent talking to an
  * origin server.
+ *
+ * Each hop of a trace is copied, so that a trace holding one hop twice is not
+ * taken for a trace of one hop: core labels a trace by comparing its first
+ * and its last hop by identity, and the analyzer reads back distinct objects.
  */
 function asTrace(entry: RecordedPair | CapturedTrace): CapturedTrace {
   if (Array.isArray(entry)) {
-    return entry;
+    return entry.map((hop) => ({ ...hop }));
   }
 
   return [
