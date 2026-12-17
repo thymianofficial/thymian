@@ -182,6 +182,38 @@ describe('processRequestBodyObjet', () => {
     });
   });
 
+  it.each([
+    'application/x-www-form-urlencoded; charset=utf-8',
+    'Application/X-WWW-Form-Urlencoded',
+  ])('keeps the encoding of a form body spelled %s', (mediaType) => {
+    const [node] = processRequestBodyObjet(
+      {
+        content: {
+          [mediaType]: {
+            schema: {
+              type: 'object',
+              properties: { name: { type: 'string' } },
+            },
+            encoding: { name: { style: 'form', explode: false } },
+          },
+        },
+      },
+      mockParameters,
+      mockLocMapper,
+      baseContext,
+      emptyDocument,
+    );
+
+    expect(node?.mediaType).toBe(mediaType);
+    expect(node?.encoding).toEqual({
+      name: {
+        contentType: undefined,
+        headers: {},
+        serializationStyle: { style: 'form', explode: false },
+      },
+    });
+  });
+
   it('looks up the location by path template and method', () => {
     mockLocMapper.locationForOperation.mockReturnValueOnce({
       path: '/specs/paths/test.yaml',

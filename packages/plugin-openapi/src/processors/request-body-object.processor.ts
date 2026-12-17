@@ -49,8 +49,11 @@ export function processRequestBodyObjet(
   return Object.entries(requestBodyObject.content ?? {}).map(
     ([mediaType, mediaTypeObject]) => {
       const isMultipart = /^multipart\/.*/i.test(mediaType);
+      // Matched on the essence, as multipart is: a description may spell the
+      // form media type with parameters or in another case.
       const addEncoding =
-        mediaType === 'application/x-www-form-urlencoded' || isMultipart;
+        /^application\/x-www-form-urlencoded\s*(;|$)/i.test(mediaType) ||
+        isMultipart;
 
       const { schema, encoding } = processMediaTypeObject(
         mediaTypeObject,
