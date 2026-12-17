@@ -14,7 +14,7 @@ type SamplerInitResult = ThymianActions['sampler.init']['response'];
 /** The config Thymian finds on its own, without `--config`. */
 const DEFAULT_CONFIG = 'thymian.config.yaml';
 
-const WHY = 'shape the requests thymian test sends';
+const SAMPLER_INIT_WHY = 'shape the requests thymian test sends';
 
 /**
  * Answers `thymian.init`: once the config is written, offers to run
@@ -33,7 +33,7 @@ const hook: ThymianInitHook = async ({ config }) => ({
         configPath === DEFAULT_CONFIG
           ? 'thymian sampler init'
           : `thymian sampler init --config ${configPath}`,
-      why: WHY,
+      why: SAMPLER_INIT_WHY,
     };
 
     const accepted =
@@ -41,7 +41,7 @@ const hook: ThymianInitHook = async ({ config }) => ({
       (await prompts.runPrompts(
         () =>
           prompts.confirm({
-            message: `Run thymian sampler init now, to ${WHY}?`,
+            message: `Run thymian sampler init now, to ${SAMPLER_INIT_WHY}?`,
             default: true,
           }),
         { interactive, plugin: samplePlugin.name },
