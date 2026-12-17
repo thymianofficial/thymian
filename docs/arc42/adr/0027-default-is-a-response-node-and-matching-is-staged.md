@@ -78,8 +78,10 @@ signature and becomes the wrapper that returns only a full match _(Amended
    - **Most specific wins.** When the media type matches several declarations,
      the most specific one applies — an exact `type/subtype` over
      `type/*` over `*/*` — as OpenAPI's own precedence for media-type ranges
-     says. Only a tie between equally specific declarations is ambiguous, and
-     stays no match.
+     says. Media types are compared by **Media Type**: the lowercased
+     `type/subtype`, parameters ignored, on the request and the response stage
+     alike. Only a tie between equally specific declarations is ambiguous, and
+     stays no match; declarations that differ only in parameters tie.
    - **No body.** A request has a body when its body is a non-empty string;
      a missing body and `""` are both no body, and `Content-Length` is not
      consulted. A request with no body, where the request body is optional,
@@ -88,7 +90,9 @@ signature and becomes the wrapper that returns only a full match _(Amended
      request body is required, matches the first declared request node: a
      missing body is a body problem, reported by the request-body rule, not a
      media-type problem. A request with a body but no `Content-Type` is
-     undocumented, spelled `(none)`.
+     undocumented, spelled `(none)`. A request with a body, where the method
+     and path declare no request body, is undocumented too: its documented
+     media types are none.
 
    _(Amended 2026-11-30; see Status History.)_
 
@@ -108,8 +112,10 @@ node. No type changes.
 
 An Undocumented Request reaches rules as the same node form, pointing at the
 first request node its method and path declare, with a label that spells the
-observed request (`POST /v2/clock (text/plain)`, or `POST /v2/clock (none)`
-without a `Content-Type`), not that node's selector. A
+request half of a selector from that node's method and path and the observed
+Media Type (`POST /users/{id} (text/plain)`, or `POST /users/{id} (none)`
+without a `Content-Type`), not that node's selector. The report keeps this
+label on the node location and renders it in place of the node. A
 node location is therefore no longer always an Undocumented Response: a rule
 asks `resolveTransaction` which case it has. It is reported by its own rule,
 `thymian/request-must-be-documented`. The header, path-parameter and
@@ -186,6 +192,17 @@ responses to resolve against. _(Amended 2026-11-30; see Status History.)_
   templated path, while a concrete path for the same method exists, no longer
   falls through to the template; it becomes an Undocumented Request at the
   concrete path.
+- **Overlapping templates no longer resolve by media type.** When two
+  templated paths match a request at the same tier (`/a/{id}` and `/{x}/b` for
+  `/a/b`), the request is an unknown operation, "No matching endpoint found",
+  even when only one of them documents its media type. Before, the media type
+  picked that one.
+- **A body where no request body is declared is an Undocumented Request**, an
+  error-severity violation where it used to match and pass with an info that
+  a non-JSON body cannot be validated.
+- **Declarations that differ only in parameters tie.** `application/json`
+  next to `application/json; charset=utf-8` is no match, on requests and
+  responses alike, where the bare declaration used to win.
 - **Depends on the format knowing every request media type.** The OpenAPI
   plugin must keep request nodes for the `multipart/*` and
   `application/x-www-form-urlencoded` media types it used to drop
