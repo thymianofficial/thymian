@@ -63,18 +63,38 @@ function refsToDefinitions(input: unknown): unknown {
   );
 }
 
-/** The keywords of a tuple that move into its arms, see {@link tupleToDraft07}. */
-const TUPLE_ARM_KEYWORDS = [
+/**
+ * The array keywords of a tuple, which leave the outer node when its lengths
+ * are spelled out as arms (see {@link tupleToDraft07}). `prefixItems` is not
+ * among them: it stays on the outer node.
+ */
+const TUPLE_ARRAY_KEYWORDS = [
   'type',
   'items',
   'additionalItems',
   'minItems',
   'maxItems',
-  'prefixItems',
 ] as const;
 
-/** The siblings that are bound into an `allOf` beside a tuple's arms. */
-const ALL_OF_BOUND_SIBLINGS = ['allOf', 'anyOf', 'oneOf', '$ref'] as const;
+/**
+ * The siblings that are bound into an `allOf` beside a tuple's arms, each as
+ * one more member. `allOf` itself is flattened in before them.
+ */
+const ALL_OF_BOUND_SIBLINGS = ['anyOf', 'oneOf', '$ref'] as const;
+
+/** A copy of `node` without the given keywords. */
+function without(
+  node: Record<string, unknown>,
+  keywords: readonly string[],
+): Record<string, unknown> {
+  const copy = { ...node };
+
+  for (const keyword of keywords) {
+    delete copy[keyword];
+  }
+
+  return copy;
+}
 
 /**
  * Spells a 2020-12 tuple in the draft-07 form the emitter reads, in place:
@@ -84,13 +104,15 @@ const ALL_OF_BOUND_SIBLINGS = ['allOf', 'anyOf', 'oneOf', '$ref'] as const;
  * `json-schema-to-typescript@15` emits a closed tuple when `additionalItems`
  * is missing, and `false` when `maxItems` allows no element past the prefix.
  * A node whose `type` is present and does not include `"array"` is left as
- * written; an absent `type` counts as an array.
+ * written; an absent `type` counts as an array. An empty `prefixItems` is left
+ * as written too, and `items` with it.
  *
  * When `minItems` allows a shorter tuple than the prefix, the emitter prints
  * the lengths as a union of its own, without parentheses, so an array of such
  * tuples, or one intersected with a sibling, comes out wrong. The lengths are
- * therefore spelled out as `anyOf` arms, one closed tuple per allowed length up
- * to `maxItems`, which the emitter parenthesizes. The arms take the array part
+ * therefore spelled out as `anyOf` arms, which the emitter parenthesizes: one
+ * closed tuple per allowed length shorter than the prefix, and the full prefix
+ * with its rest, unless `maxItems` stops short of it. The arms take the array part
  * of `type` with them; any other `type` member becomes one more arm. A sibling
  * `allOf`, `anyOf`, `oneOf` or `$ref` is bound into an `allOf` with the arms.
  *
@@ -123,11 +145,12 @@ function tupleToDraft07(node: Record<string, unknown>): void {
 
   const length = prefixItems.length;
   const rest = 'items' in node ? node['items'] : true;
-  const lo = typeof node['minItems'] === 'number' ? node['minItems'] : 0;
-  const hi = typeof node['maxItems'] === 'number' ? node['maxItems'] : Infinity;
-  const restAllowed = hi > length ? rest : false;
+  const minLength = typeof node['minItems'] === 'number' ? node['minItems'] : 0;
+  const maxLength =
+    typeof node['maxItems'] === 'number' ? node['maxItems'] : Infinity;
+  const restAllowed = maxLength > length ? rest : false;
 
-  if (lo >= length || hi < lo) {
+  if (minLength >= length || maxLength < minLength) {
     node['additionalItems'] = restAllowed;
     node['items'] = prefixItems;
 
@@ -136,19 +159,23 @@ function tupleToDraft07(node: Record<string, unknown>): void {
 
   const arms: unknown[] = [];
 
-  for (let k = lo; k <= Math.min(length, hi); k++) {
+  for (
+    let armLength = minLength;
+    armLength <= Math.min(length, maxLength);
+    armLength++
+  ) {
     arms.push(
-      k < length
+      armLength < length
         ? {
             type: 'array',
-            items: prefixItems.slice(0, k),
-            minItems: k,
-            maxItems: k,
+            items: prefixItems.slice(0, armLength),
+            minItems: armLength,
+            maxItems: armLength,
           }
         : {
             type: 'array',
             items: prefixItems,
-            minItems: k,
+            minItems: armLength,
             additionalItems: restAllowed,
           },
     );
@@ -157,11 +184,12 @@ function tupleToDraft07(node: Record<string, unknown>): void {
   const otherTypes = types?.filter((member) => member !== 'array') ?? [];
 
   if (otherTypes.length > 0) {
-    const other: Record<string, unknown> = { ...node };
-
-    for (const keyword of [...TUPLE_ARM_KEYWORDS, ...ALL_OF_BOUND_SIBLINGS]) {
-      delete other[keyword];
-    }
+    const other = without(node, [
+      ...TUPLE_ARRAY_KEYWORDS,
+      'prefixItems',
+      'allOf',
+      ...ALL_OF_BOUND_SIBLINGS,
+    ]);
 
     other['type'] = otherTypes.length === 1 ? otherTypes[0] : otherTypes;
     arms.push(other);
@@ -174,22 +202,18 @@ function tupleToDraft07(node: Record<string, unknown>): void {
     allOf.push(...existingAllOf);
   }
 
-  if ('anyOf' in node) {
-    allOf.push({ anyOf: node['anyOf'] });
-  }
-
-  if ('oneOf' in node) {
-    allOf.push({ oneOf: node['oneOf'] });
-  }
-
-  if ('$ref' in node) {
-    allOf.push({ $ref: node['$ref'] });
-  }
-
-  for (const keyword of [...TUPLE_ARM_KEYWORDS, ...ALL_OF_BOUND_SIBLINGS]) {
-    if (keyword !== 'prefixItems') {
-      delete node[keyword];
+  for (const keyword of ALL_OF_BOUND_SIBLINGS) {
+    if (keyword in node) {
+      allOf.push({ [keyword]: node[keyword] });
     }
+  }
+
+  for (const keyword of [
+    ...TUPLE_ARRAY_KEYWORDS,
+    'allOf',
+    ...ALL_OF_BOUND_SIBLINGS,
+  ]) {
+    delete node[keyword];
   }
 
   node['allOf'] = allOf;

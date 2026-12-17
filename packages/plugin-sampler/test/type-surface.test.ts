@@ -1126,27 +1126,15 @@ export const seed = beforeEach(${JSON.stringify(selector)}, async (request, ctx,
     it('resolves a $ref into prefixItems', async () => {
       // Deleting `prefixItems` in the translation failed the generation with
       // `Missing $ref pointer "#/definitions/P/prefixItems/1"`.
-      const format = new ThymianFormat();
-
-      format.addHttpTransaction(
-        createHttpRequest({ method: 'GET', path: '/x' }),
-        createHttpResponse({
-          statusCode: 200,
-          mediaType: 'application/json',
-          schema: {
-            $defs: { P: { type: 'array', prefixItems: PAIR } },
-            type: 'object',
-            required: ['q'],
-            properties: { q: { $ref: '#/$defs/P/prefixItems/1' } },
-          } as never,
-        }),
-        'test-source',
+      const catalog = catalogOf(
+        withBodyProperty(
+          { $ref: '#/$defs/P/prefixItems/1' },
+          { P: { type: 'array', prefixItems: PAIR } },
+        ),
       );
-
-      const catalog = catalogOf(format);
       const { requestTypes } = await generateTypeSurface(catalog);
 
-      expect(requestTypes).toMatch(/^\s*q: number$/m);
+      expect(requestTypes).toMatch(/^\s*pair: number$/m);
       expect(await checkSurface(catalog)).toEqual([]);
     });
 
