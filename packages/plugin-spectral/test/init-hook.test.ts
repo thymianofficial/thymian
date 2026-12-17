@@ -10,6 +10,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import hook from '../src/cli/init-hook.js';
 
+/** What oclif passes the hook; this one does not use the CLI's config. */
+const HOOK_OPTIONS = { config: {} as Parameters<typeof hook>[0]['config'] };
+
 const RULESET: Discovery = {
   plugin: '@thymian/plugin-spectral',
   kind: 'spectral-ruleset',
@@ -50,7 +53,7 @@ describe('init-hook', () => {
   }
 
   async function discover(): Promise<Discovery[]> {
-    const { discover } = await hook();
+    const { discover } = await hook(HOOK_OPTIONS);
     return discover!({ cwd: tempDir });
   }
 
@@ -58,7 +61,7 @@ describe('init-hook', () => {
     discoveries: Discovery[],
     cwd = tempDir,
   ): Promise<ThymianInitConfigureResult> {
-    const { configure } = await hook();
+    const { configure } = await hook(HOOK_OPTIONS);
     return configure!({
       cwd,
       interactive: false,
@@ -197,6 +200,6 @@ describe('init-hook', () => {
   });
 
   it('has no afterWrite phase', async () => {
-    expect((await hook()).afterWrite).toBeUndefined();
+    expect((await hook(HOOK_OPTIONS)).afterWrite).toBeUndefined();
   });
 });

@@ -1,3 +1,4 @@
+import type { Config } from '@oclif/core';
 import type {
   ReportInput,
   SpecificationInput,
@@ -101,6 +102,9 @@ export type ThymianInitPhases = {
 
 /**
  * The `thymian.init` oclif hook: returns the plugin's init phases, which
- * `init` then calls itself, one plugin after the other.
+ * `init` then calls itself, one plugin after the other. `config` is the
+ * running CLI's oclif config, through which a phase can run a command.
  */
-export type ThymianInitHook = () => Promise<ThymianInitPhases>;
+export type ThymianInitHook = (options: {
+  config: Config;
+}) => Promise<ThymianInitPhases>;
