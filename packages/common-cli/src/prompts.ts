@@ -2,7 +2,7 @@ import * as inquirer from '@inquirer/prompts';
 import { ThymianBaseError } from '@thymian/core';
 
 import { PromiseQueue } from './promise-queue.js';
-import { promptRefusal } from './prompt-refusal.js';
+import { promptRefusal, promptRefusalReason } from './prompt-refusal.js';
 
 export const promptQueue = new PromiseQueue();
 
@@ -15,8 +15,9 @@ export type RunPromptsOptions = {
 
 /**
  * Run `fn`'s prompts, one caller after the other. Given `interactive: false`,
- * as `thymian init` passes it without a TTY, it throws an error naming the
- * plugin instead, so a plugin that prompts fails loudly rather than hanging.
+ * as `thymian init` passes it without a TTY or under `--json`, it throws an
+ * error naming the plugin instead, so a plugin that prompts fails loudly
+ * rather than hanging.
  */
 export function runPrompts<T>(
   fn: () => Promise<T>,
@@ -30,12 +31,17 @@ export function runPrompts<T>(
 }
 
 function nonInteractiveError(plugin: string): ThymianBaseError {
+  const json = promptRefusalReason() === 'json';
+  const why = json ? 'it runs under --json' : 'stdin is not a TTY';
+
   return new ThymianBaseError(
-    `${plugin} tried to ask a question, but this run is non-interactive: stdin is not a TTY.`,
+    `${plugin} tried to ask a question, but this run is non-interactive: ${why}.`,
     {
       name: 'NonInteractivePromptError',
       suggestions: [
-        'Run the command in a terminal to answer the question.',
+        json
+          ? 'Run the command without --json to answer the question.'
+          : 'Run the command in a terminal to answer the question.',
         `Or report it to the maintainers of ${plugin}: a plugin must not prompt when it is told the run is not interactive.`,
       ],
     },

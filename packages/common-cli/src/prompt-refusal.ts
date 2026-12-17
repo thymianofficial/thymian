@@ -26,6 +26,11 @@ export function refusePrompts(
   refusingCommand = refuse ? { id: commandId, reason } : undefined;
 }
 
+/** Why prompts are refused on this run, or `undefined` when they are not. */
+export function promptRefusalReason(): PromptRefusalReason | undefined {
+  return refusingCommand?.reason;
+}
+
 /**
  * The error a prompt asking `message` fails with on this run, or `undefined`
  * when prompts are allowed.
