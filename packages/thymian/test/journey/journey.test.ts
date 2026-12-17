@@ -29,9 +29,6 @@ const definedCommands = new Set([
   ...commandIds(join(packages, 'plugin-sampler', 'src', 'cli', 'commands')),
 ]);
 
-/** Declared before its command lands with #761. */
-const NOT_YET_DEFINED = new Set(['init']);
-
 const stepIds = STEPS.map((step) => step.id);
 const targetIds = new Set<string>([
   ...stepIds,
@@ -72,7 +69,7 @@ describe('the Journey', () => {
       ...PHASELESS_COMMANDS,
     ].map(({ id }) => id);
 
-    for (const id of commands.filter((id) => !NOT_YET_DEFINED.has(id))) {
+    for (const id of commands) {
       expect(definedCommands, id).toContain(id);
     }
   });

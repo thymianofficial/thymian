@@ -75,7 +75,6 @@ export type Step = CommandStep | ManualStep;
 /** Every Step, grouped by Phase, in Step order within its Phase. */
 export const STEPS = [
   // Set up
-  // `init` lands with #761. Until then it is not loaded, and drops out.
   { kind: 'command', id: 'init', phase: 'set-up', evaluation: false },
   {
     kind: 'command',

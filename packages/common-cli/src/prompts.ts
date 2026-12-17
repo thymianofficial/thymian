@@ -1,12 +1,45 @@
 import * as inquirer from '@inquirer/prompts';
+import { ThymianBaseError } from '@thymian/core';
 
 import { PromiseQueue } from './promise-queue.js';
 import { promptRefusal } from './prompt-refusal.js';
 
 export const promptQueue = new PromiseQueue();
 
-export function runPrompts<T>(fn: () => Promise<T>): Promise<T> {
+export type RunPromptsOptions = {
+  /** When false, the prompts are not run and an error is thrown instead. */
+  interactive: boolean;
+  /** The package name of the plugin asking, named in that error. */
+  plugin: string;
+};
+
+/**
+ * Run `fn`'s prompts, one caller after the other. Given `interactive: false`,
+ * as `thymian init` passes it without a TTY, it throws an error naming the
+ * plugin instead, so a plugin that prompts fails loudly rather than hanging.
+ */
+export function runPrompts<T>(
+  fn: () => Promise<T>,
+  options?: RunPromptsOptions,
+): Promise<T> {
+  if (options?.interactive === false) {
+    return Promise.reject(nonInteractiveError(options.plugin));
+  }
+
   return promptQueue.add(fn);
+}
+
+function nonInteractiveError(plugin: string): ThymianBaseError {
+  return new ThymianBaseError(
+    `${plugin} tried to ask a question, but this run is non-interactive: stdin is not a TTY.`,
+    {
+      name: 'NonInteractivePromptError',
+      suggestions: [
+        'Run the command in a terminal to answer the question.',
+        `Or report it to the maintainers of ${plugin}: a plugin must not prompt when it is told the run is not interactive.`,
+      ],
+    },
+  );
 }
 
 export * from '@inquirer/prompts';

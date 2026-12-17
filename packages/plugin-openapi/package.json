@@ -55,7 +55,8 @@
     "bin": "thymian",
     "topicSeparator": " ",
     "hooks": {
-      "thymian.spec-search": "./dist/cli/spec-search-hook"
+      "thymian.spec-search": "./dist/cli/spec-search-hook",
+      "thymian.init": "./dist/cli/init-hook"
     },
     "topics": {
       "openapi": {
