@@ -91,6 +91,10 @@ const ALL_OF_BOUND_SIBLINGS = ['allOf', 'anyOf', 'oneOf', '$ref'] as const;
  * of `type` with them; any other `type` member becomes one more arm. A sibling
  * `allOf`, `anyOf`, `oneOf` or `$ref` is bound into an `allOf` with the arms.
  *
+ * `prefixItems` is never deleted, although the emitter ignores it: a `$ref`
+ * may point into it (`#/$defs/P/prefixItems/0`), and deleting it fails the
+ * generation with `Missing $ref pointer`.
+ *
  * Known gap: example reflection pushes every element example of a tuple into
  * the rest schema rather than into its position. The union stays open, so the
  * type is imprecise but not wrong.
@@ -98,7 +102,7 @@ const ALL_OF_BOUND_SIBLINGS = ['allOf', 'anyOf', 'oneOf', '$ref'] as const;
 function tupleToDraft07(node: Record<string, unknown>): void {
   const prefixItems = node['prefixItems'];
 
-  if (!Array.isArray(prefixItems)) {
+  if (!Array.isArray(prefixItems) || prefixItems.length === 0) {
     return;
   }
 
@@ -110,12 +114,6 @@ function tupleToDraft07(node: Record<string, unknown>): void {
     return;
   }
 
-  if (prefixItems.length === 0) {
-    delete node['prefixItems'];
-
-    return;
-  }
-
   const length = prefixItems.length;
   const rest = 'items' in node ? node['items'] : true;
   const lo = typeof node['minItems'] === 'number' ? node['minItems'] : 0;
@@ -123,7 +121,6 @@ function tupleToDraft07(node: Record<string, unknown>): void {
   const restAllowed = hi > length ? rest : false;
 
   if (lo >= length || hi < lo) {
-    delete node['prefixItems'];
     node['additionalItems'] = restAllowed;
     node['items'] = prefixItems;
 

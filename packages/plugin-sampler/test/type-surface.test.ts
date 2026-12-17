@@ -1123,6 +1123,33 @@ export const seed = beforeEach(${JSON.stringify(selector)}, async (request, ctx,
       expect(await checkSurface(catalog)).toEqual([]);
     });
 
+    it('resolves a $ref into prefixItems', async () => {
+      // Deleting `prefixItems` in the translation failed the generation with
+      // `Missing $ref pointer "#/definitions/P/prefixItems/1"`.
+      const format = new ThymianFormat();
+
+      format.addHttpTransaction(
+        createHttpRequest({ method: 'GET', path: '/x' }),
+        createHttpResponse({
+          statusCode: 200,
+          mediaType: 'application/json',
+          schema: {
+            $defs: { P: { type: 'array', prefixItems: PAIR } },
+            type: 'object',
+            required: ['q'],
+            properties: { q: { $ref: '#/$defs/P/prefixItems/1' } },
+          } as never,
+        }),
+        'test-source',
+      );
+
+      const catalog = catalogOf(format);
+      const { requestTypes } = await generateTypeSurface(catalog);
+
+      expect(requestTypes).toMatch(/^\s*q: number$/m);
+      expect(await checkSurface(catalog)).toEqual([]);
+    });
+
     it('intersects a sibling $ref with the parenthesized tuple', async () => {
       const catalog = catalogOf(
         withBodyProperty(
