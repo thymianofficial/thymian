@@ -305,21 +305,15 @@ const EVALUATE_FURTHER = [
 
 /** Every Next Step, from Start and from every Step. */
 export const NEXT_STEPS: readonly NextStep[] = [
-  // From Start: `thymian next`, when no Step has just ended.
+  // From Start: `thymian next`, when no Step has just ended. Without a
+  // config, `init` is the one place to begin; `generate config` is for those
+  // who already know what to pass, and is never suggested from here.
   {
     from: START,
     when: [{ fact: 'config-present', is: false }],
     to: 'init',
     command: 'thymian init',
     why: 'set this project up',
-  },
-  // Until #761 replaces this edge with the one to `init` above.
-  {
-    from: START,
-    when: [{ fact: 'config-present', is: false }],
-    to: 'generate:config',
-    command: 'thymian generate config',
-    why: 'write a configuration',
   },
   { from: START, when: [{ fact: 'config-present' }], ...VALIDATE },
   { from: START, when: [targetNotConfigured], to: 'start-api' },
