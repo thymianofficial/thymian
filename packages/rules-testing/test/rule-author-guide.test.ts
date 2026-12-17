@@ -1,6 +1,6 @@
 // The code examples of the rule-author guide
 // (astro-docs/src/content/docs/guides/HTTP rules/testing-rules.md) are taken
-// from this file and from the two rules in ./rules. Change an example here
+// from this file and from the rules in ./rules. Change an example here
 // first, and the guide with it.
 import {
   type CapturedMessageMeta,
