@@ -682,6 +682,26 @@ describe('ThymianFormat', () => {
       });
     });
 
+    it('treats response declarations that differ only in parameters as a tie', () => {
+      const format = new ThymianFormat();
+      const [reqId] = format.addHttpTransaction(
+        requestNode(),
+        responseNode(200),
+        'src',
+      );
+      format.addResponseToRequest(reqId, {
+        type: 'http-response',
+        headers: {},
+        mediaType: 'application/json; charset=utf-8',
+        statusCode: 200,
+        sourceName: 'src',
+      });
+
+      expect(
+        format.resolveTransaction(observedRequest(), observedResponse(200)),
+      ).toEqual({ kind: 'unknown-operation' });
+    });
+
     it('does not fall back to default when a documented status misses the media type', () => {
       const format = new ThymianFormat();
       const [reqId] = format.addHttpTransaction(
@@ -923,6 +943,49 @@ describe('ThymianFormat', () => {
         );
         format.addHttpTransaction(
           requestNode({ mediaType: '*/*' }),
+          responseNode(200),
+          'src',
+        );
+
+        expect(
+          format.resolveTransaction(
+            sent('application/json'),
+            observedResponse(200),
+          ),
+        ).toEqual({ kind: 'unknown-operation' });
+      });
+
+      it('compares a declared media type by its lowercased type/subtype', () => {
+        for (const declared of [
+          'application/json; charset=utf-8',
+          'Application/JSON',
+        ]) {
+          const format = new ThymianFormat();
+          const [reqId] = format.addHttpTransaction(
+            requestNode({ mediaType: declared }),
+            responseNode(200),
+            'src',
+          );
+
+          for (const contentType of [
+            'application/json',
+            'application/json; charset=utf-8',
+          ]) {
+            expect(
+              format.resolveTransaction(
+                sent(contentType),
+                observedResponse(200),
+              ),
+            ).toMatchObject({ kind: 'matched', requestId: reqId });
+          }
+        }
+      });
+
+      it('treats request declarations that differ only in parameters as a tie', () => {
+        const format = new ThymianFormat();
+        format.addHttpTransaction(requestNode(), responseNode(200), 'src');
+        format.addHttpTransaction(
+          requestNode({ mediaType: 'application/json; charset=utf-8' }),
           responseNode(200),
           'src',
         );
