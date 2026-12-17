@@ -54,10 +54,10 @@ This is the fastest way to reach a first conformance result without any prior se
 If you want to save that setup for future runs, generate a config file:
 
 ```bash
-npx thymian generate config
+npx thymian generate config --for-spec openapi:openapi.yaml
 ```
 
-This command detects your OpenAPI specification file and creates a `thymian.config.yaml` you can reuse with `npx thymian lint`.
+This command creates a `thymian.config.yaml` for the specification you pass, which you can reuse with `npx thymian lint`. It refuses to overwrite an existing config unless you add `--force`.
 
 <!-- FOOTER:START - Do not remove or modify this section -->
 

@@ -338,7 +338,7 @@ export abstract class BaseCliRunCommand<
               name: 'SpecificationNotFoundError',
               suggestions: [
                 `Rerun with --spec to name a specification: thymian ${this.id} --spec openapi:./openapi.yaml`,
-                'Or generate a reusable config: thymian generate config',
+                'Or generate a reusable config: thymian generate config --for-spec openapi:./openapi.yaml',
               ],
             },
           );
@@ -350,7 +350,9 @@ export abstract class BaseCliRunCommand<
         ux.stderr('Rerun with --spec to name a specification, for example:\n');
         ux.stderr(`  $ thymian ${this.id} --spec openapi:./openapi.yaml\n`);
         ux.stderr('Or generate a reusable config:\n');
-        ux.stderr('  $ thymian generate config\n');
+        ux.stderr(
+          '  $ thymian generate config --for-spec openapi:./openapi.yaml\n',
+        );
         this.exit(2);
       }
     }
