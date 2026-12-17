@@ -13,6 +13,7 @@ export * from './hooks/spec-search-hook.js';
 export * from './hooks/traffic-search-hook.js';
 export * from './merge-inputs.js';
 export * as oclif from './oclif.js';
+export { type PromptRefusalReason, refusePrompts } from './prompt-refusal.js';
 export * as prompts from './prompts.js';
 export * from './read-plugins.js';
 export * from './render/cli-report.js';
