@@ -31,8 +31,11 @@ const UNKNOWN: GeneratedType = { declarations: [], type: 'unknown' };
  * `$defs` key inside a `default`, is left as written. The `$ref` rewrite alone
  * reaches into literal values too: the emitter's `$ref` parser dereferences
  * every `{ $ref }` object wherever it sits, a `default` or `example` included,
- * so a literal one behaves like a reference whether we like it or not. The
- * emitter never prints a literal of that kind, so the rewrite is not seen.
+ * so a literal one behaves like a reference whether we like it or not. A
+ * `const` or `enum` holding one is printed as the schema it points at
+ * (`const: { $ref: '#/$defs/X' }` types as `{type: "string"}`), and the
+ * rewrite is only what lets that pointer resolve, so it does not change what
+ * is printed. A `default` or `example` holding one is not printed.
  *
  * A tuple is translated too, see {@link tupleToDraft07}.
  */
