@@ -43,6 +43,7 @@ This chapter documents the significant architectural decisions made for Thymian.
 | [ADR-0033](adr/0033-the-cli-does-not-list-not-applicable-executions.md)                         | The CLI does not list `notApplicable` executions                                           | Accepted | 2026-11-30 | —                                                                                                                      |
 | [ADR-0034](adr/0034-the-journey-is-one-data-module-reached-through-a-hook.md)                   | The Journey is one data module, reached through a hook                                     | Accepted | 2026-12-11 | —                                                                                                                      |
 | [ADR-0035](adr/0035-one-command-document-on-stdout.md)                                          | Machine-readable output is one Command Document on stdout                                  | Accepted | 2026-12-16 | [10.2.1](10-quality-requirements.md#102-quality-scenarios), [10.2.4](10-quality-requirements.md#102-quality-scenarios) |
+| [ADR-0036](adr/0036-project-setup-is-assembled-from-plugin-init-hooks.md)                       | Project setup is assembled from plugin-contributed init hooks in three phases              | Accepted | 2026-12-17 | —                                                                                                                      |
 
 ## Creating New ADRs
 

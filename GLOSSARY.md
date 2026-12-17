@@ -229,6 +229,11 @@ how a rule shipped for `lint` is narrowed to `analyze` and `test`, and how namin
 whose rule function the rule does not define is rejected when rules load, so the override
 cannot silently register a rule that never runs.
 
+**Discovery**:
+A file or tool in the project that `init` found and that a plugin can put to use: an API
+description, a HAR file, a `.spectral.yaml`.
+_Avoid_: finding (what a rule attaches to an Execution), detection, match
+
 ### Sampling
 
 The vocabulary of authoring hooks — `Hook`, `Transaction Filter`, `Path Glob`, `Seed`
