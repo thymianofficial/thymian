@@ -1,4 +1,8 @@
-import { BaseCliRunCommand, ThymianBaseCommand } from '@thymian/common-cli';
+import {
+  BaseCliRunCommand,
+  ThymianBaseCommand,
+  UNKNOWN_COMMAND_NAME,
+} from '@thymian/common-cli';
 
 import { START } from '../journey/journey.js';
 import { factContextOf, flagsOfLoaded } from '../journey/oclif-context.js';
@@ -8,8 +12,9 @@ import type { NextPayload } from '../payloads/next.js';
 
 /**
  * `thymian next`: the Next Steps from Start, for a project where no command
- * has just run. A utility command, not a Step: it loads no config and starts
- * no Thymian, so a config that does not load still gets an answer.
+ * has just run. It only looks something up, so it is not a Step: it loads no
+ * config and starts no Thymian, so a config that does not load still gets an
+ * answer.
  */
 export default class Next extends ThymianBaseCommand<typeof Next> {
   static override summary = 'List what to do next with Thymian here.';
@@ -60,13 +65,11 @@ export default class Next extends ThymianBaseCommand<typeof Next> {
 
   /**
    * The id of the command the error record names. Undefined if the record
-   * cannot be read, or names none: the writer's fallback is not an id.
+   * cannot be read, or names no command.
    */
   private async failedCommand(): Promise<string | undefined> {
     const commandName = (await this.errorCache?.read())?.commandName;
 
-    return commandName && /^[\w:-]+$/.test(commandName)
-      ? commandName
-      : undefined;
+    return commandName === UNKNOWN_COMMAND_NAME ? undefined : commandName;
   }
 }

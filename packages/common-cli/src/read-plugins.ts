@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util';
 
-import { getConfig } from './get-config.js';
+import { getConfig, type GetConfigOptions } from './get-config.js';
 
 /**
  * The plugins to load, from the config. With `fallbackToDefault`, a config
@@ -9,7 +9,9 @@ import { getConfig } from './get-config.js';
  */
 export async function getPluginNames(
   args: string[] = process.argv.slice(2),
-  { fallbackToDefault = false }: { fallbackToDefault?: boolean } = {},
+  {
+    fallbackToDefault = false,
+  }: Pick<GetConfigOptions, 'fallbackToDefault'> = {},
 ): Promise<string[]> {
   const options = {
     config: {

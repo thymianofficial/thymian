@@ -455,6 +455,41 @@ describe('--json', () => {
     });
   });
 
+  // The text line of each JSON step, as `next` prints it.
+  function lineOf(step: Record<string, string>): string {
+    return step.kind === 'command'
+      ? `  ${step.command} — ${step.why}`
+      : `  ${step.text.replace(/\.$/, '')}: ${step.url}`;
+  }
+
+  it.each<[string, () => void, string[]]>([
+    ['no config', () => undefined, []],
+    ['a config', () => config(), []],
+    [
+      'a config that does not load',
+      () => write('thymian.config.yaml', 'autoload: 42\n'),
+      [],
+    ],
+    ['--spec', () => config(), ['--spec', 'openapi:api.yaml']],
+    ['--cwd', () => config(), ['--cwd', '.']],
+    ['spec search', () => write('openapi.yaml', 'openapi: 3.1.0\n'), []],
+  ])(
+    'with %s, carries the same steps in the same order as the text',
+    async (_, setUp, argv) => {
+      setUp();
+
+      const payload = (await json(argv)) as {
+        steps: Record<string, string>[];
+      };
+      const text = (await lines(argv)).filter(
+        (line) =>
+          line.startsWith('  ') && !line.startsWith('  thymian feedback'),
+      );
+
+      expect(payload.steps.map(lineOf)).toEqual(text);
+    },
+  );
+
   it('has no feedback without a recent error', async () => {
     config();
 

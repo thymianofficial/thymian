@@ -13,6 +13,9 @@ import type { ThymianBaseCommand } from './thymian-base-command.js';
  */
 export const ERROR_RECORD_VERSION = 1;
 
+/** The `commandName` of a record whose command had no id. */
+export const UNKNOWN_COMMAND_NAME = 'unknown command';
+
 export type CachedError = {
   recordVersion: typeof ERROR_RECORD_VERSION;
   name: string;

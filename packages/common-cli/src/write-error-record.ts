@@ -5,6 +5,7 @@ import {
   type CachedError,
   ERROR_RECORD_VERSION,
   type ErrorCache,
+  UNKNOWN_COMMAND_NAME,
 } from './error-cache.js';
 import { redactArgv, scrubSecrets } from './redact-argv.js';
 
@@ -59,7 +60,7 @@ export async function writeErrorRecord(
   await errorCache?.write({
     recordVersion: ERROR_RECORD_VERSION,
     name: err.name,
-    commandName: command.id ?? 'unknown command',
+    commandName: command.id ?? UNKNOWN_COMMAND_NAME,
     timestamp: Date.now(),
     ...redacted,
     version: {

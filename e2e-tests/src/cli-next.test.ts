@@ -8,7 +8,7 @@ import { execThymianResult, useTempDir } from './helpers.js';
 describe('thymian next', () => {
   const getTempDir = useTempDir();
 
-  it('lists the setup suggestion in a fresh project', () => {
+  it('lists the setup Next Step in a fresh project', () => {
     const { stdout, exitCode } = execThymianResult(['next'], {
       cwd: getTempDir(),
     });

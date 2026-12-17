@@ -49,12 +49,15 @@ const NOTHING_TO_SUGGEST = 'Nothing to suggest for this project.';
 const manualSteps = new Map<string, ManualStep>(
   STEPS.flatMap((step) => (step.kind === 'manual' ? [[step.id, step]] : [])),
 );
-const phaseOf = new Map<string, PhaseId>(
+const phaseByStep = new Map<string, PhaseId>(
   STEPS.map((step) => [step.id, step.phase]),
 );
 
+/** A Next Step to a command as the user sees it: the line to run, and why. */
+type CommandLine = Omit<NextCommandStep, 'phase'>;
+
 /** A Next Step as the user sees it: a command line, or a Manual Step. */
-type Resolved = Omit<NextCommandStep, 'phase'> | Omit<NextManualStep, 'phase'>;
+type Resolved = CommandLine | Omit<NextManualStep, 'phase'>;
 
 /**
  * The Next Steps block printed on stderr after a command: a blank line, the
@@ -82,8 +85,8 @@ export function renderNextSteps(
 
 /**
  * The answer of `thymian next`: every Next Step from Start, resolved into
- * what the user runs or does, each with its Phase, and the feedback
- * suggestion apart from them. `nextSteps` is the query's answer, already in
+ * what the user runs or does, each with its Phase, and the Next Step to
+ * `feedback` apart from them. `nextSteps` is the query's answer, already in
  * order. `failedCommand` is the id of the command the error record names, to
  * say whose error `feedback` reports.
  */
@@ -95,7 +98,7 @@ export function resolveNextList(
 
   for (const nextStep of nextSteps) {
     const resolved = resolve(nextStep, context);
-    const phase = phaseOf.get(nextStep.to);
+    const phase = phaseByStep.get(nextStep.to);
 
     if (phase !== undefined) {
       payload.steps.push({ phase, ...resolved });
@@ -117,7 +120,7 @@ export function resolveNextList(
 /**
  * `thymian next`'s answer as text for stdout: one section per Phase that has
  * a Next Step, headed by its title, with its lines indented two spaces; the
- * feedback suggestion last, after a blank line and under no heading.
+ * Next Step to `feedback` last, after a blank line and under no heading.
  */
 export function renderNextList({ steps, feedback }: NextPayload): string {
   const sections = PHASES.flatMap(({ id, title }) => {
@@ -162,7 +165,7 @@ function commandLine(
   target: string,
   { command, why }: { command: string; why: string },
   { flags, flagsOf }: RenderContext,
-): Omit<NextCommandStep, 'phase'> {
+): CommandLine {
   const defined = flagsOf(target);
   let line = command;
 
