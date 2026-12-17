@@ -56,10 +56,11 @@ describe('init-hook', () => {
 
   async function configure(
     discoveries: Discovery[],
+    cwd = tempDir,
   ): Promise<ThymianInitConfigureResult> {
     const { configure } = await hook();
     return configure!({
-      cwd: tempDir,
+      cwd,
       interactive: false,
       discoveries,
       selection: { plugins: ['@thymian/plugin-spectral'], ruleSets: [] },
@@ -144,14 +145,11 @@ describe('init-hook', () => {
 
       it('in node_modules/.bin of a folder above, as in a monorepo package', async () => {
         await file('node_modules/.bin/spectral');
-        const { configure } = await hook();
 
-        const result = await configure!({
-          cwd: join(tempDir, 'packages', 'api'),
-          interactive: false,
-          discoveries: [SPEC, RULESET],
-          selection: { plugins: ['@thymian/plugin-spectral'], ruleSets: [] },
-        });
+        const result = await configure(
+          [SPEC, RULESET],
+          join(tempDir, 'packages', 'api'),
+        );
 
         expect(result.suggestions).not.toContainEqual(INSTALL);
       });

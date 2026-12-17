@@ -85,6 +85,8 @@ const PETSTORE = [
 
 const HAR = '{"log":{"entries":[]}}';
 
+const RULESET = 'extends: spectral:oas\n';
+
 const EXISTING = 'plugins:\n  "@thymian/plugin-openapi": {}\n';
 
 const BASELINE_CONFIG = {
@@ -679,7 +681,7 @@ describe('init (integration)', () => {
     it('is a Discovery that selects plugin-spectral, wires its report into the config, and suggests installing Spectral and running spectral lint', async () => {
       const dir = project({
         'api/petstore.yaml': PETSTORE,
-        '.spectral.yaml': 'extends: spectral:oas\n',
+        '.spectral.yaml': RULESET,
       });
 
       const { error, stderr, stdout } = await run(dir);
@@ -709,7 +711,7 @@ describe('init (integration)', () => {
     it('suggests no install when Spectral is installed in node_modules/.bin', async () => {
       const dir = project({
         'api/petstore.yaml': PETSTORE,
-        '.spectral.yaml': 'extends: spectral:oas\n',
+        '.spectral.yaml': RULESET,
         'node_modules/.bin/spectral': '',
       });
 
@@ -723,7 +725,7 @@ describe('init (integration)', () => {
     it('suggests no install when package.json depends on Spectral', async () => {
       const dir = project({
         'api/petstore.yaml': PETSTORE,
-        '.spectral.yaml': 'extends: spectral:oas\n',
+        '.spectral.yaml': RULESET,
         'package.json': JSON.stringify({
           devDependencies: { '@stoplight/spectral-cli': '^6.0.0' },
         }),
@@ -745,7 +747,7 @@ describe('init (integration)', () => {
       vi.stubEnv('PATH', bin);
       const dir = project({
         'api/petstore.yaml': PETSTORE,
-        '.spectral.yaml': 'extends: spectral:oas\n',
+        '.spectral.yaml': RULESET,
       });
 
       const { error, stdout } = await run(dir);

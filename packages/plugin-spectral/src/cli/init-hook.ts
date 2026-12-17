@@ -44,7 +44,7 @@ const hook: ThymianInitHook = async () => ({
   },
 
   async configure({ cwd, discoveries }) {
-    const result = {
+    const base = {
       pluginName: spectralPlugin.name,
       configuration: {},
     };
@@ -53,7 +53,7 @@ const hook: ThymianInitHook = async () => ({
         plugin === spectralPlugin.name && kind === 'spectral-ruleset',
     );
     if (!hasRuleset) {
-      return { ...result, suggestions: [] };
+      return { ...base, suggestions: [] };
     }
 
     const specs = discoveries
@@ -78,7 +78,7 @@ const hook: ThymianInitHook = async () => ({
     });
 
     return {
-      ...result,
+      ...base,
       reports: [{ type: 'spectral', location: REPORT_LOCATION }],
       suggestions,
     };
@@ -135,7 +135,7 @@ async function isOnPath(command: string): Promise<boolean> {
 
   for (const dir of (process.env['PATH'] ?? '').split(delimiter)) {
     for (const extension of extensions) {
-      if (dir && (await exists(join(dir, command + extension), true))) {
+      if (dir && (await isExecutable(join(dir, command + extension)))) {
         return true;
       }
     }
@@ -144,11 +144,16 @@ async function isOnPath(command: string): Promise<boolean> {
   return false;
 }
 
-async function exists(path: string, executable = false): Promise<boolean> {
-  try {
-    await access(path, executable ? constants.X_OK : constants.F_OK);
-    return true;
-  } catch {
-    return false;
-  }
+async function exists(path: string): Promise<boolean> {
+  return access(path, constants.F_OK).then(
+    () => true,
+    () => false,
+  );
+}
+
+async function isExecutable(path: string): Promise<boolean> {
+  return access(path, constants.X_OK).then(
+    () => true,
+    () => false,
+  );
 }
