@@ -1069,6 +1069,53 @@ describe('ThymianFormat', () => {
         }
       });
 
+      it('reports a request with a body where no request body is declared as undocumented', () => {
+        const format = new ThymianFormat();
+        const [reqId] = format.addHttpTransaction(
+          requestNode({ mediaType: '' }),
+          responseNode(200),
+          'src',
+        );
+
+        for (const contentType of ['application/json', undefined]) {
+          expect(
+            format.resolveTransaction(sent(contentType), observedResponse(200)),
+          ).toEqual({
+            kind: 'undocumented-request',
+            requestIds: [reqId],
+            documentedMediaTypes: [],
+          });
+        }
+        expect(
+          format.resolveTransaction(
+            sent('application/json', ''),
+            observedResponse(200),
+          ),
+        ).toMatchObject({ kind: 'matched', requestId: reqId });
+      });
+
+      it('matches a request with a body only to a declared request body', () => {
+        const format = new ThymianFormat();
+        format.addHttpTransaction(
+          requestNode({ mediaType: '' }),
+          responseNode(200),
+          'src',
+        );
+        const [jsonReqId] = format.addHttpTransaction(
+          requestNode({ bodyRequired: true }),
+          responseNode(200),
+          'src',
+        );
+
+        expect(
+          format.resolveTransaction(sent('text/plain'), observedResponse(415)),
+        ).toEqual({
+          kind: 'undocumented-request',
+          requestIds: [expect.any(String), jsonReqId],
+          documentedMediaTypes: ['application/json'],
+        });
+      });
+
       it('reports a request with a body but no Content-Type as undocumented', () => {
         const format = new ThymianFormat();
         const [reqId] = format.addHttpTransaction(

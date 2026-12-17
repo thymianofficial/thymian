@@ -66,6 +66,11 @@ export function unknownOperationSkip(
   );
 }
 
+/** What a specification documents, listed, or `none`. */
+export function documentedOrNone(values: (string | number)[]): string {
+  return values.length > 0 ? values.join(', ') : 'none';
+}
+
 /** A request node's method and path, without its media type: `POST /v2/clock`. */
 export function methodAndPath(operation: ThymianHttpRequest): string {
   return formatRequestSelector({ ...operation, mediaType: '' });

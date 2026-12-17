@@ -8,6 +8,7 @@ import {
 } from '@thymian/core';
 
 import {
+  documentedOrNone,
   methodAndPath,
   requestAt,
   requestMediaType,
@@ -56,8 +57,7 @@ export default httpRule(NAME)
           );
         }
 
-        // Never empty: a request node without a media type matches any request.
-        const message = `Request media type ${requestMediaType(request)} is not documented for ${methodAndPath(operation)}. Documented: ${resolution.documentedMediaTypes.join(', ')}.`;
+        const message = `Request media type ${requestMediaType(request)} is not documented for ${methodAndPath(operation)}. Documented: ${documentedOrNone(resolution.documentedMediaTypes)}.`;
 
         return [{ location, violation: { message }, findings: [] }];
       },

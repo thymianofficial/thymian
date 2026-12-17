@@ -187,14 +187,9 @@ export function thymianHttpResponseToLabel(
 /**
  * How specific a declared request media type is, as OpenAPI ranks media-type
  * ranges: an exact `type/subtype` over a subtype range (`type/*`) over the full
- * range. No media type (no request body declared) matches anything, so it
- * ranks below them all.
+ * range.
  */
 function mediaTypeSpecificity(mediaType: string): number {
-  if (!mediaType) {
-    return 0;
-  }
-
   const [type = '', subtype = ''] = mediaType.split(';')[0]?.split('/') ?? [];
 
   if (type.includes('*')) {
@@ -804,7 +799,13 @@ export class ThymianFormat {
     };
 
     for (const [id, node] of nodes) {
-      if (!node || !matchesMediaType(node, reqMediaType)) {
+      // A body where no request body is declared is undocumented: a node
+      // without a media type documents no body (ADR-0027).
+      if (
+        !node ||
+        (hasBody && !node.mediaType) ||
+        !matchesMediaType(node, reqMediaType)
+      ) {
         continue;
       }
 

@@ -163,6 +163,36 @@ describe(NAME, () => {
     ]);
   });
 
+  it('reports a body sent where no request body is declared, documenting none', async () => {
+    const format = new ThymianFormat();
+    const [requestId] = format.addHttpTransaction(
+      createHttpRequest({
+        method: 'POST',
+        path: '/v2/clock',
+        host: 'api.example.com',
+      }),
+      createHttpResponse({ statusCode: 200, mediaType: 'application/json' }),
+      'test-source',
+    );
+
+    const results = await analyze(format, [recorded('application/json')]);
+
+    expect(results).toEqual([
+      {
+        location: {
+          elementType: 'node',
+          elementId: requestId,
+          label: 'POST /v2/clock (application/json)',
+        },
+        violation: {
+          message:
+            'Request media type application/json is not documented for POST /v2/clock. Documented: none.',
+        },
+        findings: [],
+      },
+    ]);
+  });
+
   it('passes a documented request', async () => {
     const { format } = specification();
 

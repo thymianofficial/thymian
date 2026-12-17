@@ -10,6 +10,7 @@ import {
 } from '@thymian/core';
 
 import {
+  documentedOrNone,
   requestAt,
   ruleSkip,
   undocumentedRequestMessage,
@@ -17,10 +18,6 @@ import {
 } from './graph-location.js';
 
 const NAME = 'thymian/response-must-be-documented';
-
-function documentedOrNone(values: (string | number)[]): string {
-  return values.length > 0 ? values.join(', ') : 'none';
-}
 
 // eslint-disable-next-line thymian-internal/require-rule-tags -- conformance check against the API description, not a security or privacy concern
 export default httpRule(NAME)
