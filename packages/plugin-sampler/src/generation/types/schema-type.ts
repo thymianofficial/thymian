@@ -60,13 +60,36 @@ function refsToDefinitions(input: unknown): unknown {
   );
 }
 
+/** The keywords of a tuple that move into its arms, see {@link tupleToDraft07}. */
+const TUPLE_ARM_KEYWORDS = [
+  'type',
+  'items',
+  'additionalItems',
+  'minItems',
+  'maxItems',
+  'prefixItems',
+] as const;
+
+/** The siblings that are bound into an `allOf` beside a tuple's arms. */
+const ALL_OF_BOUND_SIBLINGS = ['allOf', 'anyOf', 'oneOf', '$ref'] as const;
+
 /**
  * Spells a 2020-12 tuple in the draft-07 form the emitter reads, in place:
  * `prefixItems` becomes the array form of `items`, and the 2020-12 `items`
  * (the schema for every element past the prefix) becomes `additionalItems`.
  * An absent `items` is spelled `additionalItems: true`, because
  * `json-schema-to-typescript@15` emits a closed tuple when `additionalItems`
- * is missing. An empty `prefixItems` is dropped, and `items` left as it is.
+ * is missing, and `false` when `maxItems` allows no element past the prefix.
+ * A node whose `type` is present and does not include `"array"` is left as
+ * written; an absent `type` counts as an array.
+ *
+ * When `minItems` allows a shorter tuple than the prefix, the emitter prints
+ * the lengths as a union of its own, without parentheses, so an array of such
+ * tuples, or one intersected with a sibling, comes out wrong. The lengths are
+ * therefore spelled out as `anyOf` arms, one closed tuple per allowed length up
+ * to `maxItems`, which the emitter parenthesizes. The arms take the array part
+ * of `type` with them; any other `type` member becomes one more arm. A sibling
+ * `allOf`, `anyOf`, `oneOf` or `$ref` is bound into an `allOf` with the arms.
  *
  * Known gap: example reflection pushes every element example of a tuple into
  * the rest schema rather than into its position. The union stays open, so the
@@ -79,14 +102,93 @@ function tupleToDraft07(node: Record<string, unknown>): void {
     return;
   }
 
-  delete node['prefixItems'];
+  const type = node['type'];
+  const types: unknown[] | undefined =
+    type === undefined ? undefined : Array.isArray(type) ? type : [type];
 
-  if (prefixItems.length === 0) {
+  if (types !== undefined && !types.includes('array')) {
     return;
   }
 
-  node['additionalItems'] = 'items' in node ? node['items'] : true;
-  node['items'] = prefixItems;
+  if (prefixItems.length === 0) {
+    delete node['prefixItems'];
+
+    return;
+  }
+
+  const length = prefixItems.length;
+  const rest = 'items' in node ? node['items'] : true;
+  const lo = typeof node['minItems'] === 'number' ? node['minItems'] : 0;
+  const hi = typeof node['maxItems'] === 'number' ? node['maxItems'] : Infinity;
+  const restAllowed = hi > length ? rest : false;
+
+  if (lo >= length || hi < lo) {
+    delete node['prefixItems'];
+    node['additionalItems'] = restAllowed;
+    node['items'] = prefixItems;
+
+    return;
+  }
+
+  const arms: unknown[] = [];
+
+  for (let k = lo; k <= Math.min(length, hi); k++) {
+    arms.push(
+      k < length
+        ? {
+            type: 'array',
+            items: prefixItems.slice(0, k),
+            minItems: k,
+            maxItems: k,
+          }
+        : {
+            type: 'array',
+            items: prefixItems,
+            minItems: k,
+            additionalItems: restAllowed,
+          },
+    );
+  }
+
+  const otherTypes = types?.filter((member) => member !== 'array') ?? [];
+
+  if (otherTypes.length > 0) {
+    const other: Record<string, unknown> = { ...node };
+
+    for (const keyword of [...TUPLE_ARM_KEYWORDS, ...ALL_OF_BOUND_SIBLINGS]) {
+      delete other[keyword];
+    }
+
+    other['type'] = otherTypes.length === 1 ? otherTypes[0] : otherTypes;
+    arms.push(other);
+  }
+
+  const allOf: unknown[] = [{ anyOf: arms }];
+  const existingAllOf = node['allOf'];
+
+  if (Array.isArray(existingAllOf)) {
+    allOf.push(...existingAllOf);
+  }
+
+  if ('anyOf' in node) {
+    allOf.push({ anyOf: node['anyOf'] });
+  }
+
+  if ('oneOf' in node) {
+    allOf.push({ oneOf: node['oneOf'] });
+  }
+
+  if ('$ref' in node) {
+    allOf.push({ $ref: node['$ref'] });
+  }
+
+  for (const keyword of [...TUPLE_ARM_KEYWORDS, ...ALL_OF_BOUND_SIBLINGS]) {
+    if (keyword !== 'prefixItems') {
+      delete node[keyword];
+    }
+  }
+
+  node['allOf'] = allOf;
 }
 
 /**
