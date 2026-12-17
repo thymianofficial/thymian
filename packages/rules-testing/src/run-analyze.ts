@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+
 import {
   type CapturedTrace,
   capturedTraceToString,
@@ -19,7 +21,6 @@ import {
   executionsOn,
   listExecutions,
   reportedExecutions,
-  reportedOn,
   type RuleTestExecution,
   type TransactionOf,
   transactionOfEdge,
@@ -127,74 +128,108 @@ export async function runAnalyze(
     );
   }
 
-  // The analyzer locates an execution on the transaction, not on the
-  // recording. Which recording of a transaction recorded several times an
-  // execution is about is therefore asked of each of them alone.
-  const alone = new Map<number, Analysis>();
-  for (const { transactionId } of transactions) {
-    const recordings = [...matched.keys()].filter(
-      (index) => matched[index] === transactionId,
-    );
-    if (recordings.length < 2) {
-      continue;
-    }
-
-    const analyses: Analysis[] = [];
-    for (const index of recordings) {
-      // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-      analyses.push(await analyze(underTest, format, [traffic[index]!]));
-    }
-
-    // A rule that compares recordings with each other says something else
-    // about one of them alone. What it reported on the transaction with all
-    // of them present then stands for every recording of it.
-    const reportedAlone = analyses.flatMap(({ reported }) =>
-      reportedOn(transactionId, reported, transactionOf),
-    );
-    if (
-      reportedAlone.length ===
-      reportedOn(transactionId, whole.reported, transactionOf).length
-    ) {
-      recordings.forEach((index, position) => {
-        // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-        alone.set(index, analyses[position]!);
-      });
-    }
-  }
-
   const byId = new Map(
     transactions.map((transaction) => [transaction.transactionId, transaction]),
   );
+  // Per recording, in traffic order: the transaction whose place it takes.
+  const places = matched.map((transactionId) =>
+    transactionId === undefined ? undefined : byId.get(transactionId),
+  );
+  const unrecorded = transactions.filter(
+    ({ transactionId }) => !matched.includes(transactionId),
+  );
 
-  return [
-    ...matched.flatMap((transactionId, index) => {
-      const transaction =
-        transactionId === undefined ? undefined : byId.get(transactionId);
-      if (transaction === undefined) {
-        return [];
-      }
+  // The analyzer locates an execution on a transaction or a label, not on the
+  // recording. Which recording an execution is about is therefore asked of
+  // each recording alone, a trace as a whole.
+  const alone: Analysis[] = [];
+  if (traffic.length < 2) {
+    alone.push(whole);
+  } else {
+    for (const trace of traffic) {
+      alone.push(await analyze(underTest, format, [trace]));
+    }
+  }
 
-      const { reported, isApplicable } = alone.get(index) ?? whole;
+  if (
+    sameExecutions(
+      alone.flatMap(({ reported }) => reported),
+      whole.reported,
+    )
+  ) {
+    return [
+      ...places.flatMap((transaction, index) => {
+        // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+        const { reported, isApplicable } = alone[index]!;
+        if (transaction === undefined) {
+          return [];
+        }
 
-      return executionsOn(
-        transaction,
-        reported,
-        isApplicable(transaction.transactionId) ? 'passed' : 'notApplicable',
-        transactionOf,
-      );
-    }),
-    ...transactions
-      .filter(({ transactionId }) => !matched.includes(transactionId))
-      .flatMap((transaction) =>
-        executionsOn(
-          transaction,
-          whole.reported,
-          'notApplicable',
-          transactionOf,
-        ),
+        return reported.length > 0
+          ? reported
+          : executionsOn(
+              transaction,
+              [],
+              isApplicable(transaction.transactionId)
+                ? 'passed'
+                : 'notApplicable',
+            );
+      }),
+      ...unrecorded.flatMap((transaction) =>
+        executionsOn(transaction, [], 'notApplicable'),
       ),
+      ...places.flatMap((transaction, index) =>
+        // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+        transaction === undefined ? alone[index]!.reported : [],
+      ),
+    ];
+  }
+
+  // A rule that compares recordings with each other says something else
+  // about one of them alone. What it reported with all of them present is
+  // then placed by location, and stands for every recording of a transaction.
+  return [
+    ...places.flatMap((transaction) =>
+      transaction === undefined
+        ? []
+        : executionsOn(
+            transaction,
+            whole.reported,
+            whole.isApplicable(transaction.transactionId)
+              ? 'passed'
+              : 'notApplicable',
+            transactionOf,
+          ),
+    ),
+    ...unrecorded.flatMap((transaction) =>
+      executionsOn(transaction, whole.reported, 'notApplicable', transactionOf),
+    ),
     ...executionsElsewhere(transactions, whole.reported, transactionOf),
   ];
+}
+
+/**
+ * Whether two runs reported the same executions, in any order.
+ */
+function sameExecutions(
+  some: RuleTestExecution[],
+  others: RuleTestExecution[],
+): boolean {
+  const unmatched = [...others];
+
+  return (
+    some.length === others.length &&
+    some.every((execution) => {
+      const at = unmatched.findIndex((other) =>
+        isDeepStrictEqual(execution, other),
+      );
+      if (at === -1) {
+        return false;
+      }
+      unmatched.splice(at, 1);
+      return true;
+    })
+  );
 }
 
 /**

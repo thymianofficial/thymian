@@ -564,6 +564,53 @@ describe('createRuleTester(rule).runAnalyze(format)', () => {
       expect(executions).toHaveLength(2);
     });
 
+    it('judges a recording on its own when one that matches no transaction shares its label', async () => {
+      const rule = httpRule('test/flags-bare-201-by-label')
+        .severity('error')
+        .type('analytics')
+        .rule((ctx) =>
+          ctx.validateCapturedHttpTransactions(
+            statusCode(201),
+            (pair, label) =>
+              pair.response.data.headers['location'] === undefined
+                ? [{ location: label, violation: {}, findings: [] }]
+                : [],
+          ),
+        )
+        .done();
+      const format = createThymianFormat();
+      const launchCreated = addTransaction(
+        format,
+        createPostRequest({
+          path: '/launches',
+          mediaType: 'application/json',
+          body: createObjectSchema({}, { examples: [{ name: 'Apollo 11' }] }),
+        }),
+        createCreatedResponse({
+          headers: { location: createRequiredParameter() },
+        }),
+      );
+
+      // The label does not name the request's media type, so a recording sent
+      // as text/plain matches nothing and shares the label of the one that
+      // matches.
+      const executions = await createRuleTester(rule).runAnalyze(format, {
+        traffic: [
+          recorded(format, launchCreated),
+          recorded(format, launchCreated, {
+            request: { headers: { 'content-type': 'text/plain' } },
+            response: { headers: {} },
+          }),
+        ],
+      });
+
+      expect(executions).toMatchObject([
+        { location: { elementId: launchCreated }, status: 'passed' },
+        { location: expect.stringContaining('/launches'), status: 'failed' },
+      ]);
+      expect(executions).toHaveLength(2);
+    });
+
     it('hands request overrides to the rule, so a rule about a request header is testable', async () => {
       const rule = httpRule('test/requests-are-authorized')
         .severity('error')
@@ -1201,8 +1248,8 @@ describe('createRuleTester(rule).runAnalyze(format)', () => {
 
       expect(executions).toMatchObject([
         { location: expect.stringContaining('/astronauts'), status: 'failed' },
-        { location: expect.stringContaining('/astronauts'), status: 'failed' },
         { location: expect.stringContaining('/nowhere'), status: 'failed' },
+        { location: expect.stringContaining('/astronauts'), status: 'failed' },
       ]);
       expect(executions).toHaveLength(3);
     });
