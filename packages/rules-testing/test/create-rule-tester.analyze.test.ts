@@ -1359,6 +1359,47 @@ describe('createRuleTester(rule).runAnalyze(format)', () => {
       expect(executions).toHaveLength(2);
     });
 
+    it('hands a rule that reads transactions only the hops of the role it applies to', async () => {
+      const rule = httpRule('test/flags-every-proxy-hop')
+        .severity('error')
+        .type('analytics')
+        .appliesTo('proxy')
+        .rule((ctx) =>
+          // No recording has status 0, so this flags every hop handed in.
+          ctx.validateCapturedHttpTransactions(
+            not(statusCode(0)),
+            (_pair, label) => [
+              { location: label, violation: {}, findings: [] },
+            ],
+          ),
+        )
+        .done();
+      const format = createThymianFormat();
+      const launchesListed = addTransaction(
+        format,
+        createGetRequest({ path: '/launches' }),
+        createOkResponse(),
+      );
+      const pair = recorded(format, launchesListed);
+
+      const executions = await createRuleTester(rule).runAnalyze(format, {
+        traffic: [
+          pair,
+          [
+            hop(pair, 'user-agent', 'proxy'),
+            hop(pair, 'proxy', 'origin server'),
+          ],
+        ],
+      });
+
+      expect(executions).toMatchObject([
+        { location: { elementId: launchesListed }, status: 'notApplicable' },
+        { location: expect.stringContaining('/launches'), status: 'failed' },
+        { location: expect.stringContaining('/launches'), status: 'failed' },
+      ]);
+      expect(executions).toHaveLength(3);
+    });
+
     it('places a trace that holds one hop twice by its label, under a rule that compares recordings', async () => {
       const rule = httpRule('test/flags-proxied-among-several')
         .severity('error')

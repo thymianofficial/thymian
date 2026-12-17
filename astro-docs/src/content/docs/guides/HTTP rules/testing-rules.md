@@ -439,7 +439,7 @@ The same holds for a pair you write by hand: to be recognised as a transaction o
 
 A rule that reads whole traces, speaks about an intermediary, or reacts to a part of a message that was not captured needs more than a pair. Hand it a trace instead: a list of hops, each a request and its response with what the traffic source recorded besides their data. `meta.role` names the participant that sent the message, and `meta.captureGaps` the parts of it that were not captured. The trace is stored as you write it, so the rule sees the roles and the Capture Gaps you give. Pairs and traces mix in one `traffic` list, and a trace of one hop is a trace too.
 
-This rule says that a proxy forwards the `X-Request-Id` it received. It reads whole traces, speaks only about a proxy (`.appliesTo('proxy')`), and does not judge a forwarded request whose headers were not captured. `getHeader` and `isHeaderCaptured` come from `@thymian/core`:
+This rule says that a proxy forwards the `X-Request-Id` it received. It reads whole traces, speaks only about a proxy (`.appliesTo('proxy')`), and does not judge a forwarded request whose headers were not captured. `getHeader` and `isHeaderCaptured` come from `@thymian/core`. A rule that reads whole traces is handed every trace, whatever roles it names, so it checks the role itself; `.appliesTo('proxy')` selects the hops only for the calls that read transactions, such as `validateCapturedHttpTransactions`, which is then handed only the hops a proxy sent or answered:
 
 ```typescript
 export const proxiesForwardRequestId = httpRule('demo/proxies-forward-request-id')
