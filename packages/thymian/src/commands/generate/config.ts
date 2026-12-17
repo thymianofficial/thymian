@@ -4,10 +4,10 @@ import { join, relative } from 'node:path';
 
 import {
   defaultConfig,
-  parseTrafficFlag,
   reportFlag,
   specFlag,
   ThymianBaseCommand,
+  trafficFlag,
   wrap,
 } from '@thymian/common-cli';
 import { Flags, ux } from '@thymian/common-cli/oclif';
@@ -69,13 +69,11 @@ export default class GenerateConfig extends ThymianBaseCommand<
       description:
         'Specification input in the format <type>:<location> (e.g. openapi:./petstore.yaml). Required; repeat it for several specifications.',
     }),
-    ['for-traffic']: Flags.custom<TrafficInput>({
+    ['for-traffic']: trafficFlag({
       description:
         'Traffic input in the format <type>:<location> (e.g. har:./traffic.har). Adds a traffic entry for `thymian analyze`; repeat it for several.',
-      multiple: true,
-      helpValue: 'type:location',
-      parse: async (input) => parseTrafficFlag(input),
-    })(),
+      helpGroup: undefined,
+    }),
     ['for-report']: reportFlag({
       description:
         'External report input in the format <type>:<location> (e.g. spectral:./report.json). Adds a reports entry for `thymian report convert`.',
@@ -120,7 +118,7 @@ export default class GenerateConfig extends ThymianBaseCommand<
     const config = {
       ...defaultConfig,
       specifications,
-      ...(traffic.length > 0 ? { traffic } : {}),
+      traffic,
       ...(reports.length > 0 ? { reports } : {}),
     };
 

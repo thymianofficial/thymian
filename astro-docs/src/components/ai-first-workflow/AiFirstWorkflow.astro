@@ -53,7 +53,7 @@ const capabilities: AiCapability[] = [
     icon: '🔧',
     title: 'Scaffolding for Agents',
     description:
-      'Generate configs, rules, and sample data programmatically with --no-interactive — no human prompts blocking the pipeline.',
+      'Generate configs, rules, and sample data programmatically from flags — no human prompts blocking the pipeline.',
   },
   {
     icon: '🌐',
@@ -69,8 +69,8 @@ const flowSteps: FlowStep[] = [
     icon: '🏗️',
     title: '1. AI Scaffolds',
     description: 'An LLM generates or modifies your OpenAPI spec based on requirements.',
-    command: 'thymian generate config --no-interactive',
-    aiAction: 'Creates config from detected spec',
+    command: 'thymian generate config --for-spec openapi:./openapi.yaml',
+    aiAction: 'Creates config for the spec it wrote',
   },
   {
     id: 'validate',
