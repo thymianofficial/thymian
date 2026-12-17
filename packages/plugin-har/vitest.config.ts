@@ -1,8 +1,13 @@
-import { defineConfig } from 'vitest/config';
+import { defineConfig, mergeConfig } from 'vitest/config';
 
-export default defineConfig({
-  test: {
-    include: ['test/**/*.test.ts'],
-    disableConsoleIntercept: true,
-  },
-});
+import preset from '../../vitest.preset.ts';
+
+export default mergeConfig(
+  preset,
+  defineConfig({
+    test: {
+      include: ['test/**/*.test.ts'],
+      disableConsoleIntercept: true,
+    },
+  }),
+);
