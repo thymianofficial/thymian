@@ -429,14 +429,13 @@ describe('undocumented request (node location on the first request node)', () =>
   ])(
     '$ruleName skips naming a request without a Content-Type as (none)',
     async ({ rule }) => {
-      const results = await run(rule, nodeLocation, {
-        ...request,
-        headers: {},
-      });
+      for (const headers of [{}, { 'content-type': '  ' }]) {
+        const results = await run(rule, nodeLocation, { ...request, headers });
 
-      expect(results[0]?.findings[0]?.message).toBe(
-        'Skipped: the request media type (none) is not documented for POST /v2/clock/{id}.',
-      );
+        expect(results[0]?.findings[0]?.message).toBe(
+          'Skipped: the request media type (none) is not documented for POST /v2/clock/{id}.',
+        );
+      }
     },
   );
 

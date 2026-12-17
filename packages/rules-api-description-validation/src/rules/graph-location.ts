@@ -77,17 +77,14 @@ export function methodAndPath(operation: ThymianHttpRequest): string {
 }
 
 /**
- * The Media Type a recorded request was sent with, `(none)` without a
- * `Content-Type`. A value that is no `type/subtype` is shown as sent.
+ * How a recorded request's `Content-Type` is shown: its Media Type, or the
+ * trimmed value as sent when that is no `type/subtype`; `(none)` without one.
+ * The analyzer's Undocumented Request label shows it the same way.
  */
 export function requestMediaType(request: HttpRequest): string {
   const contentType = getContentType(request.headers);
 
-  if (!contentType) {
-    return '(none)';
-  }
-
-  return normalizeMediaType(contentType) || contentType.trim();
+  return normalizeMediaType(contentType) || contentType.trim() || '(none)';
 }
 
 /** The skip message of a body or response rule on an Undocumented Request. */
