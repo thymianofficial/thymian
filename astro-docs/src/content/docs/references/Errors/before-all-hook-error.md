@@ -5,9 +5,15 @@ title: 'BeforeAllHookError'
 ## The Cause
 
 A [`beforeAll`](/references/plugins/sampler/hooks-api/#beforeallcallback) hook
-threw. Setup that failed means the run is not in the state the hooks describe, so
-the run is aborted rather than allowed to report failures against a fixture that
-was never built.
+sent a request that cannot be built as described. Usually that is a Seed whose
+body Thymian cannot sample, or whose request cannot be serialized. Anywhere else,
+such a request skips one Transaction. A `beforeAll` hook has no Transaction to
+skip, and setup that failed means the run is not in the state the hooks describe.
+So the run is aborted rather than allowed to report results against a fixture
+that was never built.
+
+Other throws from a `beforeAll` hook abort the run too, under their own names,
+such as [`HookError`](/references/errors/hook-error/).
 
 ## What to do
 

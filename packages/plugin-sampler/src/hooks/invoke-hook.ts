@@ -1,5 +1,6 @@
 import {
   type HttpTestCaseResult,
+  isUnbuildableRequestError,
   type Logger,
   ThymianBaseError,
 } from '@thymian/core';
@@ -92,11 +93,15 @@ export function attributeToHook(
     // selector is the most ordinary hook fault there is, and it ended the run.
     severity: 'warn',
     suggestions: [
-      `Raised by the ${kind} hook exported as "${entry.exportName}" from "${entry.file}".`,
+      attributionLine(kind, entry),
       ...(error.options.suggestions ?? []),
     ],
     cause: error.cause,
   });
+}
+
+function attributionLine(kind: string, entry: CollectedRegistration): string {
+  return `Raised by the ${kind} hook exported as "${entry.exportName}" from "${entry.file}".`;
 }
 
 /** What interpreting a hook's failure decided should happen next. */
@@ -154,6 +159,29 @@ export function interpretHookFailure(
   // message already names the seed and what it was answered with.
   if (controlFlow && e instanceof UndeclaredResponseError) {
     return { report: { skip: e.message } };
+  }
+
+  // A `beforeAll` hook has no Transaction to skip. Keeping the name of a
+  // request that cannot be built would let core's predicate turn the broken
+  // setup into a skip of every Transaction, and a green run (ADR-0024). The
+  // new name no longer matches, so the run is aborted.
+  if (
+    kind === 'beforeAll' &&
+    e instanceof ThymianBaseError &&
+    isUnbuildableRequestError(e)
+  ) {
+    return {
+      rethrow: new ThymianBaseError(e.message, {
+        name: 'BeforeAllHookError',
+        ref: 'https://thymian.dev/references/errors/before-all-hook-error/',
+        severity: 'warn',
+        suggestions: [
+          attributionLine(kind, entry),
+          ...(e.options.suggestions ?? []),
+        ],
+        cause: e,
+      }),
+    };
   }
 
   if (e instanceof ThymianBaseError) {

@@ -216,6 +216,66 @@ export const seed = beforeEach(${JSON.stringify(LAUNCHES)}, async (request, ctx,
     expect(harness.dispatched).toEqual([]);
   });
 
+  it('aborts the run as BeforeAllHookError when a beforeAll seed targets such a transaction', async () => {
+    const harness = await sampler();
+    const format = formatWith('multipart/form-data');
+
+    await harness.writeHook(
+      'setup.ts',
+      `import { beforeAll } from '@thymian/hooks';
+
+export const setup = beforeAll(async (utils) => {
+  await utils.request(${JSON.stringify(MULTIPART)});
+});
+`,
+    );
+
+    await harness.loadFormat(format);
+
+    const launches = format
+      .getThymianHttpTransactions()
+      .find(
+        (t) => t.thymianReq.path === '/launches',
+      ) as TestableThymianHttpTransaction;
+    const test = httpTest('setup', (transactions) =>
+      transactions.pipe(
+        filterHttpTransactions(
+          (_req, reqId) => reqId === launches.thymianReqId,
+          (_res, resId) => resId === launches.thymianResId,
+        ),
+        mapToTestCase(),
+        generateRequests(),
+        runRequests({ checkResponse: false }),
+      ),
+    );
+
+    const outcome = await test(
+      createContext(format, new NoopLogger(), harness.emitter),
+    ).then(
+      (result) => ({ result }),
+      (error: unknown) => ({ error }),
+    );
+
+    // Nothing is skipped: the run rejects rather than reporting cases.
+    expect(outcome).not.toHaveProperty('result');
+
+    const error = (outcome as { error: ThymianBaseError }).error;
+
+    expect(error).toBeInstanceOf(ThymianBaseError);
+    expect(error.name).toBe('BeforeAllHookError');
+    expect(error.message).toMatch(
+      `The seed "${MULTIPART}" cannot be sent: Thymian cannot sample a request body of type multipart/form-data yet`,
+    );
+    expect(error.options.suggestions?.[0]).toMatch(
+      /Raised by the beforeAll hook exported as "setup" from ".*setup\.ts"/,
+    );
+    expect((error.cause as ThymianBaseError).name).toBe(
+      'UnsupportedContentTypeError',
+    );
+    expect(isUnbuildableRequestError(error)).toBe(false);
+    expect(harness.dispatched).toEqual([]);
+  });
+
   describe('declared without a schema', () => {
     function schemalessFormat(method: string, bodyRequired: boolean) {
       return createThymianFormatWithTransactions([
