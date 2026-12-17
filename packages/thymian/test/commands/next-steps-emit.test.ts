@@ -178,13 +178,7 @@ describe('an evaluation, on BaseCliRunCommand', () => {
 
 describe('any other command, on ThymianBaseCommand', () => {
   it('emits succeeded when the run ends without error', async () => {
-    const argv = [
-      '--no-interactive',
-      '--cwd',
-      tmpDir,
-      '--for-spec',
-      'openapi:./api.yaml',
-    ];
+    const argv = ['--cwd', tmpDir, '--for-spec', 'openapi:./api.yaml'];
 
     const result = await run(GenerateConfig, argv);
 
@@ -194,7 +188,6 @@ describe('any other command, on ThymianBaseCommand', () => {
         commandId: 'generate:config',
         outcome: 'succeeded',
         flags: {
-          interactive: false,
           cwd: tmpDir,
           'for-spec': [{ type: 'openapi', location: './api.yaml' }],
         },
@@ -204,7 +197,6 @@ describe('any other command, on ThymianBaseCommand', () => {
 
   it('emits nothing with --no-guidance', async () => {
     const result = await run(GenerateConfig, [
-      '--no-interactive',
       '--no-guidance',
       '--cwd',
       tmpDir,
@@ -220,9 +212,10 @@ describe('any other command, on ThymianBaseCommand', () => {
     writeFileSync(join(tmpDir, 'taken.yaml'), 'plugins: {}\n');
 
     const result = await run(GenerateConfig, [
-      '--no-interactive',
       '--cwd',
       tmpDir,
+      '--for-spec',
+      'openapi:./api.yaml',
       '--output',
       'taken.yaml',
     ]);
@@ -239,9 +232,10 @@ describe('any other command, on ThymianBaseCommand', () => {
   it('keeps exit code and output when the listener throws', async () => {
     writeFileSync(join(tmpDir, 'taken.yaml'), 'plugins: {}\n');
     const argv = [
-      '--no-interactive',
       '--cwd',
       tmpDir,
+      '--for-spec',
+      'openapi:./api.yaml',
       '--output',
       'taken.yaml',
     ];

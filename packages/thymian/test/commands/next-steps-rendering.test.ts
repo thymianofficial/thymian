@@ -382,7 +382,6 @@ describe('a throwing listener', () => {
 describe('the commands on ThymianBaseCommand', () => {
   it('generate config prints its Next Steps', async () => {
     const { stderr, error } = await run(GenerateConfig, [
-      '--no-interactive',
       '--cwd',
       tmpDir,
       '--for-spec',

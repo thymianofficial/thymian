@@ -41,14 +41,10 @@ This is the fastest onboarding path. It lets you validate one API immediately wi
 If you want to keep that setup for future runs, generate a reusable config afterward:
 
 ```bash
-npx thymian generate config
+npx thymian generate config --for-spec openapi:openapi.yaml
 ```
 
-This command will:
-
-1. Detect your OpenAPI specification file
-2. Let you choose which file to use when multiple specs are found
-3. Create a `thymian.config.yaml` configuration file in your project
+This command creates a `thymian.config.yaml` configuration file in your project for the specification you pass. Repeat `--for-spec` for several specifications, and add `--for-traffic har:<file>` or `--for-report spectral:<file>` to configure recorded traffic or an external report. It asks nothing, and it refuses to overwrite an existing config unless you add `--force`.
 
 ### Understanding the Configuration File
 

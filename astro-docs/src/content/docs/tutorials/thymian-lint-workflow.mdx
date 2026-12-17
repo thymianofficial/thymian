@@ -76,10 +76,10 @@ This edit-and-rerun loop is the main `lint` workflow. It helps you improve the A
 
 ### Step 4: Save your setup for repeated use
 
-Once the command works for your project, generate a reusable config:
+Once the command works for your project, generate a reusable config for the same specification:
 
 ```bash
-npx thymian generate config
+npx thymian generate config --for-spec openapi:openapi.yaml
 ```
 
 If you already have a Thymian config file, you can also run the command with `-c` and point to that config explicitly:
