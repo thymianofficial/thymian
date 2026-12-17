@@ -6,6 +6,7 @@ import {
   type HttpTestCaseResult,
   type HttpTestHooks,
   isTestableTransaction,
+  isUnbuildableRequestError,
   type Logger,
   serializeRequest,
   ThymianBaseError,
@@ -13,7 +14,6 @@ import {
   type ThymianHttpTransaction,
 } from '@thymian/core';
 
-import { isUnsupportedContentTypeError } from '../generation/unsampled-body.js';
 import type { Selector } from '../selectors/selector.js';
 import { defaultResponseSeedError } from '../selectors/selector-errors.js';
 import { TransactionCatalog } from '../selectors/transaction-catalog.js';
@@ -372,9 +372,8 @@ export class HookRunner {
    *
    * A seed whose body the sampler cannot generate raises the same
    * `UnsupportedContentTypeError` the run would, so the calling Transaction is
-   * skipped rather than errored (ADR-0024). Its message gains the seed's
-   * Selector: every surface names the *calling* Transaction, and "this
-   * selector" would otherwise point at the wrong one.
+   * skipped rather than errored (ADR-0024), and the reason names the seed
+   * ({@link seedCannotBeSent}).
    */
   private async sampleSeed(
     selector: Selector,
@@ -383,14 +382,7 @@ export class HookRunner {
     try {
       return await this.ports.sampleRequest(transaction);
     } catch (e) {
-      if (isUnsupportedContentTypeError(e)) {
-        throw new ThymianBaseError(
-          `The seed "${selector}" cannot be sent: ${e.message}`,
-          { ...e.options, name: e.name },
-        );
-      }
-
-      throw e;
+      throw seedCannotBeSent(selector, e);
     }
   }
 
@@ -484,10 +476,17 @@ export class HookRunner {
       results.push(...authorized.testResults);
     }
 
-    const request = serializeRequest({
-      requestTemplate: template,
-      source: transaction,
-    });
+    let request: HttpRequest;
+
+    try {
+      request = serializeRequest({
+        requestTemplate: template,
+        source: transaction,
+      });
+    } catch (e) {
+      throw seedCannotBeSent(selector, e);
+    }
+
     const response = await this.ports.dispatch(request);
 
     if (runHooks) {
@@ -591,4 +590,22 @@ function mediaTypeOf(response: HttpResponse): string {
   const contentType = getContentType(response.headers);
 
   return (contentType.split(';')[0] ?? '').trim().toLowerCase();
+}
+
+/**
+ * What a seed that cannot be built raises: the same error, its name kept so
+ * core still skips the calling Transaction (ADR-0024), with the seed's
+ * Selector in front of the reason. Every surface names the *calling*
+ * Transaction, and without the prefix the reason would point at the wrong one.
+ * Anything else is handed back unchanged.
+ */
+function seedCannotBeSent(selector: Selector, e: unknown): unknown {
+  if (!(e instanceof ThymianBaseError) || !isUnbuildableRequestError(e)) {
+    return e;
+  }
+
+  return new ThymianBaseError(
+    `The seed "${selector}" cannot be sent: ${e.message}`,
+    { ...e.options, name: e.name },
+  );
 }

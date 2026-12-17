@@ -301,6 +301,34 @@ export const seed = beforeEach(${JSON.stringify(GET_LAUNCH)}, async (request, ct
         harness.beforeRequest(transactionIdOf(GET_LAUNCH), FIXTURE),
       ).rejects.toThrowError(/No transaction matches the selector/);
     });
+
+    it('names the seed when its request cannot be serialized, keeping the error name', async () => {
+      const harness = await sampler();
+
+      await harness.writeHook(
+        'seed.ts',
+        `import { beforeEach } from '@thymian/hooks';
+
+export const seed = beforeEach(${JSON.stringify(CREATE_LAUNCH)}, async (request, ctx, utils) => {
+  await utils.request(${JSON.stringify(GET_LAUNCH)}, { runHooks: false });
+});
+`,
+      );
+
+      await harness.loadFormat(FIXTURE);
+
+      const error = await harness
+        .beforeRequest(transactionIdOf(CREATE_LAUNCH), FIXTURE)
+        .catch((e: unknown) => e);
+
+      expect((error as Error).name).toBe('RequestSerializationError');
+      expect((error as Error).message).toMatch(
+        new RegExp(
+          `^The seed "${GET_LAUNCH.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}" cannot be sent: `,
+        ),
+      );
+      expect(harness.dispatched).toEqual([]);
+    });
   });
 
   describe('the cycle guard', () => {

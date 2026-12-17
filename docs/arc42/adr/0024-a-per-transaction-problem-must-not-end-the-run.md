@@ -216,9 +216,10 @@ predicate accepts `RequestSerializationError` and
 
 Guarding the hook calls in `runRequests` also catches a Seed whose own request
 cannot be serialized, such as one with a missing path parameter, because the
-sampler keeps the error's name when it attributes it to the hook. In
-`thymian test` such a Seed used to end the rule's run as a `TestLinterError`.
-It now skips the calling case, as `sampler check` already did.
+sampler keeps the error's name when it attributes it to the hook, and the reason
+names the Seed. In `thymian test` such a Seed used to end the rule's run as a
+`TestLinterError`. It now skips the calling case, as `sampler check` already
+did.
 
 `beforeAll` is the exception. Its hooks run once, before the first request, and
 have no Transaction to skip. A request one of them sends that cannot be built as
