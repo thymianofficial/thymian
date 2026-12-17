@@ -2,6 +2,9 @@ import { fileURLToPath } from 'node:url';
 
 import { Config } from '@oclif/core';
 
+/** The `thymian` package root, whose `package.json` declares its commands and hooks. */
+const thymianRoot = fileURLToPath(new URL('../../', import.meta.url));
+
 /**
  * Load the oclif config once, to be passed to every `Command.run(argv, config)`
  * in a test file.
@@ -22,5 +25,17 @@ export function loadOclifConfig(): Promise<Config> {
  * Thymian command would drop out as not loaded.
  */
 export function loadThymianOclifConfig(): Promise<Config> {
-  return Config.load(fileURLToPath(new URL('../../', import.meta.url)));
+  return Config.load(thymianRoot);
+}
+
+/**
+ * Load the oclif config of the `thymian` package with `plugins` added as core
+ * plugins, as `bin/run.js` adds the configured Thymian plugins, so their
+ * hooks run.
+ */
+export function loadOclifConfigWithPlugins(plugins: string[]): Promise<Config> {
+  return Config.load({
+    root: thymianRoot,
+    pluginAdditions: { core: plugins, path: thymianRoot },
+  });
 }
