@@ -437,5 +437,32 @@ describe('init (integration)', () => {
       expect(error?.message).toContain('non-interactive');
       expect(existsSync(join(dir, 'thymian.config.yaml'))).toBe(false);
     });
+
+    it('fails clearly, naming the plugin, when a plugin prompts without runPrompts and without a TTY', async () => {
+      installPlugins({
+        rude: {
+          discover: async () => [
+            {
+              plugin: 'rude',
+              kind: 'har',
+              location: 'x.har',
+              description: 'HAR file',
+            },
+          ],
+          afterWrite: async () => {
+            await prompts.confirm({ message: 'Go on?' });
+            return { suggestions: [], filesWritten: [] };
+          },
+        },
+      });
+      const dir = project({ 'openapi.yaml': PETSTORE });
+
+      const { error } = await run(dir);
+
+      expect(exitCode(error)).toBe(1);
+      expect(error?.message).toContain('afterWrite phase of rude');
+      expect(error?.message).toContain('Go on?');
+      expect(error?.message).toContain('not a TTY');
+    });
   });
 });

@@ -6,6 +6,7 @@ import {
   defaultConfig,
   type Discovery,
   type InitSuggestion,
+  refusePrompts,
   ThymianBaseCommand,
   type ThymianConfig,
   type ThymianInitConfigureResult,
@@ -54,6 +55,10 @@ export default class Init extends ThymianBaseCommand<typeof Init> {
   public async run(): Promise<void> {
     const { cwd } = this.flags;
     const interactive = process.stdin.isTTY === true;
+    // Without a TTY, any prompt a plugin opens fails, through runPrompts or not.
+    if (!interactive) {
+      refusePrompts(true, this.id, 'no-tty');
+    }
     const plugins = await this.initPlugins();
 
     // 1. Discover, in every installed plugin.

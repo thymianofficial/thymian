@@ -68,7 +68,9 @@ The alternative was rejected:
 
 - A plugin can ask whatever it likes in an interactive run, so the length and quality of the
   setup depend on plugins `thymian` does not review.
-- A plugin that prompts outside `runPrompts` bypasses the non-interactive guard.
+- A plugin that prompts outside `runPrompts` gets no named error from the helper. `init`
+  therefore also refuses every prompt for the rest of a run without a TTY, and names the
+  plugin whose phase failed.
 
 **Neutral:**
 
