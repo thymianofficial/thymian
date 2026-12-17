@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import {
   type CapturedTrace,
   capturedTraceToString,
+  type CapturedTransaction,
   httpTransactionToLabel,
   isDefaultResponse,
   NoopLogger,
@@ -51,11 +52,13 @@ const applicabilityCalls: ApplicabilityCalls = {
 
 /**
  * What the analyzer said about one body of traffic: the executions it
- * reported, and whether the rule applies to a transaction as recorded there.
+ * reported, whether the rule applies to a transaction as recorded there, and
+ * whether it applies to anything recorded there.
  */
 type Analysis = {
   reported: RuleTestExecution[];
   isApplicable(transactionId: string): boolean;
+  appliesToAnything: boolean;
 };
 
 /**
@@ -95,8 +98,12 @@ export async function runAnalyze(
       .filter(({ thymianRes }) => !isDefaultResponse(thymianRes))
       .map(({ transactionId }) => recorded(format, transactionId))
   ).map(asTrace);
-  // Per recording, in traffic order: the id of the transaction it matches.
-  const matched = traffic.map((trace) => matchedTransaction(format, trace));
+  // Per recording, in traffic order: the id of the transaction each hop
+  // matches. A recording is of the transaction its first hop matches.
+  const hopsMatched = traffic.map((trace) =>
+    trace.map((hop) => matchedTransaction(format, hop)),
+  );
+  const matched = hopsMatched.map(([first]) => first);
   // The analyzer locates what a rule returns about a recording on its label,
   // or on the label of one of its hops: such an execution is about the
   // transaction the recording matched.
@@ -160,7 +167,7 @@ export async function runAnalyze(
     return [
       ...places.flatMap((transaction, index) => {
         // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-        const { reported, isApplicable } = alone[index]!;
+        const { reported, appliesToAnything } = alone[index]!;
         if (transaction === undefined) {
           return [];
         }
@@ -170,9 +177,7 @@ export async function runAnalyze(
           : executionsOn(
               transaction,
               [],
-              isApplicable(transaction.transactionId)
-                ? 'passed'
-                : 'notApplicable',
+              appliesToAnything ? 'passed' : 'notApplicable',
             );
       }),
       ...unrecorded.flatMap((transaction) =>
@@ -189,13 +194,18 @@ export async function runAnalyze(
   // about one of them alone. What it reported with all of them present is
   // then placed by location, and stands for every recording of a transaction.
   return [
-    ...places.flatMap((transaction) =>
+    ...places.flatMap((transaction, index) =>
       transaction === undefined
         ? []
         : executionsOn(
             transaction,
             whole.reported,
-            whole.isApplicable(transaction.transactionId)
+            // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+            hopsMatched[index]!.some(
+              (transactionId) =>
+                transactionId !== undefined &&
+                whole.isApplicable(transactionId),
+            )
               ? 'passed'
               : 'notApplicable',
             transactionOf,
@@ -285,6 +295,7 @@ async function analyze(
     return {
       reported: reportedExecutions(result, underTest, format, 'analyze'),
       isApplicable: (transactionId) => applicable?.has(transactionId) ?? true,
+      appliesToAnything: applicable === undefined || applicable.size > 0,
     };
   } finally {
     await repository.close();
@@ -356,20 +367,16 @@ function transactionOfEachLabel(
 }
 
 /**
- * The id of the transaction the analyzer recognises in the trace's first hop,
- * the request as the client sent it. None when it matches no transaction or
- * more than one, or cannot be asked of the format at all, as for an origin
- * that is no URL.
+ * The id of the transaction the analyzer recognises in a hop. None when it
+ * matches no transaction or more than one, or cannot be asked of the format
+ * at all, as for an origin that is no URL.
  */
 function matchedTransaction(
   format: ThymianFormat,
-  [first]: CapturedTrace,
+  { request, response }: CapturedTransaction,
 ): string | undefined {
-  // `runAnalyze` has already refused a trace without hops.
   try {
-    return first === undefined
-      ? undefined
-      : format.matchTransaction(first.request.data, first.response.data)?.[0];
+    return format.matchTransaction(request.data, response.data)?.[0];
   } catch {
     return undefined;
   }
