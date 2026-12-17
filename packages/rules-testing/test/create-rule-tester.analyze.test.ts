@@ -1417,6 +1417,81 @@ describe('createRuleTester(rule).runAnalyze(format)', () => {
       ]);
       expect(executions).toHaveLength(2);
     });
+
+    it("lists an execution on the transaction a later hop matches in the trace's place, and that transaction notApplicable", async () => {
+      const format = createThymianFormat();
+      const launchesListed = addTransaction(
+        format,
+        createGetRequest({ path: '/launches' }),
+        createOkResponse(),
+      );
+      const astronautCreated = addTransaction(
+        format,
+        createPostRequest({ path: '/astronauts' }),
+        createCreatedResponse({
+          headers: { location: createRequiredParameter() },
+        }),
+      );
+
+      const executions = await createRuleTester(
+        createdResponsesHaveLocation,
+      ).runAnalyze(format, {
+        traffic: [
+          [
+            hop(recorded(format, launchesListed), 'user-agent', 'proxy'),
+            hop(
+              recorded(format, astronautCreated, { response: { headers: {} } }),
+              'proxy',
+              'origin server',
+            ),
+          ],
+        ],
+      });
+
+      expect(executions).toMatchObject([
+        { location: { elementId: astronautCreated }, status: 'failed' },
+        { location: { elementId: astronautCreated }, status: 'notApplicable' },
+      ]);
+      expect(executions).toHaveLength(2);
+    });
+
+    it('keeps a recorded pair passed when a later hop of a trace records its transaction badly', async () => {
+      const format = createThymianFormat();
+      const launchesListed = addTransaction(
+        format,
+        createGetRequest({ path: '/launches' }),
+        createOkResponse(),
+      );
+      const astronautCreated = addTransaction(
+        format,
+        createPostRequest({ path: '/astronauts' }),
+        createCreatedResponse({
+          headers: { location: createRequiredParameter() },
+        }),
+      );
+
+      const executions = await createRuleTester(
+        createdResponsesHaveLocation,
+      ).runAnalyze(format, {
+        traffic: [
+          recorded(format, astronautCreated),
+          [
+            hop(recorded(format, launchesListed), 'user-agent', 'proxy'),
+            hop(
+              recorded(format, astronautCreated, { response: { headers: {} } }),
+              'proxy',
+              'origin server',
+            ),
+          ],
+        ],
+      });
+
+      expect(executions).toMatchObject([
+        { location: { elementId: astronautCreated }, status: 'passed' },
+        { location: { elementId: astronautCreated }, status: 'failed' },
+      ]);
+      expect(executions).toHaveLength(2);
+    });
   });
 
   it("lists an execution the rule locates on a recording's label in the place of the transaction recorded", async () => {
