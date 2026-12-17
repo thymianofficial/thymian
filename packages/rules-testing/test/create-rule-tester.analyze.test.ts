@@ -1492,6 +1492,45 @@ describe('createRuleTester(rule).runAnalyze(format)', () => {
       ]);
       expect(executions).toHaveLength(2);
     });
+
+    it('leaves the recordings of a transaction as judged alone when a trace adds a later hop of it', async () => {
+      const format = createThymianFormat();
+      const launchCreated = addTransaction(
+        format,
+        createPostRequest({ path: '/launches' }),
+        createCreatedResponse({
+          headers: { location: createRequiredParameter() },
+        }),
+      );
+      const launchesListed = addTransaction(
+        format,
+        createGetRequest({ path: '/launches' }),
+        createOkResponse(),
+      );
+      const bare = recorded(format, launchCreated, {
+        response: { headers: {} },
+      });
+
+      const executions = await createRuleTester(
+        createdResponsesHaveLocation,
+      ).runAnalyze(format, {
+        traffic: [
+          recorded(format, launchCreated),
+          bare,
+          [
+            hop(recorded(format, launchesListed), 'user-agent', 'proxy'),
+            hop(bare, 'proxy', 'origin server'),
+          ],
+        ],
+      });
+
+      expect(executions).toMatchObject([
+        { location: { elementId: launchCreated }, status: 'passed' },
+        { location: { elementId: launchCreated }, status: 'failed' },
+        { location: { elementId: launchCreated }, status: 'failed' },
+      ]);
+      expect(executions).toHaveLength(3);
+    });
   });
 
   it("lists an execution the rule locates on a recording's label in the place of the transaction recorded", async () => {
