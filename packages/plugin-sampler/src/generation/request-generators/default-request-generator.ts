@@ -11,6 +11,7 @@ import type {
 import type { ContentSourceGenerator } from '../content-source-generator.js';
 import {
   isUnsupportedContentTypeError,
+  schemalessBodyReason,
   unsampledBodyReason,
 } from '../unsampled-body.js';
 
@@ -37,8 +38,16 @@ export class DefaultRequestGenerator {
       cookies: await this.generateCookies(),
     };
 
-    if (this.shouldGenerateBody() && this.transaction.thymianReq.body) {
+    if (this.shouldGenerateBody()) {
       const { mediaType, body } = this.transaction.thymianReq;
+
+      // A declared body without a schema leaves nothing to sample from, so it
+      // is unsampled whatever its media type, rather than sent empty.
+      if (!body) {
+        requestSample.unsampledBody = schemalessBodyReason(mediaType);
+
+        return requestSample;
+      }
 
       // Left out and remembered rather than raised: a body no strategy can
       // generate is one Transaction's problem, and raising it here ended the
@@ -66,7 +75,7 @@ export class DefaultRequestGenerator {
     const methodsWithBody = ['POST', 'PUT', 'PATCH'];
 
     return (
-      !!thymianReq.body &&
+      thymianReq.mediaType !== '' &&
       (thymianReq.bodyRequired ||
         methodsWithBody.some((m) => thymianReq.method.toUpperCase() === m))
     );
@@ -94,7 +103,7 @@ export class DefaultRequestGenerator {
 
     const { mediaType } = this.transaction.thymianReq;
 
-    if (this.transaction.thymianReq.mediaType && this.shouldGenerateBody()) {
+    if (this.shouldGenerateBody()) {
       headers['content-type'] = {
         $content: mediaType,
       };

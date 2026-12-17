@@ -189,6 +189,15 @@ broken a fifth time. The fix is the same move:
   naming the media type and the hook that would lift the limit. An optional
   body is treated the same way: sent without its body, the request would no
   longer be the Operation its `Selector` names.
+- **A declared body without a schema is the same case.** Thymian has nothing to
+  sample it from, whatever its media type, `application/json` included. The
+  reason says the body declares no schema rather than that its media type is
+  unsupported, and the error keeps its name, so core needs no second one. This
+  knowingly moves schemaless JSON bodies from sent empty, where they could pass,
+  to skipped. It also covers an OAS 3.0 `application/octet-stream` body
+  described as `{type: string, format: binary}`, whose schema the upgrade to 3.1
+  removes. A media-type `example` given without a schema is not sampled from
+  either.
 - **The error is a skip, never the end of the run.** `thymian test` records the
   case as skipped with an `invalid-transaction` result, `sampler check` gives the
   Transaction the `skipped` Outcome, and a Seed aimed at such a Transaction skips
@@ -243,8 +252,8 @@ to be added to that predicate, or it will end the run again.
 
 ## Status History
 
-| Date       | Status   | Notes                                                                                                                                                                                                                                                                                                                                     |
-| ---------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-09-04 | Accepted | The honest response union and the four-outcome check model; two further core changes, both to stop a run ending early                                                                                                                                                                                                                     |
-| 2026-09-16 | Accepted | Recorded the classification rule the four instances share; the request dispatcher's transport errors now raise at `severity: 'warn'` (a third instance of the pattern, in `@thymian/plugin-request-dispatcher`); declared 3xx/5xx Transactions surface as `skipped` instead of being dropped from `sampler check`'s totals.               |
-| 2026-11-30 | Accepted | A request body the sampler cannot generate skips its Transaction instead of ending the run (#826); a third core change: `generateRequests` and `runRequests` skip a request that cannot be built as described, a Seed's from a hook included, through one helper over a predicate that knows the sampler's `UnsupportedContentTypeError`. |
+| Date       | Status   | Notes                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ---------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-09-04 | Accepted | The honest response union and the four-outcome check model; two further core changes, both to stop a run ending early                                                                                                                                                                                                                                                                                       |
+| 2026-09-16 | Accepted | Recorded the classification rule the four instances share; the request dispatcher's transport errors now raise at `severity: 'warn'` (a third instance of the pattern, in `@thymian/plugin-request-dispatcher`); declared 3xx/5xx Transactions surface as `skipped` instead of being dropped from `sampler check`'s totals.                                                                                 |
+| 2026-11-30 | Accepted | A request body the sampler cannot generate skips its Transaction instead of ending the run (#826); a third core change: `generateRequests` and `runRequests` skip a request that cannot be built as described, a Seed's from a hook included, through one helper over a predicate that knows the sampler's `UnsupportedContentTypeError`. A declared body without a schema is unsampled too, JSON included. |

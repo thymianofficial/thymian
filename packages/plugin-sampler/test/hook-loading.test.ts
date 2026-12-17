@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import {
   createHttpRequest,
   createHttpResponse,
+  createObjectSchema,
   createOkResponse,
   createThymianFormatWithTransactions,
 } from '@thymian/core-testing';
@@ -41,6 +42,7 @@ describe('hook loading', () => {
         method: 'POST',
         path: '/astronauts',
         mediaType: 'application/json',
+        body: createObjectSchema(),
       }),
       createHttpResponse({ statusCode: 201 }),
     ],

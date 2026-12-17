@@ -17,6 +17,13 @@ Thymian supports common content types out of the box:
 `multipart/*`, `application/x-www-form-urlencoded` and
 `application/octet-stream` request bodies are not generated yet.
 
+A request body declared **without a schema** raises this error too, whatever its
+media type, `application/json` included: Thymian has nothing to sample it from.
+The message then says the body declares no schema. An `example` given without a
+schema is not used. An OpenAPI 3.0 `application/octet-stream` body described as
+`{type: string, format: binary}` is one of these, because upgrading the
+description to OpenAPI 3.1 removes that schema.
+
 For a **request body**, this is not a defect of your API and it does not end the
 run. The sampler builds the rest of the request without the body. If nothing
 supplies one, the Transaction is `skipped` in `thymian test` and in

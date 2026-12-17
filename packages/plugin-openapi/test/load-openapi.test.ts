@@ -461,6 +461,51 @@ describe('load-openapi', () => {
       ).toBe(true);
     });
 
+    // The upgrade to 3.1 rewrites a 3.0 binary octet-stream schema to an empty
+    // media type object, so the request node carries no schema and the sampler
+    // treats the body as unsampled rather than sending it empty.
+    it('gives an OAS 3.0 binary octet-stream body a request node without a schema', async () => {
+      const { document } = await loadAndUpgrade(
+        JSON.stringify({
+          openapi: '3.0.3',
+          info: { title: 'uploads', version: '1' },
+          paths: {
+            '/uploads': {
+              post: {
+                operationId: 'upload',
+                requestBody: {
+                  required: true,
+                  content: {
+                    'application/octet-stream': {
+                      schema: { type: 'string', format: 'binary' },
+                    },
+                  },
+                },
+                responses: { '201': { description: 'created' } },
+              },
+            },
+          },
+        }),
+        process.cwd(),
+        new NoopLogger(),
+      );
+
+      const format = await openapiToThymianFormat(document, {
+        filter: constant(true),
+        serverInfo: {
+          basePath: '',
+          port: 8080,
+          host: 'localhost',
+          protocol: 'http',
+        },
+      });
+
+      const [request] = format.getThymianHttpRequests();
+
+      expect(request?.mediaType).toBe('application/octet-stream');
+      expect(request?.body).toBeUndefined();
+    });
+
     it('locates an operation defined in a file referenced from a path item', async () => {
       const format = await splitSpecFormat();
 

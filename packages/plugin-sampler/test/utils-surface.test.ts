@@ -2,7 +2,11 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { ThymianFormat } from '@thymian/core';
-import { createHttpRequest, createHttpResponse } from '@thymian/core-testing';
+import {
+  createHttpRequest,
+  createHttpResponse,
+  createObjectSchema,
+} from '@thymian/core-testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { type SamplerHarness, startSampler } from './plugin-harness.js';
@@ -38,6 +42,7 @@ describe('the utils surface', () => {
         method: 'POST',
         path: '/launches',
         mediaType: 'application/json',
+        body: createObjectSchema(),
       }),
       createHttpResponse({ statusCode: 201 }),
       'test-source',
