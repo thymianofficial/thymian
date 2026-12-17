@@ -1,0 +1,74 @@
+{
+  "type": "object",
+  "required": ["steps"],
+  "properties": {
+    "steps": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "object",
+            "required": ["phase", "kind", "command", "why"],
+            "properties": {
+              "phase": {
+                "anyOf": [
+                  { "type": "string", "const": "set-up" },
+                  { "type": "string", "const": "evaluate" },
+                  { "type": "string", "const": "understand" },
+                  { "type": "string", "const": "tailor" },
+                  { "type": "string", "const": "report" }
+                ],
+                "description": "The Phase of the Journey the step belongs to."
+              },
+              "kind": { "type": "string", "const": "command" },
+              "command": {
+                "type": "string",
+                "description": "The command line as printed: passed flags carried over, placeholders such as <url> kept."
+              },
+              "why": { "type": "string", "description": "A few words on why." }
+            }
+          },
+          {
+            "type": "object",
+            "required": ["phase", "kind", "text", "url"],
+            "properties": {
+              "phase": {
+                "anyOf": [
+                  { "type": "string", "const": "set-up" },
+                  { "type": "string", "const": "evaluate" },
+                  { "type": "string", "const": "understand" },
+                  { "type": "string", "const": "tailor" },
+                  { "type": "string", "const": "report" }
+                ],
+                "description": "The Phase of the Journey the step belongs to."
+              },
+              "kind": { "type": "string", "const": "manual" },
+              "text": {
+                "type": "string",
+                "description": "The step to take outside Thymian, as one sentence."
+              },
+              "url": {
+                "type": "string",
+                "description": "The docs page that explains it."
+              }
+            }
+          }
+        ]
+      },
+      "description": "Every Next Step from Start that applies, in Phase order, then Step order."
+    },
+    "feedback": {
+      "type": "object",
+      "required": ["command", "why"],
+      "properties": {
+        "command": {
+          "type": "string",
+          "description": "The command line as printed: passed flags carried over, placeholders such as <url> kept."
+        },
+        "why": { "type": "string", "description": "A few words on why." }
+      },
+      "description": "Reporting a recent error. Only present when the last command failed recently."
+    }
+  },
+  "title": "thymian next --json"
+}

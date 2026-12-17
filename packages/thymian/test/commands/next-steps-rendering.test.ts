@@ -188,29 +188,12 @@ describe('the cap', () => {
   );
 
   it('cuts the list at 3, without a pointer, when next is not loaded', async () => {
-    answer(...five);
-
-    const { stderr } = await run(ReportMerge, MERGE_ARGV);
-
-    expect(nextStepsOf(stderr)).toEqual([
-      'Next steps:',
-      '  thymian lint — why lint',
-      '  thymian test — why test',
-      '  thymian analyze — why analyze',
-    ]);
-  });
-
-  it('points to thymian next on a 4th line when more apply and next is loaded', async () => {
     const findCommand = Config.prototype.findCommand;
     // On the prototype, because `Command.run` loads a fresh Config.
     const spy = vi
       .spyOn(Config.prototype, 'findCommand')
       .mockImplementation(function (this: Config, id, opts) {
-        return id === 'next'
-          ? ({ id: 'next', flags: {} } as unknown as ReturnType<
-              Config['findCommand']
-            >)
-          : findCommand.call(this, id, opts);
+        return id === 'next' ? undefined : findCommand.call(this, id, opts);
       });
     answer(...five);
 
@@ -222,11 +205,24 @@ describe('the cap', () => {
         '  thymian lint — why lint',
         '  thymian test — why test',
         '  thymian analyze — why analyze',
-        '  thymian next — see every Next Step',
       ]);
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it('points to thymian next on a 4th line when more apply and next is loaded', async () => {
+    answer(...five);
+
+    const { stderr } = await run(ReportMerge, MERGE_ARGV);
+
+    expect(nextStepsOf(stderr)).toEqual([
+      'Next steps:',
+      '  thymian lint — why lint',
+      '  thymian test — why test',
+      '  thymian analyze — why analyze',
+      '  thymian next — see every Next Step',
+    ]);
   });
 
   it('prints exactly 3 without a pointer when exactly 3 apply', async () => {

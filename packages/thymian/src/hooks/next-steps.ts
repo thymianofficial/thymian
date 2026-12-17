@@ -1,10 +1,7 @@
-import {
-  oclif,
-  type ThymianNextStepsHook,
-  type ThymianSpecSearchResult,
-} from '@thymian/common-cli';
+import { oclif, type ThymianNextStepsHook } from '@thymian/common-cli';
 
 import type { NextStep } from '../journey/journey.js';
+import { factContextOf, flagsOfLoaded } from '../journey/oclif-context.js';
 import { queryNextSteps } from '../journey/query.js';
 import { renderNextSteps } from '../journey/render.js';
 
@@ -22,33 +19,12 @@ const hook: ThymianNextStepsHook<NextStep[]> = async ({
     source: commandId,
     outcome,
     loadedCommandIds: config.commandIDs,
-    facts: {
-      cwd: process.cwd(),
-      flags,
-      cacheDir: config.cacheDir,
-      searchSpecifications: async (cwd) => {
-        const { successes } = await config.runHook(
-          'thymian.spec-search',
-          { cwd },
-          undefined,
-          true,
-        );
-
-        return successes.some(
-          ({ result }) =>
-            (result as ThymianSpecSearchResult).specifications.length > 0,
-        );
-      },
-    },
+    facts: factContextOf(config, flags),
   });
 
   const block = renderNextSteps(nextSteps, {
     flags,
-    flagsOf: (id) => {
-      const command = config.findCommand(id);
-
-      return command && new Set(Object.keys(command.flags));
-    },
+    flagsOf: flagsOfLoaded(config),
   });
 
   if (block) {

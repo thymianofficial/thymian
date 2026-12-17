@@ -5,6 +5,7 @@ import path from 'node:path';
 import { getPluginNames, oclif } from '@thymian/common-cli';
 
 const dirname = import.meta.dirname;
+const args = process.argv.slice(2);
 
 oclif.settings.enableAutoTranspile = false;
 
@@ -21,7 +22,10 @@ await oclif.execute({
   dir: import.meta.url,
   loadOptions: {
     pluginAdditions: {
-      core: await getPluginNames(),
+      // `next` answers in a project whose config does not load.
+      core: await getPluginNames(args, {
+        fallbackToDefault: args[0] === 'next',
+      }),
       path: pluginsPath,
     },
     root: thymianPath,

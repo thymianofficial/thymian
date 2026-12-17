@@ -318,4 +318,39 @@ plugins:
       expect(processExitSpy).toHaveBeenCalledWith(2);
     });
   });
+
+  describe('fallbackToDefault', () => {
+    it('returns the default config, silently, for a config that does not load', async () => {
+      await writeFile(join(tempDir, 'thymian.config.yaml'), 'autoload: 42\n');
+
+      await expect(
+        getConfig({ cwd: tempDir, fallbackToDefault: true }),
+      ).resolves.toBe(defaultConfig);
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+      expect(processExitSpy).not.toHaveBeenCalled();
+    });
+
+    it('returns the default config, silently, for an explicit path that does not exist', async () => {
+      await expect(
+        getConfig({
+          configPath: 'missing.yaml',
+          cwd: tempDir,
+          fallbackToDefault: true,
+        }),
+      ).resolves.toBe(defaultConfig);
+      expect(consoleErrorSpy).not.toHaveBeenCalled();
+      expect(processExitSpy).not.toHaveBeenCalled();
+    });
+
+    it('still loads a config that does', async () => {
+      await writeFile(
+        join(tempDir, 'thymian.config.yaml'),
+        'plugins:\n  only-this: {}\n',
+      );
+
+      const config = await getConfig({ cwd: tempDir, fallbackToDefault: true });
+
+      expect(Object.keys(config.plugins)).toEqual(['only-this']);
+    });
+  });
 });

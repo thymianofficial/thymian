@@ -17,6 +17,13 @@ export interface GetConfigOptions {
 
   /** Working directory for file resolution. Defaults to `process.cwd()`. */
   cwd?: string;
+
+  /**
+   * Return `defaultConfig`, silently, where a config that is missing or does
+   * not load would end the process. For a caller that must run whatever the
+   * config holds.
+   */
+  fallbackToDefault?: boolean;
 }
 
 /** Well-known config file names checked in order when no explicit `--config` is given. */
@@ -38,16 +45,20 @@ export async function getConfig(
   // Step A: explicit --config path
   if (options.configPath) {
     if (!existsSync(fullPath)) {
+      if (options.fallbackToDefault) {
+        return defaultConfig;
+      }
+
       console.error(`Config not found at ${fullPath}.`);
       process.exit(2);
     }
 
-    return loadAndValidate(fullPath);
+    return loadAndValidate(fullPath, options.fallbackToDefault);
   }
 
   // Step B: probe well-known config file names in cwd
   if (existsSync(fullPath)) {
-    return loadAndValidate(fullPath);
+    return loadAndValidate(fullPath, options.fallbackToDefault);
   }
 
   // Step B fallback: no config file found — use built-in defaults
@@ -74,7 +85,10 @@ export function configFilePath(options: GetConfigOptions = {}): string {
   );
 }
 
-async function loadAndValidate(fullPath: string): Promise<ThymianConfig> {
+async function loadAndValidate(
+  fullPath: string,
+  fallbackToDefault = false,
+): Promise<ThymianConfig> {
   try {
     const fileContent = await fs.readFile(fullPath, 'utf-8');
     const { ext } = path.parse(fullPath);
@@ -109,6 +123,10 @@ async function loadAndValidate(fullPath: string): Promise<ThymianConfig> {
 
     return config as ThymianConfig;
   } catch (e) {
+    if (fallbackToDefault) {
+      return defaultConfig;
+    }
+
     if (e instanceof Error) {
       console.error(`Cannot run Thymian CLI because of: ${e.message}`);
 
