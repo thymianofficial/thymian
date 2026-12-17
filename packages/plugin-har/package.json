@@ -51,7 +51,8 @@
   },
   "oclif": {
     "hooks": {
-      "thymian.traffic-search": "./dist/cli/traffic-search-hook"
+      "thymian.traffic-search": "./dist/cli/traffic-search-hook",
+      "thymian.init": "./dist/cli/init-hook"
     }
   }
 }
