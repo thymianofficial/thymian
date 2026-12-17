@@ -1,6 +1,7 @@
 /**
  * The plugins every project starts with, always pre-selected by `init`, in the
- * order `init` runs their phases.
+ * order `init` runs their phases. `plugin-sampler` is among them because
+ * `plugin-http-tester` asks it for every request `thymian test` sends.
  */
 export const BASELINE_PLUGINS: readonly string[] = [
   '@thymian/plugin-openapi',
@@ -8,6 +9,7 @@ export const BASELINE_PLUGINS: readonly string[] = [
   '@thymian/plugin-reporter',
   '@thymian/plugin-request-dispatcher',
   '@thymian/plugin-http-tester',
+  '@thymian/plugin-sampler',
 ];
 
 /**

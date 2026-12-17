@@ -36,9 +36,11 @@ subset of them:
   package.
 
 `init` itself calls the phases, one plugin after the other, in a fixed order: the baseline
-plugins (`openapi`, `http-linter`, `reporter`, `request-dispatcher`, `http-tester`) in that
-order, then every other plugin alphabetically by package name. Prompts and output are
-therefore stable.
+plugins (`openapi`, `http-linter`, `reporter`, `request-dispatcher`, `http-tester`, `sampler`)
+in that order, then every other plugin alphabetically by package name. Prompts and output are
+therefore stable. `sampler` is in the baseline because `http-tester` asks it for every request
+`thymian test` sends. The `thymian.init` hook is given the running CLI's oclif config, so a
+phase can run another command, as `sampler`'s afterWrite runs `thymian sampler init`.
 
 **Plugins may prompt**, in configure and afterWrite, through the shared prompt helper
 `runPrompts` only. The helper takes the `interactive` flag `init` passes in. Without a TTY it

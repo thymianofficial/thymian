@@ -8,13 +8,14 @@ import {
 } from 'node:fs';
 import os from 'node:os';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { Config } from '@oclif/core';
+import { Config, type Interfaces } from '@oclif/core';
 import { captureOutput } from '@oclif/test';
 import {
   defaultConfig,
   prompts,
+  type ThymianInitHook,
   type ThymianInitPhases,
 } from '@thymian/common-cli';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -83,9 +84,26 @@ const PETSTORE = [
   'paths: {}',
 ].join('\n');
 
+/** A spec with one operation, for the sampler to generate a request type of. */
+const PETS = [
+  'openapi: "3.0.0"',
+  'info:',
+  '  title: Pets',
+  '  version: 1.0.0',
+  'paths:',
+  '  /pets:',
+  '    get:',
+  '      responses:',
+  '        "200":',
+  '          description: OK',
+].join('\n');
+
 const HAR = '{"log":{"entries":[]}}';
 
 const RULESET = 'extends: spectral:oas\n';
+
+const SAMPLER_INIT =
+  'thymian sampler init — shape the requests thymian test sends';
 
 const EXISTING = 'plugins:\n  "@thymian/plugin-openapi": {}\n';
 
@@ -95,6 +113,7 @@ const BASELINE_CONFIG = {
   '@thymian/plugin-reporter': { options: { formatters: {} } },
   '@thymian/plugin-request-dispatcher': {},
   '@thymian/plugin-http-tester': {},
+  '@thymian/plugin-sampler': {},
 };
 
 /** The installed plugins, as `bin/run.js` loads them without a config. */
@@ -116,13 +135,26 @@ function readConfig(file: string): Record<string, unknown> {
   return parse(readFileSync(file, 'utf-8')) as Record<string, unknown>;
 }
 
+/** Plugins that answer `thymian.init` beside the installed ones. */
+let extraPlugins: Record<string, ThymianInitPhases> = {};
+
 /**
  * Plugins that answer `thymian.init` beside the installed ones, as if they
- * were installed. On the prototype, because `Command.run` loads a fresh Config
- * from the one it is given. Listed in reverse, so a test sees that `init`
- * orders them itself.
+ * were installed. Listed in reverse, so a test sees that `init` orders them
+ * itself.
  */
 function installPlugins(plugins: Record<string, ThymianInitPhases>): void {
+  extraPlugins = plugins;
+}
+
+/**
+ * Answer `thymian.init` from the test's own module graph. oclif imports the
+ * installed plugins' hooks natively, where the prompt stub does not reach, so
+ * each one is imported again here and answers instead; then come the
+ * {@link installPlugins}. On the prototype, because `Command.run` loads a
+ * fresh Config from the one it is given.
+ */
+function answerInitHooksHere(): void {
   vi.spyOn(Config.prototype, 'runHook').mockImplementation(async function (
     this: Config,
     event,
@@ -132,7 +164,10 @@ function installPlugins(plugins: Record<string, ThymianInitPhases>): void {
     const result = await runHook.call(this, event, options, ...rest);
 
     if (event === 'thymian.init') {
-      for (const [name, phases] of Object.entries(plugins).reverse()) {
+      for (const success of result.successes) {
+        success.result = (await reloadInitHook(success.plugin, this)) as never;
+      }
+      for (const [name, phases] of Object.entries(extraPlugins).reverse()) {
         result.successes.push({
           plugin: { name } as never,
           result: phases as never,
@@ -142,6 +177,20 @@ function installPlugins(plugins: Record<string, ThymianInitPhases>): void {
 
     return result;
   } as Config['runHook']);
+}
+
+/** An installed plugin's init phases, from its hook imported in this graph. */
+async function reloadInitHook(
+  plugin: Interfaces.Plugin,
+  config: Config,
+): Promise<ThymianInitPhases> {
+  const [{ target }] = plugin.hooks['thymian.init']!;
+  const file = pathToFileURL(join(plugin.root, `${target}.js`)).href;
+  const hook = (await import(/* @vite-ignore */ file)) as {
+    default: ThymianInitHook;
+  };
+
+  return hook.default({ config });
 }
 
 describe('init (integration)', () => {
@@ -156,10 +205,12 @@ describe('init (integration)', () => {
       value: false,
       configurable: true,
     });
+    answerInitHooksHere();
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
+    extraPlugins = {};
     stub.answers = {};
     stub.asked = [];
     rmSync(tmpDir, { recursive: true, force: true });
@@ -323,6 +374,16 @@ describe('init (integration)', () => {
       expect(config.traffic).toEqual([]);
       expect(config.plugins).not.toHaveProperty('@thymian/plugin-har');
     });
+    it('offers no sampler init, and prints thymian sampler init as a suggestion on stdout', async () => {
+      const dir = project({ 'openapi.yaml': PETSTORE });
+
+      const { error, stdout } = await run(dir);
+
+      expect(exitCode(error)).toBe(0);
+      expect(stub.asked).toEqual([]);
+      expect(stdout).toBe(['Left to do:', `  ${SAMPLER_INIT}`, ''].join('\n'));
+      expect(existsSync(join(dir, '.thymian'))).toBe(false);
+    });
   });
 
   describe('with a TTY', () => {
@@ -341,6 +402,7 @@ describe('init (integration)', () => {
       stub.answers = {
         'Which plugins': preselection,
         'Which rule sets': preselection,
+        'Run thymian sampler init': false,
         ...answers,
       };
     }
@@ -355,7 +417,7 @@ describe('init (integration)', () => {
       'session.har': HAR,
     };
 
-    it('with one spec asks no strategy question, only for the plugins and the rule sets', async () => {
+    it('with one spec asks no strategy question, only for the plugins and the rule sets, then offers sampler init', async () => {
       answering();
       const dir = project({ 'openapi.yaml': PETSTORE });
 
@@ -365,6 +427,7 @@ describe('init (integration)', () => {
       expect(stub.asked.map(({ message }) => message)).toEqual([
         'Which plugins should the config use?',
         'Which rule sets should the config apply?',
+        'Run thymian sampler init now, to shape the requests thymian test sends?',
       ]);
       expect(readConfig(join(dir, 'thymian.config.yaml'))).toEqual({
         specifications: [{ type: 'openapi', location: 'openapi.yaml' }],
@@ -473,7 +536,6 @@ describe('init (integration)', () => {
         ...Object.keys(BASELINE_CONFIG),
         '@thymian/plugin-har',
         '@thymian/plugin-http-analyzer',
-        '@thymian/plugin-sampler',
         '@thymian/plugin-spectral',
       ]);
       expect(
@@ -662,6 +724,38 @@ describe('init (integration)', () => {
         readConfig(join(dir, 'thymian.config.yaml')).plugins,
       ).toMatchObject({ nosy: { options: { answer: 'this one' } } });
     });
+
+    it('offers thymian sampler init once the config is written, yes by default, and runs it against that config when accepted', async () => {
+      answering({ 'Run thymian sampler init': true });
+      const dir = project({ 'openapi.yaml': PETS });
+
+      const { error, stdout } = await run(dir, ['--output', 'my.config.yaml']);
+
+      expect(exitCode(error)).toBe(0);
+      expect(asked('Run thymian sampler init')).toMatchObject({
+        kind: 'confirm',
+        default: true,
+      });
+      const generated = join(dir, '.thymian', 'sampler', 'generated');
+      expect(
+        readFileSync(join(generated, 'request-types.d.ts'), 'utf-8'),
+      ).toContain('/pets');
+      expect(
+        existsSync(join(dir, '.thymian', 'sampler', 'tsconfig.json')),
+      ).toBe(true);
+      expect(stdout).not.toContain(SAMPLER_INIT);
+    });
+
+    it('runs nothing when the sampler init offer is declined', async () => {
+      answering({ 'Run thymian sampler init': false });
+      const dir = project({ 'openapi.yaml': PETS });
+
+      const { error } = await run(dir);
+
+      expect(exitCode(error)).toBe(0);
+      expect(asked('Run thymian sampler init')).toBeDefined();
+      expect(existsSync(join(dir, '.thymian'))).toBe(false);
+    });
   });
 
   describe('a .spectral.yaml', () => {
@@ -701,6 +795,7 @@ describe('init (integration)', () => {
           'Left to do:',
           `  ${INSTALL} — Spectral is not installed`,
           `  ${LINT}`,
+          `  ${SAMPLER_INIT}`,
           '',
         ].join('\n'),
       );
@@ -872,6 +967,7 @@ describe('init (integration)', () => {
           'Left to do:',
           '  alpha lint — lint it',
           '  zeta lint — lint it',
+          `  ${SAMPLER_INIT}`,
           '  Tell alpha about it.',
           '  Tell zeta about it.',
           '',

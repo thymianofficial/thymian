@@ -58,7 +58,7 @@ type InitPlugin = { name: string; phases: ThymianInitPhases };
 
 export default class Init extends ThymianBaseCommand<typeof Init> {
   static override description =
-    'Set this project up: discover its API descriptions, HAR files and Spectral ruleset, ask how to split several specs into configs and which plugins and rule sets to use, and write a Thymian configuration that uses them. Without a TTY on stdin, it takes every pre-selection, puts every spec into one config and never prompts.';
+    'Set this project up: discover its API descriptions, HAR files and Spectral ruleset, ask how to split several specs into configs and which plugins and rule sets to use, write a Thymian configuration that uses them, then offer to run `thymian sampler init`. Without a TTY on stdin, it takes every pre-selection, puts every spec into one config and never prompts.';
 
   static override examples = [
     '<%= config.bin %> init',

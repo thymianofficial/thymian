@@ -57,6 +57,9 @@
     "commands": "./dist/cli/commands",
     "bin": "thymian",
     "topicSeparator": " ",
+    "hooks": {
+      "thymian.init": "./dist/cli/init-hook"
+    },
     "topics": {
       "sampler": {
         "description": "Generate sample data for your API."
