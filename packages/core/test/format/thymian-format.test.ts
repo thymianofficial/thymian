@@ -929,6 +929,27 @@ describe('ThymianFormat', () => {
         ).toMatchObject({ kind: 'matched', requestId: anyReqId });
       });
 
+      it('ranks a subtype range over the full range', () => {
+        const format = new ThymianFormat();
+        format.addHttpTransaction(
+          requestNode({ mediaType: '*/*' }),
+          responseNode(200),
+          'src',
+        );
+        const [applicationReqId] = format.addHttpTransaction(
+          requestNode({ mediaType: 'application/*' }),
+          responseNode(200),
+          'src',
+        );
+
+        expect(
+          format.resolveTransaction(
+            sent('application/xml'),
+            observedResponse(200),
+          ),
+        ).toMatchObject({ kind: 'matched', requestId: applicationReqId });
+      });
+
       it('treats a tie between equally specific declarations as no match', () => {
         const format = new ThymianFormat();
         format.addHttpTransaction(
