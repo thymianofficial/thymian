@@ -55,7 +55,7 @@ export abstract class ThymianBaseCommand<
   protected errorCache?: ErrorCache;
 
   /** The flags the user passed on this run, once they are parsed. */
-  private passedFlags: PassedFlags = {};
+  protected passedFlags: PassedFlags = {};
 
   /** Whether Guidance is printed on this run: `--guidance`, on by default. */
   protected guidanceEnabled = true;
