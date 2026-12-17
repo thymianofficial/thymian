@@ -1565,6 +1565,48 @@ describe('createRuleTester(rule).runAnalyze(format)', () => {
       expect(executions).toHaveLength(2);
     });
   });
+  it("keeps a pair's failure on its label when a later hop of a trace shares the label", async () => {
+    const rule = httpRule('test/flags-bare-201-by-label')
+      .severity('error')
+      .type('analytics')
+      .rule((ctx) =>
+        ctx.validateCapturedHttpTransactions(statusCode(201), (pair, label) =>
+          pair.response.data.headers['location'] === undefined
+            ? [{ location: label, violation: {}, findings: [] }]
+            : [],
+        ),
+      )
+      .done();
+    const format = createThymianFormat();
+    const launchesListed = addTransaction(
+      format,
+      createGetRequest({ path: '/launches' }),
+      createOkResponse(),
+    );
+    const astronautCreated = addTransaction(
+      format,
+      createPostRequest({ path: '/astronauts' }),
+      createCreatedResponse({
+        headers: { location: createRequiredParameter() },
+      }),
+    );
+
+    const executions = await createRuleTester(rule).runAnalyze(format, {
+      traffic: [
+        recorded(format, astronautCreated, { response: { headers: {} } }),
+        [
+          hop(recorded(format, launchesListed), 'user-agent', 'proxy'),
+          hop(recorded(format, astronautCreated), 'proxy', 'origin server'),
+        ],
+      ],
+    });
+
+    expect(executions).toMatchObject([
+      { location: expect.stringContaining('/astronauts'), status: 'failed' },
+      { location: { elementId: launchesListed }, status: 'passed' },
+    ]);
+    expect(executions).toHaveLength(2);
+  });
 
   it("lists an execution the rule locates on a recording's label in the place of the transaction recorded", async () => {
     const rule = httpRule('test/flags-the-recording')
