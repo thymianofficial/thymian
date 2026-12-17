@@ -77,7 +77,10 @@ import ShowConfig from '../../src/commands/config/show.js';
 import Lint from '../../src/commands/lint.js';
 import ListPlugins from '../../src/commands/plugins/list.js';
 import Validate from '../../src/commands/validate.js';
-import { loadOclifConfig } from '../support/oclif-config.js';
+import {
+  loadOclifConfig,
+  loadOclifConfigWithPlugins,
+} from '../support/oclif-config.js';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
@@ -542,6 +545,41 @@ describe('config resolution chain (integration)', () => {
       expect(text).toContain(
         'https://thymian.dev/tutorials/thymian-analyze-workflow/#record-a-har-file-in-your-browser',
       );
+      expect(mockState.runCalled).toBe(false);
+    });
+  });
+
+  // -------------------------------------------------------
+  // Traffic resolution: nothing configured, plugin-har detects HAR files
+  // -------------------------------------------------------
+  describe('traffic resolution: detected through plugin-har', () => {
+    it("offers the project's own .har files, found by the traffic-search hook", async () => {
+      const dir = join(tmpDir, 'har-detected');
+      mkdirSync(join(dir, 'recordings'), { recursive: true });
+      mkdirSync(join(dir, 'node_modules', 'some-dep'), { recursive: true });
+      mkdirSync(join(dir, 'tmp'), { recursive: true });
+      writeFileSync(join(dir, 'recordings', 'session.har'), '{}');
+      writeFileSync(join(dir, 'node_modules', 'some-dep', 'fixture.har'), '{}');
+      writeFileSync(join(dir, '.gitignore'), 'tmp/\n');
+      writeFileSync(join(dir, 'tmp', 'scratch.har'), '{}');
+
+      const withHar = await loadOclifConfigWithPlugins(['@thymian/plugin-har']);
+
+      const { error } = await captureOutput(async () => {
+        await Analyze.run(['--cwd', dir, '--no-autoload'], withHar);
+      });
+
+      expect(error).toMatchObject({ oclif: { exit: 2 } });
+
+      const text = stderrText();
+
+      expect(text).toContain('traffic files were detected');
+      expect(text).toContain('* har:recordings/session.har');
+      expect(text).toContain(
+        'thymian analyze --traffic har:recordings/session.har',
+      );
+      expect(text).not.toContain('fixture.har');
+      expect(text).not.toContain('scratch.har');
       expect(mockState.runCalled).toBe(false);
     });
   });

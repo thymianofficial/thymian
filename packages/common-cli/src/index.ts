@@ -20,6 +20,7 @@ export { isListedInTerminal } from './render/create-execution-renderer.js';
 export { terminalWidth, wrap, wrapIndented } from './render/utils.js';
 export * from './report-assembly.js';
 export * from './report-claim-enforcement.js';
+export * from './search-project-files.js';
 export * from './thymian-base-command.js';
 export * from './thymian-config.js';
 export * from './thymian-config-schema.js';
