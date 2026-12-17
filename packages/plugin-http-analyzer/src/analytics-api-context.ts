@@ -297,8 +297,8 @@ export class AnalyticsApiContext implements AnalyzeContext<HttpAnalyzerRuleDiagn
    * the matched operation's request node for an Undocumented Response (no
    * label, so the report names the operation's selector, not the recorded
    * URL), the first request node of its method and path for an Undocumented
-   * Request (labelled with that node's method and path and the observed media
-   * type, since no selector spells what was sent), or the recorded pair's
+   * Request (labelled with that node's method and path and the sent Media
+   * Type, since no selector spells what was sent), or the recorded pair's
    * label for an unknown operation. A pair the format cannot be asked about (a
    * duplicated Content-Type, an origin that is no URL) keeps its label too:
    * where a result is shown must not end the run.

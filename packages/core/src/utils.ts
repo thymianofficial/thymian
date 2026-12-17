@@ -355,7 +355,8 @@ export function matchesMediaType(
   expected: ThymianHttpRequest | ThymianHttpResponse,
   mediaType: string,
 ): boolean {
-  // if the media type of the request or response is empty or undefined, there is no request/response body and we simply return true
+  // A declaration without a media type declares no body and matches here; the
+  // request stage of resolveTransaction still rejects it for a sent body.
   if (!expected.mediaType) {
     return true;
   }
