@@ -2,20 +2,19 @@ import * as fs from 'node:fs';
 import { join } from 'node:path';
 import * as readline from 'node:readline';
 
-import { glob } from 'tinyglobby';
+import { searchProjectFiles } from '@thymian/common-cli';
 
 /**
  * Search for OpenAPI/Swagger specification files in the given directory.
  *
- * Scans all `.json`, `.yaml`, and `.yml` files and checks the first lines
- * for a `swagger` or `openapi` version header.
+ * Scans the project's own `.json`, `.yaml`, and `.yml` files, as
+ * {@link searchProjectFiles} finds them, and checks their lines for a
+ * `swagger` or `openapi` version header.
  */
 export async function searchForOpenApiFiles(cwd: string): Promise<string[]> {
   const found: string[] = [];
 
-  const matches = await glob('**/*.{json,yaml,yml}', {
-    cwd,
-  });
+  const matches = await searchProjectFiles(cwd, ['.json', '.yaml', '.yml']);
 
   for (const match of matches) {
     const filePath = join(cwd, match);
