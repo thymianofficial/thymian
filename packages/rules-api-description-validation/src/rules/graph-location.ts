@@ -5,6 +5,7 @@ import {
   type HttpRequest,
   type HttpResponse,
   isNodeType,
+  normalizeMediaType,
   type RuleFnResult,
   type RuleViolationLocation,
   type ThymianFormat,
@@ -70,9 +71,18 @@ export function methodAndPath(operation: ThymianHttpRequest): string {
   return formatRequestSelector({ ...operation, mediaType: '' });
 }
 
-/** The media type a recorded request was sent with, `(none)` without one. */
+/**
+ * The Media Type a recorded request was sent with, `(none)` without a
+ * `Content-Type`. A value that is no `type/subtype` is shown as sent.
+ */
 export function requestMediaType(request: HttpRequest): string {
-  return getContentType(request.headers, '(none)');
+  const contentType = getContentType(request.headers);
+
+  if (!contentType) {
+    return '(none)';
+  }
+
+  return normalizeMediaType(contentType) || contentType.trim();
 }
 
 /** The skip message of a body or response rule on an Undocumented Request. */

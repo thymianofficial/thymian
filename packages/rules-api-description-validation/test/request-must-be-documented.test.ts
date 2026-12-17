@@ -140,6 +140,29 @@ describe(NAME, () => {
     ]);
   });
 
+  it('names the Media Type of a Content-Type with parameters', async () => {
+    const { format, ids } = specification();
+
+    const results = await analyze(format, [
+      recorded('Text/Plain; charset=utf-8'),
+    ]);
+
+    expect(results).toEqual([
+      {
+        location: {
+          elementType: 'node',
+          elementId: ids[0],
+          label: 'POST /v2/clock (text/plain)',
+        },
+        violation: {
+          message:
+            'Request media type text/plain is not documented for POST /v2/clock. Documented: application/json, application/xml.',
+        },
+        findings: [],
+      },
+    ]);
+  });
+
   it('passes a documented request', async () => {
     const { format } = specification();
 

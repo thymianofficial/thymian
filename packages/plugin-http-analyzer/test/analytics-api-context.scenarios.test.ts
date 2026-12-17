@@ -284,6 +284,22 @@ describe('analyze: staged matching of a recorded pair', () => {
       });
     });
 
+    it('heads it by the Media Type of a Content-Type with parameters', async () => {
+      const { requestId, locations } = await analyze(
+        recordedResponse(415),
+        [{ statusCode: 200 }],
+        { request: sending('Text/Plain; charset=utf-8') },
+      );
+
+      expect(locations).toEqual([
+        {
+          elementType: 'node',
+          elementId: requestId,
+          label: 'POST /v2/clock (text/plain)',
+        },
+      ]);
+    });
+
     it('spells a missing Content-Type as (none)', async () => {
       const { requestId, locations } = await analyze(
         recordedResponse(400),

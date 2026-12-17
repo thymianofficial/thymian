@@ -439,6 +439,23 @@ describe('undocumented request (node location on the first request node)', () =>
       );
     },
   );
+
+  it.each([
+    ...requestRules.filter(({ rule }) => rule === requestBodyRule),
+    ...responseRules,
+  ])(
+    '$ruleName skips naming the Media Type of a Content-Type with parameters',
+    async ({ rule }) => {
+      const results = await run(rule, nodeLocation, {
+        ...request,
+        headers: { 'content-type': 'Text/Plain; charset=utf-8' },
+      });
+
+      expect(results[0]?.findings[0]?.message).toBe(
+        'Skipped: the request media type text/plain is not documented for POST /v2/clock/{id}.',
+      );
+    },
+  );
 });
 
 // A request without a body or Content-Type, sent where the body is required,

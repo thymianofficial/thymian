@@ -26,6 +26,7 @@ import {
   locateOnGroup,
   type Logger,
   matchesOrigin,
+  normalizeMediaType,
   not,
   NOT_APPLICABLE_REASONS,
   or,
@@ -352,7 +353,8 @@ export class AnalyticsApiContext implements AnalyzeContext<HttpAnalyzerRuleDiagn
   ): string {
     // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- resolveTransaction only names request nodes of the format
     const operation = this.format.getNode<ThymianHttpRequest>(requestId)!;
-    const mediaType = getContentType(request.headers);
+    const contentType = getContentType(request.headers);
+    const mediaType = normalizeMediaType(contentType) || contentType.trim();
 
     return mediaType
       ? formatRequestSelector({ ...operation, mediaType })
