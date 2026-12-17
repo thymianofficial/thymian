@@ -282,6 +282,76 @@ describe('report builders', () => {
         reason: 'Example summary',
       });
     });
+
+    it('keeps the label of a node location, and of no edge location', () => {
+      const graph = new ThymianFormat();
+      const [requestId, , transactionId] = graph.addHttpTransaction(
+        {
+          type: 'http-request',
+          host: 'api.example.com',
+          port: 443,
+          protocol: 'https',
+          path: '/v2/clock',
+          method: 'post',
+          headers: {},
+          queryParameters: {},
+          cookies: {},
+          pathParameters: {},
+          mediaType: 'application/json',
+        },
+        {
+          type: 'http-response',
+          headers: {},
+          mediaType: 'application/json',
+          statusCode: 200,
+        },
+        'src',
+      );
+
+      const executions = executionsFromRunRulesResult(
+        {
+          'rfc9110/example': {
+            diagnostics: undefined,
+            ruleFnResult: [
+              {
+                location: {
+                  elementType: 'node',
+                  elementId: requestId,
+                  label: 'POST /v2/clock (text/plain)',
+                },
+                findings: [],
+              },
+              {
+                location: {
+                  elementType: 'edge',
+                  elementId: transactionId,
+                  label: 'POST https://api.example.com/v2/clock',
+                },
+                findings: [],
+              },
+            ],
+          },
+        },
+        [rule],
+        graph,
+      );
+
+      expect(executions.map(({ location }) => location)).toEqual([
+        {
+          type: 'thymianFormat',
+          elementType: 'node',
+          elementId: requestId,
+          pointer: '',
+          label: 'POST /v2/clock (text/plain)',
+        },
+        {
+          type: 'thymianFormat',
+          elementType: 'edge',
+          elementId: transactionId,
+          pointer: '',
+        },
+      ]);
+    });
   });
 
   describe('rulesToRuleDescriptors', () => {

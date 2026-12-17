@@ -10,6 +10,7 @@ import {
   constant,
   createRegExpFromOriginWildcard,
   expandHttpParticipantRoles,
+  formatRequestSelector,
   getContentType,
   type GroupedCommonHttpRuleCriteria,
   type HttpFilterExpression,
@@ -32,6 +33,7 @@ import {
   type RuleViolationGroupLocation,
   type RuleViolationLocation,
   ThymianFormat,
+  type ThymianHttpRequest,
   thymianRequestToOrigin,
   type ValidationFn,
 } from '@thymian/core';
@@ -294,11 +296,11 @@ export class AnalyticsApiContext implements AnalyzeContext<HttpAnalyzerRuleDiagn
    * the matched operation's request node for an Undocumented Response (no
    * label, so the report names the operation's selector, not the recorded
    * URL), the first request node of its method and path for an Undocumented
-   * Request (labelled with the observed method, path and media type, since no
-   * selector spells what was sent), or the recorded pair's label for an
-   * unknown operation. A pair the format cannot be asked about (a duplicated
-   * Content-Type, an origin that is no URL) keeps its label too: where a result
-   * is shown must not end the run.
+   * Request (labelled with that node's method and path and the observed media
+   * type, since no selector spells what was sent), or the recorded pair's
+   * label for an unknown operation. A pair the format cannot be asked about (a
+   * duplicated Content-Type, an origin that is no URL) keeps its label too:
+   * where a result is shown must not end the run.
    */
   private locate(
     request: HttpRequest,
@@ -329,13 +331,32 @@ export class AnalyticsApiContext implements AnalyzeContext<HttpAnalyzerRuleDiagn
         return {
           elementType: 'node',
           elementId: resolution.requestIds[0],
-          label: `${request.method.toUpperCase()} ${
-            new URL(request.path, request.origin).pathname
-          } (${getContentType(request.headers, 'none')})`,
+          label: this.undocumentedRequestLabel(
+            request,
+            resolution.requestIds[0],
+          ),
         };
       case 'unknown-operation':
         return label;
     }
+  }
+
+  /**
+   * The request half of a selector from the request node's method and path
+   * and the Media Type the request was sent with: `POST /users/{id}
+   * (text/plain)`, or `POST /users/{id} (none)` without a `Content-Type`.
+   */
+  private undocumentedRequestLabel(
+    request: HttpRequest,
+    requestId: string,
+  ): string {
+    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- resolveTransaction only names request nodes of the format
+    const operation = this.format.getNode<ThymianHttpRequest>(requestId)!;
+    const mediaType = getContentType(request.headers);
+
+    return mediaType
+      ? formatRequestSelector({ ...operation, mediaType })
+      : `${formatRequestSelector({ ...operation, mediaType: '' })} (none)`;
   }
 
   validateCommonHttpTransactions(

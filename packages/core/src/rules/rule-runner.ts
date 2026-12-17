@@ -83,6 +83,7 @@ export function resolveViolationLocation(
         elementType: 'node',
         elementId: location.elementId,
         pointer: location.pointer ?? '',
+        ...(location.label ? { label: location.label } : {}),
       },
     };
   }

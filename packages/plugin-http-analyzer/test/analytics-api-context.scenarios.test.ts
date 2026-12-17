@@ -271,10 +271,17 @@ describe('analyze: staged matching of a recorded pair', () => {
           label: 'POST /v2/clock (text/plain)',
         },
       ]);
-      expect(
-        // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-        resolveViolationLocation(locations[0]!, format, 'some-rule').heading,
-      ).toBe('POST /v2/clock (text/plain)');
+      // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+      const resolved = resolveViolationLocation(locations[0]!, format, 'rule');
+
+      expect(resolved.heading).toBe('POST /v2/clock (text/plain)');
+      expect(resolved.location).toEqual({
+        type: 'thymianFormat',
+        elementType: 'node',
+        elementId: requestId,
+        pointer: '',
+        label: 'POST /v2/clock (text/plain)',
+      });
     });
 
     it('spells a missing Content-Type as (none)', async () => {

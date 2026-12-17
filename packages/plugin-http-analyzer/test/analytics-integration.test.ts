@@ -2,6 +2,9 @@ import {
   type AnalyzeExecution,
   type CapturedTrace,
   type CapturedTransaction,
+  constant,
+  createLocationResolver,
+  createReport,
   httpRule,
   method,
   NOT_APPLICABLE_EXECUTION_NAME,
@@ -13,6 +16,7 @@ import {
   Thymian,
   ThymianFormat,
 } from '@thymian/core';
+import { createHttpRequest, createHttpResponse } from '@thymian/core-testing';
 import { describe, expect, it } from 'vitest';
 
 import httpAnalyzerPlugin from '../src/index.js';
@@ -256,5 +260,84 @@ describe('plugin-http-analyzer integration', () => {
         { status: { kind: 'passed' }, location: { value: 'elsewhere' } },
       ]);
     });
+  });
+
+  it('renders an Undocumented Request in the report by the media type it was sent with', async () => {
+    const thymian = new Thymian();
+    await thymian.register(httpAnalyzerPlugin, {}).ready();
+
+    const format = new ThymianFormat();
+    format.addHttpTransaction(
+      createHttpRequest({
+        method: 'POST',
+        path: '/v2/clock',
+        host: 'api.example.com',
+        mediaType: 'application/json',
+      }),
+      createHttpResponse({ statusCode: 200, mediaType: 'application/json' }),
+      'test-source',
+    );
+    const exported = format.export();
+    const rule = httpRule('test/undocumented-request')
+      .severity('error')
+      .type('analytics')
+      .rule((ctx) =>
+        ctx.validateHttpTransactions({
+          appliesTo: constant(true),
+          violatedWhen: (_request, _response, location) => [
+            { location, violation: { message: 'undocumented' }, findings: [] },
+          ],
+        }),
+      )
+      .done();
+
+    const runs = await thymian.emitter.emitAction(
+      'core.analyze',
+      {
+        rules: [rule],
+        rulesConfig: {},
+        format: exported,
+        traffic: {
+          transactions: [
+            {
+              request: {
+                data: {
+                  origin: 'https://api.example.com',
+                  path: '/v2/clock',
+                  method: 'POST',
+                  headers: { 'content-type': 'text/plain' },
+                  body: 'noon',
+                },
+                meta: {},
+              },
+              response: {
+                data: {
+                  statusCode: 415,
+                  headers: {},
+                  trailers: {},
+                  duration: 0,
+                },
+                meta: {},
+              },
+            },
+          ],
+          traces: [],
+        },
+      },
+      { strategy: 'first' },
+    );
+
+    const [run] = runs;
+    const resolve = createLocationResolver(
+      createReport(runs, { [exported.attributes.hash]: exported }),
+    );
+
+    expect(run?.executions).toHaveLength(1);
+    expect(
+      // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+      resolve(run!.executions[0]!.location, run!.thymianFormatVersion),
+    ).toBe('POST /v2/clock (text/plain)');
+
+    await thymian.close();
   });
 });
