@@ -98,6 +98,10 @@ const ALL_OF_BOUND_SIBLINGS = ['allOf', 'anyOf', 'oneOf', '$ref'] as const;
  * Known gap: example reflection pushes every element example of a tuple into
  * the rest schema rather than into its position. The union stays open, so the
  * type is imprecise but not wrong.
+ *
+ * Known gap: a tuple of inline object elements prints each element once per
+ * arm, so the output grows with the square of its length. Elements behind a
+ * `$ref` print once.
  */
 function tupleToDraft07(node: Record<string, unknown>): void {
   const prefixItems = node['prefixItems'];
