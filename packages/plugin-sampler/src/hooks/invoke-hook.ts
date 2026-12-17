@@ -93,15 +93,11 @@ export function attributeToHook(
     // selector is the most ordinary hook fault there is, and it ended the run.
     severity: 'warn',
     suggestions: [
-      attributionLine(kind, entry),
+      `Raised by the ${kind} hook exported as "${entry.exportName}" from "${entry.file}".`,
       ...(error.options.suggestions ?? []),
     ],
     cause: error.cause,
   });
-}
-
-function attributionLine(kind: string, entry: CollectedRegistration): string {
-  return `Raised by the ${kind} hook exported as "${entry.exportName}" from "${entry.file}".`;
 }
 
 /** What interpreting a hook's failure decided should happen next. */
@@ -129,8 +125,9 @@ const TRANSACTION_SCOPED_KINDS: ReadonlySet<HookKind> = new Set([
  * `utils.skip`/`utils.fail` and an unhandled off-spec seed answer become a
  * verdict for the kinds that have a Transaction to apply it to; a diagnostic
  * the sampler itself raised keeps its own message and suggestions with the
- * hook's location added; anything else is a defect in the hook and gets the
- * envelope that names it.
+ * hook's location added, except that a request a `beforeAll` hook cannot
+ * build is renamed `BeforeAllHookError` so that it aborts the run; anything
+ * else is a defect in the hook and gets the envelope that names it.
  *
  * Every diagnostic that leaves here carries `severity: 'warn'`, and that is
  * load-bearing rather than a judgement about how bad it is. An `error`-severity
@@ -170,15 +167,13 @@ export function interpretHookFailure(
     e instanceof ThymianBaseError &&
     isUnbuildableRequestError(e)
   ) {
+    const attributed = attributeToHook(e, kind, entry);
+
     return {
-      rethrow: new ThymianBaseError(e.message, {
+      rethrow: new ThymianBaseError(attributed.message, {
+        ...attributed.options,
         name: 'BeforeAllHookError',
         ref: 'https://thymian.dev/references/errors/before-all-hook-error/',
-        severity: 'warn',
-        suggestions: [
-          attributionLine(kind, entry),
-          ...(e.options.suggestions ?? []),
-        ],
         cause: e,
       }),
     };

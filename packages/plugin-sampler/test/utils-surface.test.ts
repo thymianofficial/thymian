@@ -322,11 +322,11 @@ export const seed = beforeEach(${JSON.stringify(CREATE_LAUNCH)}, async (request,
         .catch((e: unknown) => e);
 
       expect((error as Error).name).toBe('RequestSerializationError');
-      expect((error as Error).message).toMatch(
-        new RegExp(
-          `^The seed "${GET_LAUNCH.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}" cannot be sent: `,
+      expect(
+        (error as Error).message.startsWith(
+          `The seed "${GET_LAUNCH}" cannot be sent: `,
         ),
-      );
+      ).toBe(true);
       expect(harness.dispatched).toEqual([]);
     });
   });

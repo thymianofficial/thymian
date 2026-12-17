@@ -74,6 +74,8 @@ export class DefaultRequestGenerator {
     const { thymianReq } = this.transaction;
     const methodsWithBody = ['POST', 'PUT', 'PATCH'];
 
+    // A declared body is a declared media type; its schema may be missing,
+    // which `generate` reports rather than sending the body empty.
     return (
       thymianReq.mediaType !== '' &&
       (thymianReq.bodyRequired ||
