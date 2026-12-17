@@ -187,10 +187,10 @@ transaction, and the harness would only add `notApplicable`. Rejected:
   read from a HAR file gets by default. A rule that speaks about an intermediary, or about a
   message with a Capture Gap, is tested with a trace handed in as the analyzer stores it,
   written out hop by hop.
-- A trace's executions are listed in the place of the transaction its first hop matched,
-  also when a later hop matches another transaction: the harness does not split one
-  recording across places. A transaction only a later hop matched is `notApplicable` in its
-  own place, beside the trace's execution on it.
+- Judged per recording, a trace's executions are listed in the place of the transaction its
+  first hop matched, also when a later hop matches another transaction: the harness does not
+  split one recording across places. A transaction only a later hop matched is
+  `notApplicable` in its own place, beside the trace's execution on it.
 - In `analytics` an execution in a transaction's place can carry the recorded pair's label
   rather than the transaction id, or the id of another transaction, so a comparison on
   `elementId` does not match it; the place in the list says which recording it is about. Where
