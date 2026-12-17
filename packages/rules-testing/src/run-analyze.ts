@@ -156,25 +156,25 @@ export async function runAnalyze(
   // The analyzer locates an execution on a transaction or a label, not on the
   // recording. Which recording an execution is about is therefore asked of
   // each recording alone, a trace as a whole.
-  const alone: Analysis[] = [];
+  const analysesAlone: Analysis[] = [];
   if (traffic.length < 2) {
-    alone.push(whole);
+    analysesAlone.push(whole);
   } else {
     for (const trace of traffic) {
-      alone.push(await analyze(underTest, format, [trace]));
+      analysesAlone.push(await analyze(underTest, format, [trace]));
     }
   }
 
   if (
     sameExecutions(
-      alone.flatMap(({ reported }) => reported),
+      analysesAlone.flatMap(({ reported }) => reported),
       whole.reported,
     )
   ) {
     return [
       ...places.flatMap((transaction, index) => {
         // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-        const { reported, appliesToAnything } = alone[index]!;
+        const { reported, appliesToAnything } = analysesAlone[index]!;
         if (transaction === undefined) {
           return [];
         }
@@ -192,7 +192,7 @@ export async function runAnalyze(
       ),
       ...places.flatMap((transaction, index) =>
         // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-        transaction === undefined ? alone[index]!.reported : [],
+        transaction === undefined ? analysesAlone[index]!.reported : [],
       ),
     ];
   }
@@ -207,6 +207,9 @@ export async function runAnalyze(
         : executionsOn(
             transaction,
             whole.reported,
+            // The whole run applies the rule to every recording at once, so
+            // what it applied to is asked of the transactions this
+            // recording's hops matched, not of the run as a whole.
             // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
             hopsMatched[index]!.some(
               (transactionId) =>
