@@ -22,8 +22,8 @@ const COMMANDS = STEPS.filter((step) => step.kind === 'command').map(
   (step) => step.id,
 );
 
-/** Every Command Step but `init`, which has not landed, plus `feedback`. */
-const LOADED = [...COMMANDS.filter((id) => id !== 'init'), 'feedback'];
+/** Every Command Step, plus `feedback`. */
+const LOADED = [...COMMANDS, 'feedback'];
 const WITHOUT_SAMPLER = LOADED.filter((id) => !id.startsWith('sampler:'));
 
 let project: string;
@@ -97,21 +97,23 @@ function spyEvaluators() {
 }
 
 describe('Next Steps from Start', () => {
-  it('without a config, leads to setting up', async () => {
+  it('without a config, leads to init as the only command', async () => {
     expect(lines(await ask('start'))).toEqual([
-      'thymian generate config',
+      'thymian init',
       'start-api',
       'record-traffic',
     ]);
   });
 
-  it('suggests init once it is loaded', async () => {
-    expect(lines(await ask('start', { loaded: [...LOADED, 'init'] }))).toEqual([
-      'thymian init',
-      'thymian generate config',
-      'start-api',
-      'record-traffic',
-    ]);
+  it('never leads to generate config', async () => {
+    expect(lines(await ask('start'))).not.toContain('thymian generate config');
+    expect(
+      lines(
+        await ask('start', {
+          loaded: LOADED.filter((id) => id !== 'init'),
+        }),
+      ),
+    ).toEqual(['start-api', 'record-traffic']);
   });
 
   it('with a config that does not load, leads to validate and treats the config-based Facts as false', async () => {
@@ -208,7 +210,7 @@ describe('Next Steps from Start', () => {
         }),
       ),
     ).toEqual([
-      'thymian generate config',
+      'thymian init',
       'thymian lint',
       'thymian test',
       'thymian analyze',
@@ -333,6 +335,25 @@ describe('Next Steps after an evaluation', () => {
 });
 
 describe('Next Steps after any other command', () => {
+  it('after init succeeded, leads to validate', async () => {
+    expect(lines(await ask('init', { outcome: 'succeeded' }))).toEqual([
+      'thymian validate',
+    ]);
+  });
+
+  it('after init succeeded with a specification, leads to validate and lint', async () => {
+    withConfig(SPEC_CONFIG);
+
+    expect(lines(await ask('init', { outcome: 'succeeded' }))).toEqual([
+      'thymian validate',
+      'thymian lint',
+    ]);
+  });
+
+  it('after init failed, has nothing', async () => {
+    expect(await ask('init', { outcome: 'failed' })).toEqual([]);
+  });
+
   it('after generate config succeeded, leads to validate', async () => {
     expect(
       lines(await ask('generate:config', { outcome: 'succeeded' })),
@@ -428,8 +449,6 @@ describe('Fact evaluation', () => {
       },
     };
 
-    expect(lines(await ask('start', { evaluators }))).toContain(
-      'thymian generate config',
-    );
+    expect(lines(await ask('start', { evaluators }))).toContain('thymian init');
   });
 });

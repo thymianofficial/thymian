@@ -1,0 +1,65 @@
+{
+  "type": "object",
+  "required": ["discoveries", "written", "suggestions"],
+  "properties": {
+    "discoveries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["plugin", "kind", "location"],
+        "properties": {
+          "plugin": {
+            "type": "string",
+            "description": "The package name of the plugin that can use it."
+          },
+          "kind": {
+            "enum": ["openapi", "har", "spectral-ruleset"],
+            "description": "What was found."
+          },
+          "location": {
+            "type": "string",
+            "description": "Relative to the working directory, `/`-separated."
+          }
+        }
+      },
+      "description": "What init found in the project, in the order the plugins were asked."
+    },
+    "written": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Every file init wrote, relative to the working directory: the configuration file."
+    },
+    "suggestions": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "object",
+            "required": ["kind", "command", "why"],
+            "properties": {
+              "kind": { "type": "string", "const": "command" },
+              "command": {
+                "type": "string",
+                "description": "The command line to run."
+              },
+              "why": { "type": "string", "description": "A few words on why." }
+            }
+          },
+          {
+            "type": "object",
+            "required": ["kind", "text"],
+            "properties": {
+              "kind": { "type": "string", "const": "manual" },
+              "text": {
+                "type": "string",
+                "description": "The step, as one sentence."
+              }
+            }
+          }
+        ]
+      },
+      "description": "What is left to do, such as installing a tool init found no install of: init's own steps, which the text output puts first in the Next Steps. init never runs them."
+    }
+  },
+  "title": "thymian init --json"
+}

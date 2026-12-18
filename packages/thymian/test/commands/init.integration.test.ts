@@ -16,7 +16,9 @@ import {
   defaultConfig,
   prompts,
   type ThymianInitPhases,
+  type ThymianNextStepsOptions,
 } from '@thymian/common-cli';
+import { ajv } from '@thymian/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parse } from 'yaml';
 
@@ -74,6 +76,7 @@ vi.mock('@thymian/common-cli/prompts', async (importOriginal) => {
 });
 
 import Init from '../../src/commands/init.js';
+import nextStepsHook from '../../src/hooks/next-steps.js';
 import { loadOclifConfigWithPlugins } from '../support/oclif-config.js';
 
 const PETSTORE = [
@@ -87,6 +90,13 @@ const PETSTORE = [
 const HAR = '{"log":{"entries":[]}}';
 
 const RULESET = 'extends: spectral:oas\n';
+
+/** The JSON Schema of the payload, as `thymian`'s npm package ships it. */
+const payloadSchema = JSON.parse(
+  readFileSync(new URL('../../schemas/init.schema.json', import.meta.url), {
+    encoding: 'utf-8',
+  }),
+) as object;
 
 const EXISTING = 'plugins:\n  "@thymian/plugin-openapi": {}\n';
 
@@ -132,6 +142,14 @@ function installPlugins(plugins: Record<string, ThymianInitPhases>): void {
     options,
     ...rest
   ) {
+    if (event === 'thymian.next-steps') {
+      const result = await nextStepsHook({
+        ...(options as ThymianNextStepsOptions),
+        config: this,
+      });
+      return { successes: [{ result, plugin: this.pjson }], failures: [] };
+    }
+
     const result = await runHook.call(this, event, options, ...rest);
 
     if (event === 'thymian.init') {
@@ -186,11 +204,27 @@ describe('init (integration)', () => {
     return dir;
   }
 
-  function run(dir: string, argv: string[] = []) {
+  /** Run init in `dir`; with `nextSteps`, the Next Steps are printed too. */
+  function run(dir: string, argv: string[] = [], nextSteps = false) {
     return captureOutput(
-      () => Init.run(['--cwd', dir, '--no-guidance', ...argv], oclifConfig),
+      () =>
+        Init.run(
+          ['--cwd', dir, ...(nextSteps ? [] : ['--no-guidance']), ...argv],
+          oclifConfig,
+        ),
       { stripAnsi: true },
     );
+  }
+
+  /** The lines of the Next Steps block on stderr, its heading first. */
+  function nextStepsOf(stderr: string): string[] {
+    const lines = stderr
+      .slice(stderr.indexOf('\nNext steps:\n') + 1)
+      .split('\n');
+    const end = lines.findIndex((line, i) => i > 0 && !line.startsWith('  '));
+    return stderr.includes('\nNext steps:\n')
+      ? lines.slice(0, end === -1 ? undefined : end)
+      : [];
   }
 
   describe('without a TTY', () => {
@@ -696,7 +730,7 @@ describe('init (integration)', () => {
         '.spectral.yaml': RULESET,
       });
 
-      const { error, stderr, stdout } = await run(dir);
+      const { error, stderr, stdout } = await run(dir, [], true);
 
       expect(exitCode(error)).toBe(0);
       expect(stderr).toContain(
@@ -714,14 +748,12 @@ describe('init (integration)', () => {
         ...BASELINE_CONFIG,
         '@thymian/plugin-spectral': {},
       });
-      expect(stdout).toBe(
-        [
-          'Left to do:',
-          `  ${INSTALL} — Spectral is not installed`,
-          `  ${LINT}`,
-          '',
-        ].join('\n'),
-      );
+      expect(stdout).toBe('');
+      expect(nextStepsOf(stderr).slice(0, 3)).toEqual([
+        'Next steps:',
+        `  ${INSTALL} — Spectral is not installed`,
+        `  ${LINT}`,
+      ]);
       expect(existsSync(join(dir, 'node_modules'))).toBe(false);
       expect(existsSync(join(dir, 'spectral-report.json'))).toBe(false);
     });
@@ -733,11 +765,11 @@ describe('init (integration)', () => {
         'node_modules/.bin/spectral': '',
       });
 
-      const { error, stdout } = await run(dir);
+      const { error, stderr } = await run(dir, [], true);
 
       expect(exitCode(error)).toBe(0);
-      expect(stdout).not.toContain(INSTALL);
-      expect(stdout).toContain(LINT);
+      expect(nextStepsOf(stderr).join('\n')).not.toContain(INSTALL);
+      expect(nextStepsOf(stderr)).toContain(`  ${LINT}`);
     });
 
     it('suggests no install when package.json depends on Spectral', async () => {
@@ -749,11 +781,11 @@ describe('init (integration)', () => {
         }),
       });
 
-      const { error, stdout } = await run(dir);
+      const { error, stderr } = await run(dir, [], true);
 
       expect(exitCode(error)).toBe(0);
-      expect(stdout).not.toContain(INSTALL);
-      expect(stdout).toContain(LINT);
+      expect(nextStepsOf(stderr).join('\n')).not.toContain(INSTALL);
+      expect(nextStepsOf(stderr)).toContain(`  ${LINT}`);
     });
 
     it('suggests no install when Spectral is on PATH', async () => {
@@ -768,11 +800,11 @@ describe('init (integration)', () => {
         '.spectral.yaml': RULESET,
       });
 
-      const { error, stdout } = await run(dir);
+      const { error, stderr } = await run(dir, [], true);
 
       expect(exitCode(error)).toBe(0);
-      expect(stdout).not.toContain(INSTALL);
-      expect(stdout).toContain(LINT);
+      expect(nextStepsOf(stderr).join('\n')).not.toContain(INSTALL);
+      expect(nextStepsOf(stderr)).toContain(`  ${LINT}`);
     });
 
     it('lints only the chosen specs', async () => {
@@ -783,10 +815,10 @@ describe('init (integration)', () => {
         '.spectral.yaml': RULESET,
       });
 
-      const { error, stdout } = await run(dir);
+      const { error, stderr } = await run(dir, [], true);
 
       expect(exitCode(error)).toBe(0);
-      expect(stdout).toContain(LINT);
+      expect(nextStepsOf(stderr)).toContain(`  ${LINT}`);
     });
 
     it('unticked, leaves plugin-spectral out of the config, adds no report and suggests nothing', async () => {
@@ -796,25 +828,25 @@ describe('init (integration)', () => {
         '.spectral.yaml': RULESET,
       });
 
-      const { error, stdout } = await run(dir);
+      const { error, stderr } = await run(dir, [], true);
 
       expect(exitCode(error)).toBe(0);
       const config = readConfig(join(dir, 'thymian.config.yaml'));
       expect(config).not.toHaveProperty('reports');
       expect(config.plugins).toEqual(BASELINE_CONFIG);
-      expect(stdout).not.toContain('spectral');
+      expect(nextStepsOf(stderr).join('\n')).not.toContain('spectral');
     });
 
     it('without one, leaves plugin-spectral out of the config and adds no report', async () => {
       const dir = project({ 'api/petstore.yaml': PETSTORE });
 
-      const { error, stdout } = await run(dir);
+      const { error, stderr } = await run(dir, [], true);
 
       expect(exitCode(error)).toBe(0);
       const config = readConfig(join(dir, 'thymian.config.yaml'));
       expect(config).not.toHaveProperty('reports');
       expect(config.plugins).not.toHaveProperty('@thymian/plugin-spectral');
-      expect(stdout).not.toContain('spectral');
+      expect(nextStepsOf(stderr).join('\n')).not.toContain('spectral');
     });
   });
 
@@ -892,7 +924,7 @@ describe('init (integration)', () => {
   });
 
   describe('plugins taking part through the init hook', () => {
-    it('runs the phases in the fixed plugin order and prints their suggestions on stdout', async () => {
+    it('runs the phases in the fixed plugin order and puts their suggestions first in the Next Steps', async () => {
       const calls: string[] = [];
       const plugin = (name: string): ThymianInitPhases => ({
         async discover() {
@@ -928,7 +960,7 @@ describe('init (integration)', () => {
       installPlugins({ alpha: plugin('alpha'), zeta: plugin('zeta') });
       const dir = project({ 'openapi.yaml': PETSTORE });
 
-      const { error, stdout } = await run(dir);
+      const { error, stderr } = await run(dir, [], true);
 
       expect(exitCode(error)).toBe(0);
       expect(calls).toEqual([
@@ -939,16 +971,13 @@ describe('init (integration)', () => {
         'alpha:afterWrite',
         'zeta:afterWrite',
       ]);
-      expect(stdout).toBe(
-        [
-          'Left to do:',
-          '  alpha lint — lint it',
-          '  zeta lint — lint it',
-          '  Tell alpha about it.',
-          '  Tell zeta about it.',
-          '',
-        ].join('\n'),
-      );
+      expect(nextStepsOf(stderr).slice(0, 5)).toEqual([
+        'Next steps:',
+        '  alpha lint — lint it',
+        '  zeta lint — lint it',
+        '  Tell alpha about it.',
+        '  Tell zeta about it.',
+      ]);
       expect(
         readConfig(join(dir, 'thymian.config.yaml')).plugins,
       ).toMatchObject({
@@ -1032,6 +1061,287 @@ describe('init (integration)', () => {
       expect(error?.message).toContain('afterWrite phase of rude');
       expect(error?.message).toContain('Go on?');
       expect(error?.message).toContain('not a TTY');
+    });
+  });
+
+  describe('Next Steps', () => {
+    it("follow a successful init on stderr, in one list: init's own steps first, then the Journey's", async () => {
+      installPlugins({
+        helper: {
+          discover: async () => [
+            { plugin: 'helper', kind: 'har', location: 'x.har' },
+          ],
+          configure: async () => ({
+            pluginName: 'helper',
+            configuration: {},
+            suggestions: [
+              { kind: 'command', command: 'helper setup', why: 'set it up' },
+            ],
+          }),
+        },
+      });
+      const dir = project({ 'openapi.yaml': PETSTORE });
+
+      const { error, stdout, stderr } = await run(dir, [], true);
+
+      expect(exitCode(error)).toBe(0);
+      expect(stdout).toBe('');
+      expect(stderr).not.toContain('Left to do');
+      expect(nextStepsOf(stderr)).toEqual([
+        'Next steps:',
+        '  helper setup — set it up',
+        `  thymian validate --cwd ${dir} — check that the API description is valid`,
+        `  thymian lint --cwd ${dir} — check the API description`,
+      ]);
+      expect(stderr.indexOf('Next steps:')).toBeGreaterThan(
+        stderr.indexOf('Configuration written to'),
+      );
+    });
+
+    it("never cuts init's own steps, nor lets them push the Journey's out", async () => {
+      const own = ['one', 'two', 'three', 'four'];
+      installPlugins({
+        helper: {
+          discover: async () => [
+            { plugin: 'helper', kind: 'har', location: 'x.har' },
+          ],
+          configure: async () => ({
+            pluginName: 'helper',
+            configuration: {},
+            suggestions: own.map((text) => ({ kind: 'manual', text })),
+          }),
+        },
+      });
+      const dir = project({ 'openapi.yaml': PETSTORE });
+
+      const { error, stderr } = await run(dir, [], true);
+
+      expect(exitCode(error)).toBe(0);
+      const lines = nextStepsOf(stderr);
+      expect(lines.slice(1, 5)).toEqual(own.map((text) => `  ${text}`));
+      expect(lines.slice(5).map((line) => line.split(' --')[0])).toEqual([
+        '  thymian validate',
+        '  thymian lint',
+      ]);
+    });
+  });
+
+  describe('--json', () => {
+    beforeEach(() => {
+      // A PATH without Spectral, whatever the machine running the test has.
+      vi.stubEnv('PATH', join(tmpDir, 'no-bin'));
+    });
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    const FOUND = {
+      'api/petstore.yaml': PETSTORE,
+      'recordings/session.har': HAR,
+      '.spectral.yaml': RULESET,
+    };
+
+    /** stdout, parsed and checked against the shipped JSON Schema. */
+    function payloadOf(stdout: string): unknown {
+      const payload = JSON.parse(stdout) as unknown;
+      expect(
+        ajv.validate(payloadSchema, payload),
+        ajv.errorsText(ajv.errors),
+      ).toBe(true);
+      return payload;
+    }
+
+    it('never prompts, even with a TTY, and prints one Command Document that validates against the shipped schema', async () => {
+      Object.defineProperty(process.stdin, 'isTTY', {
+        value: true,
+        configurable: true,
+      });
+      const dir = project(FOUND);
+
+      const { error, stdout } = await run(dir, ['--json']);
+
+      expect(exitCode(error)).toBe(0);
+      expect(stub.asked).toEqual([]);
+      expect(stdout.endsWith('}\n')).toBe(true);
+      expect(payloadOf(stdout)).toEqual({
+        discoveries: [
+          {
+            plugin: '@thymian/plugin-openapi',
+            kind: 'openapi',
+            location: 'api/petstore.yaml',
+          },
+          {
+            plugin: '@thymian/plugin-har',
+            kind: 'har',
+            location: 'recordings/session.har',
+          },
+          {
+            plugin: '@thymian/plugin-spectral',
+            kind: 'spectral-ruleset',
+            location: '.spectral.yaml',
+          },
+        ],
+        written: ['thymian.config.yaml'],
+        suggestions: [
+          {
+            kind: 'command',
+            command: 'npm install --save-dev @stoplight/spectral-cli',
+            why: 'Spectral is not installed',
+          },
+          {
+            kind: 'command',
+            command:
+              'npx spectral lint api/petstore.yaml -f json -o ./spectral-report.json',
+            why: 'produce the report the config reads',
+          },
+        ],
+      });
+      expect(existsSync(join(dir, 'thymian.config.yaml'))).toBe(true);
+    });
+
+    it('carries the same Discoveries, written files and suggestions as the text output', async () => {
+      const text = await run(project(FOUND), [], true);
+      rmSync(join(tmpDir, 'project'), { recursive: true });
+      const json = await run(project(FOUND), ['--json']);
+
+      expect(exitCode(text.error)).toBe(0);
+      expect(exitCode(json.error)).toBe(0);
+      const payload = payloadOf(json.stdout) as {
+        discoveries: Array<{ location: string }>;
+        written: string[];
+        suggestions: Array<{ command: string; why: string } | { text: string }>;
+      };
+      expect(text.stderr).toContain(
+        [
+          'Thymian can work with these files in your project:',
+          ...payload.discoveries.map(({ location }) => `  ${location}`),
+        ].join('\n'),
+      );
+      for (const file of payload.written) {
+        expect(text.stderr).toContain(`Configuration written to ${file}`);
+      }
+      expect(
+        nextStepsOf(text.stderr).slice(1, payload.suggestions.length + 1),
+      ).toEqual(
+        payload.suggestions.map((suggestion) =>
+          'command' in suggestion
+            ? `  ${suggestion.command} — ${suggestion.why}`
+            : `  ${suggestion.text}`,
+        ),
+      );
+      expect(text.stdout).toBe('');
+    });
+
+    it('keeps the Discoveries and the Next Steps, its own steps first, on stderr, and stdout to the one document', async () => {
+      const dir = project(FOUND);
+
+      const { error, stdout, stderr } = await run(dir, ['--json'], true);
+
+      expect(exitCode(error)).toBe(0);
+      const payload = payloadOf(stdout) as {
+        suggestions: Array<{ command: string }>;
+      };
+      expect(stderr).toContain(
+        'Thymian can work with these files in your project:',
+      );
+      expect(nextStepsOf(stderr)[1]).toContain(payload.suggestions[0]!.command);
+    });
+
+    it('lists only the config in written, at --output', async () => {
+      const dir = project({ 'openapi.yaml': PETSTORE });
+
+      const { error, stdout } = await run(dir, [
+        '--json',
+        '--output',
+        'my.config.yaml',
+      ]);
+
+      expect(exitCode(error)).toBe(0);
+      expect(payloadOf(stdout)).toMatchObject({
+        written: ['my.config.yaml'],
+      });
+    });
+
+    it('ends in the Error Document with exit 2 for an existing config, and writes nothing', async () => {
+      const dir = project({
+        'openapi.yaml': PETSTORE,
+        'thymian.config.yaml': EXISTING,
+      });
+
+      const { error, stdout } = await run(dir, ['--json']);
+
+      expect(exitCode(error)).toBe(2);
+      const document = JSON.parse(stdout) as { error: { message: string } };
+      expect(document.error.message).toContain('already exists');
+      expect(readFileSync(join(dir, 'thymian.config.yaml'), 'utf-8')).toBe(
+        EXISTING,
+      );
+    });
+
+    it('ends in the Error Document with exit 2 when a plugin prompts, naming the plugin and --json', async () => {
+      installPlugins({
+        nosy: {
+          discover: async () => [
+            {
+              plugin: 'nosy',
+              kind: 'har',
+              location: 'x.har',
+            },
+          ],
+          configure: async ({ interactive }) => {
+            const answer = await prompts.runPrompts(
+              () => prompts.input({ message: 'Which one?' }),
+              { interactive, plugin: 'nosy' },
+            );
+            return {
+              pluginName: 'nosy',
+              configuration: { options: { answer } },
+              suggestions: [],
+            };
+          },
+        },
+      });
+      Object.defineProperty(process.stdin, 'isTTY', {
+        value: true,
+        configurable: true,
+      });
+      const dir = project({ 'openapi.yaml': PETSTORE });
+
+      const { error, stdout } = await run(dir, ['--json']);
+
+      expect(exitCode(error)).toBe(2);
+      const document = JSON.parse(stdout) as { error: { message: string } };
+      expect(document.error.message).toContain('configure phase of nosy');
+      expect(document.error.message).toContain('--json');
+      expect(document.error.message).not.toContain('TTY');
+      expect(existsSync(join(dir, 'thymian.config.yaml'))).toBe(false);
+    });
+
+    it('ends in the Error Document with exit 2 when a plugin prompts without runPrompts', async () => {
+      installPlugins({
+        rude: {
+          discover: async () => [
+            {
+              plugin: 'rude',
+              kind: 'har',
+              location: 'x.har',
+            },
+          ],
+          afterWrite: async () => {
+            await prompts.confirm({ message: 'Go on?' });
+            return { suggestions: [], filesWritten: [] };
+          },
+        },
+      });
+      const dir = project({ 'openapi.yaml': PETSTORE });
+
+      const { error, stdout } = await run(dir, ['--json']);
+
+      expect(exitCode(error)).toBe(2);
+      const document = JSON.parse(stdout) as { error: { message: string } };
+      expect(document.error.message).toContain('afterWrite phase of rude');
+      expect(document.error.message).toContain('under --json');
     });
   });
 });

@@ -1,9 +1,12 @@
-import type { PassedFlags } from '@thymian/common-cli';
+import type { OwnStep, PassedFlags } from '@thymian/common-cli';
 import { THYMIAN_DOCS_BASE_URL } from '@thymian/core';
 
 import { type ManualStep, type NextStep, STEPS } from './journey.js';
 
-/** At most this many Next Steps are printed after a command. */
+/**
+ * At most this many of the Journey's Next Steps are printed after a command.
+ * A command's own steps do not count.
+ */
 const NEXT_STEPS_CAP = 3;
 
 /**
@@ -38,20 +41,27 @@ const manualSteps = new Map<string, ManualStep>(
 
 /**
  * The Next Steps block printed on stderr after a command: a blank line, the
- * heading, then one line per Next Step, indented two spaces. Empty when no
- * Next Step applies. `nextSteps` is the query's answer, already in order.
+ * heading, then one line per step, indented two spaces: the command's own
+ * steps first, all of them, then the Journey's, capped. Empty when there are
+ * neither. `nextSteps` is the query's answer, already in order.
  */
 export function renderNextSteps(
   nextSteps: readonly NextStep[],
   context: RenderContext,
+  ownSteps: readonly OwnStep[] = [],
 ): string {
-  if (nextSteps.length === 0) {
+  if (ownSteps.length === 0 && nextSteps.length === 0) {
     return '';
   }
 
-  const lines = nextSteps
-    .slice(0, NEXT_STEPS_CAP)
-    .map((nextStep) => renderLine(nextStep, context));
+  const lines = [
+    ...ownSteps.map((step) =>
+      step.kind === 'command' ? `${step.command} — ${step.why}` : step.text,
+    ),
+    ...nextSteps
+      .slice(0, NEXT_STEPS_CAP)
+      .map((nextStep) => renderLine(nextStep, context)),
+  ];
 
   if (nextSteps.length > NEXT_STEPS_CAP && context.flagsOf('next')) {
     lines.push(commandLine('next', SEE_ALL_NEXT_STEPS, context));

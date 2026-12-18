@@ -17,6 +17,7 @@ import { guidanceFlag } from './flags/guidance-flag.js';
 import {
   deriveOutcome,
   emitNextSteps,
+  type OwnStep,
   type PassedFlags,
   passedFlags,
 } from './hooks/next-steps-hook.js';
@@ -59,6 +60,9 @@ export abstract class ThymianBaseCommand<
 
   /** Whether Guidance is printed on this run: `--guidance`, on by default. */
   protected guidanceEnabled = true;
+
+  /** The steps this run puts ahead of the Journey's Next Steps. */
+  private ownSteps: OwnStep[] = [];
 
   public override async init(): Promise<void> {
     await super.init();
@@ -145,6 +149,7 @@ export abstract class ThymianBaseCommand<
                 process.exitCode,
               ),
               flags: this.passedFlags,
+              ...(this.ownSteps.length > 0 && { ownSteps: this.ownSteps }),
             })
         : undefined,
       this.feedback,
@@ -167,5 +172,15 @@ export abstract class ThymianBaseCommand<
   /** Write a Guidance message to stderr, unless `--no-guidance` is passed. */
   public guidance(message: string): void {
     writeGuidance(this.guidanceEnabled, message);
+  }
+
+  /**
+   * Put `steps` ahead of the Journey's in this run's Next Steps, one list on
+   * stderr. The Next Steps cap never cuts them; `--no-guidance` silences them
+   * with the rest. Under `--json` they belong in the command's payload too
+   * (ADR-0035).
+   */
+  protected putAheadOfNextSteps(steps: readonly OwnStep[]): void {
+    this.ownSteps.push(...steps);
   }
 }

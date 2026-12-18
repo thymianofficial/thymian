@@ -10,12 +10,14 @@ import { renderNextSteps } from '../journey/render.js';
 
 /**
  * Answers `thymian.next-steps`: prints the Next Steps that apply after the
- * command that just ended on stderr, and returns them.
+ * command that just ended on stderr, behind the command's own steps, and
+ * returns the Journey's.
  */
 const hook: ThymianNextStepsHook<NextStep[]> = async ({
   commandId,
   outcome,
   flags,
+  ownSteps,
   config,
 }) => {
   const nextSteps = await queryNextSteps({
@@ -42,14 +44,18 @@ const hook: ThymianNextStepsHook<NextStep[]> = async ({
     },
   });
 
-  const block = renderNextSteps(nextSteps, {
-    flags,
-    flagsOf: (id) => {
-      const command = config.findCommand(id);
+  const block = renderNextSteps(
+    nextSteps,
+    {
+      flags,
+      flagsOf: (id) => {
+        const command = config.findCommand(id);
 
-      return command && new Set(Object.keys(command.flags));
+        return command && new Set(Object.keys(command.flags));
+      },
     },
-  });
+    ownSteps,
+  );
 
   if (block) {
     oclif.ux.stderr(block);

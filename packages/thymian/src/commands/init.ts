@@ -6,7 +6,6 @@ import {
   DEFAULT_RULE_SETS,
   defaultConfig,
   type Discovery,
-  type InitSuggestion,
   prompts,
   refusePrompts,
   ThymianBaseCommand,
@@ -21,6 +20,7 @@ import { ThymianBaseError } from '@thymian/core';
 
 import { configHeader } from '../config-header.js';
 import { BASELINE_PLUGINS, inPluginOrder } from '../init/plugin-order.js';
+import type { InitPayload } from '../payloads/init.js';
 
 const DEFAULT_CONFIG_FILENAME = 'thymian.config.yaml';
 
@@ -32,11 +32,12 @@ type ExistingConfigChoice = 'overwrite' | 'new-path' | 'stop';
 
 export default class Init extends ThymianBaseCommand<typeof Init> {
   static override description =
-    'Set this project up: discover its API descriptions, HAR files and Spectral ruleset, let you choose which of them to use, and write a Thymian configuration that uses them. Without a TTY on stdin, it uses every file it finds and never prompts.';
+    'Set this project up: discover its API descriptions, HAR files and Spectral ruleset, let you choose which of them to use, and write a Thymian configuration that uses them. Without a TTY on stdin, or with --json, it uses every file it finds and never prompts.';
 
   static override examples = [
     '<%= config.bin %> init',
     '<%= config.bin %> init --output my-api.config.yaml',
+    '<%= config.bin %> init --json',
   ];
 
   static override flags = {
@@ -50,9 +51,10 @@ export default class Init extends ThymianBaseCommand<typeof Init> {
     }),
   };
 
-  public async run(): Promise<void> {
+  public async run(): Promise<InitPayload> {
     const { cwd } = this.flags;
-    const interactive = process.stdin.isTTY === true;
+    const json = this.jsonEnabled();
+    const interactive = process.stdin.isTTY === true && !json;
 
     // 1. An existing config, before anything is searched. Never merge.
     const configPath = await this.targetPath(
@@ -62,12 +64,14 @@ export default class Init extends ThymianBaseCommand<typeof Init> {
     );
     if (configPath === undefined) {
       ux.stderr('Stopped; init wrote nothing.');
-      return;
+      // Only reachable with a TTY, so never printed as a Command Document.
+      return { discoveries: [], written: [], suggestions: [] };
     }
     const outputPath = resolve(cwd, configPath);
 
-    // Without a TTY, any prompt a plugin opens fails, through runPrompts or not.
-    if (!interactive) {
+    // Without a TTY, any prompt a plugin opens fails, through runPrompts or
+    // not; under --json, the base command has refused them already.
+    if (!interactive && !json) {
       refusePrompts(true, this.id, 'no-tty');
     }
     const plugins = await this.initPlugins();
@@ -137,8 +141,15 @@ export default class Init extends ThymianBaseCommand<typeof Init> {
       }
     }
 
-    // 6. What is left to do, as the command's result.
-    this.printSuggestions(suggestions);
+    // 6. What is left to do, ahead of the Journey's Next Steps, and under
+    // --json in the Command Document too.
+    this.putAheadOfNextSteps(suggestions);
+
+    return {
+      discoveries: found,
+      written: [configPath],
+      suggestions,
+    };
   }
 
   /**
@@ -276,24 +287,6 @@ export default class Init extends ThymianBaseCommand<typeof Init> {
       [
         'Thymian can work with these files in your project:',
         ...discoveries.map(({ location }) => `  ${location}`),
-      ].join('\n'),
-    );
-  }
-
-  /** The suggestions on stdout: they are what the command answers. */
-  private printSuggestions(suggestions: InitSuggestion[]): void {
-    if (suggestions.length === 0) {
-      return;
-    }
-
-    ux.stdout(
-      [
-        'Left to do:',
-        ...suggestions.map((suggestion) =>
-          suggestion.kind === 'command'
-            ? `  ${suggestion.command} — ${suggestion.why}`
-            : `  ${suggestion.text}`,
-        ),
       ].join('\n'),
     );
   }

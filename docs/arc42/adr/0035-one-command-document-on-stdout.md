@@ -164,6 +164,12 @@ without `--json`; `--no-guidance` therefore never changes stdout. Their machine-
 is `thymian next --json`, whose payload _is_ the Next Steps as structured data. Nothing that
 prints a suggestion for an agent writes to stdout under `--json` either.
 
+A command may put **its own steps** ahead of the Journey's, in the same Next Steps list on
+stderr: what is left to do after it, such as the install `thymian init` suggests. They are its
+result, not Next Steps of the Journey, so the Next Steps cap applies only to the Journey's part
+and never cuts them. Under `--json` they are part of the command's payload as well (`init`'s
+`suggestions`), since the payload holds what the human output shows (3).
+
 ### 7. The `json` Report File is the bare Report
 
 The `json` formatter writes **the bare Report**, serialised as a Command Document:
@@ -252,7 +258,8 @@ A stream mode can be added later, behind its own flag, without breaking anything
 
 ## Status History
 
-| Date       | Status   | Notes                                                              |
-| ---------- | -------- | ------------------------------------------------------------------ |
-| 2026-12-16 | Proposed | Initial draft (ticket #883)                                        |
-| 2026-12-16 | Accepted | Implemented: `--json` and the Error Document on both base commands |
+| Date       | Status   | Notes                                                               |
+| ---------- | -------- | ------------------------------------------------------------------- |
+| 2026-12-16 | Proposed | Initial draft (ticket #883)                                         |
+| 2026-12-16 | Accepted | Implemented: `--json` and the Error Document on both base commands  |
+| 2026-12-18 | Accepted | Amended: a command's own steps ahead of the Journey's (ticket #904) |
