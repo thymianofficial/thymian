@@ -254,7 +254,7 @@ function assembleConfig(
       Object.entries(inputs).filter(([, entries]) => entries.length > 0),
     ),
     ruleSets: [...DEFAULT_RULE_SETS],
-    ruleSeverity: 'error',
+    ruleSeverity: defaultConfig.ruleSeverity,
     plugins: Object.fromEntries(
       plugins.map((name) => [
         name,
