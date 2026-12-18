@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 import type { Logger, Report } from '@thymian/core';
+import { serializeCommandDocument } from '@thymian/core';
 
 import type {
   FileFormatterOptions,
@@ -20,10 +21,11 @@ export type JsonFormatterOptions = FileFormatterOptions;
  *
  * Each report is written to its own run directory as soon as it arrives, so a
  * session that emits several reports produces several files rather than one
- * aggregate pinned to the first report. The payload is still a JSON array — of
- * exactly one report — so the shape consumers parse never changes, and it is
- * written compactly because `Report.thymianFormat` embeds the serialized format
- * graph.
+ * aggregate pinned to the first report.
+ *
+ * The file is the bare Report (ADR-0035 §7), pretty with a 2-space indent and
+ * a trailing newline, serialised by the same function the CLI prints `--json`
+ * with, so `thymian report merge --json` and this file are byte-identical.
  */
 export class JsonFormatter implements Formatter<JsonFormatterOptions> {
   options!: JsonFormatterOptions & FormatterRuntimeOptions;
@@ -101,7 +103,7 @@ export class JsonFormatter implements Formatter<JsonFormatterOptions> {
       // reference or a BigInt makes `JSON.stringify` throw, and that must
       // degrade exactly like an unwritable destination rather than reject out
       // of `report()`.
-      const output = JSON.stringify([report]);
+      const output = serializeCommandDocument(report);
 
       await mkdir(dirname(outputPath), { recursive: true });
       await writeFile(outputPath, output, 'utf-8');
