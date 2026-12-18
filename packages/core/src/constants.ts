@@ -23,3 +23,9 @@ export const DEFAULT_COOKIE_SERIALIZATION_STYLE =
  * other project they have since moved on from.
  */
 export const RECENT_ERROR_WINDOW_MS = 15 * 60 * 1000;
+
+/**
+ * The base URL of the Thymian docs, without a trailing slash. Every link into
+ * the docs is built from it.
+ */
+export const THYMIAN_DOCS_BASE_URL = 'https://thymian.dev';

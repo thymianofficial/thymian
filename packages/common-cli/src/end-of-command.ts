@@ -12,7 +12,7 @@ import type { Feedback } from './feedback.js';
  *
  *   1. the command's own output
  *   2. on a failed run, the error            — {@link printErrorAndRethrow}, from `catch()`
- *   3. the Next Steps (not yet emitted)      — {@link endCommand}, from `finally()`
+ *   3. the Next Steps                        — {@link endCommand}, from `finally()`
  *   4. the feedback tip                      — {@link endCommand}, from `finally()`
  *
  * oclif prints a thrown error in `Errors.handle()`, which runs only after
@@ -42,12 +42,14 @@ export async function printErrorAndRethrow(
 }
 
 /**
- * What ends the command from `finally()`: the feedback tip, sampled on
- * success and always on a failed run. A failure here is logged and never
- * changes the command's outcome.
+ * What ends the command from `finally()`: the Next Steps, through
+ * `emitNextSteps` (`undefined` when they are not printed on this run), then
+ * the feedback tip, sampled on success and always on a failed run. A failure
+ * here is logged and never changes the command's outcome.
  */
 export async function endCommand(
   err: unknown,
+  emitNextSteps: (() => Promise<void>) | undefined,
   feedback: Feedback | undefined,
   debug: (...args: unknown[]) => void,
 ): Promise<void> {
@@ -58,6 +60,8 @@ export async function endCommand(
   }
 
   try {
+    await emitNextSteps?.();
+
     if (isFailure(err)) {
       await feedback?.error();
     } else {

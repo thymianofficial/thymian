@@ -29,6 +29,7 @@ const fixtureRoot = join(
 vi.setConfig({ testTimeout: 20_000 });
 
 const TIP = 'FEEDBACK TIP';
+const NEXT_STEPS = 'NEXT STEPS';
 
 // eslint-disable-next-line no-control-regex
 const stripAnsi = (s: string) => s.replace(/\u001B\[[0-9;]*m/g, '');
@@ -46,6 +47,9 @@ beforeEach(() => {
   ) => {
     if (event === 'thymian.feedback') {
       console.error(TIP);
+    }
+    if (event === 'thymian.next-steps') {
+      console.error(NEXT_STEPS);
     }
     return { failures: [], successes: [] };
   }) as Config['runHook']);
@@ -133,14 +137,15 @@ describe.each([
   ['ThymianBaseCommand', FailingThymianCommand, 'Error: boom', 3],
   ['BaseCliRunCommand', FailingRunCommand, 'ThymianError: boom', 2],
 ] as const)('%s on a failed run', (_, command, printed, exit) => {
-  it('prints the error once, before the feedback tip', async () => {
+  it('prints the error once, then the Next Steps, then the feedback tip', async () => {
     const { stderr } = await runToEnd(command);
 
     expect(stderr.split(printed)).toHaveLength(2);
     // oclif's own pretty-printing, not the stack it falls back to. Its marker
     // is `›`, or `»` where the terminal lacks Unicode, as on Windows.
     expect(stderr).toMatch(new RegExp(` [›»] {3}${printed}`));
-    expect(stderr.indexOf(printed)).toBeLessThan(stderr.indexOf(TIP));
+    expect(stderr.indexOf(printed)).toBeLessThan(stderr.indexOf(NEXT_STEPS));
+    expect(stderr.indexOf(NEXT_STEPS)).toBeLessThan(stderr.indexOf(TIP));
     expect(stderr.trimEnd().endsWith(TIP)).toBe(true);
   });
 
@@ -160,6 +165,7 @@ describe('a parse error that shows help', () => {
       stderr.indexOf('USAGE'),
     );
     expect(stderr).not.toContain(TIP);
+    expect(stderr).not.toContain(NEXT_STEPS);
     expect(exitCode).toBe(2);
   });
 });

@@ -75,10 +75,7 @@ export default class Sync extends BaseCliRunCommand<typeof Sync> {
           this.log();
         }
 
-        this.guidance(
-          'To regenerate the types, run:\n  $ thymian sampler sync',
-        );
-
+        // The way out, `thymian sampler sync`, is a Next Step on `failed`.
         // `process.exitCode` rather than `this.exit()`: an early exit throws
         // past this run's teardown, and routes through oclif's error path —
         // a feedback prompt and an error-cache record for what is a legitimate

@@ -87,20 +87,26 @@ export abstract class ThymianBaseCommand<
    * gives every run an id, though the type allows none.
    */
   protected override async finally(err: Error | undefined): Promise<void> {
-    if (this.id !== undefined) {
-      await emitNextSteps(this, {
-        commandId: this.id,
-        outcome: deriveOutcome(
-          (this.ctor as typeof ThymianBaseCommand).isEvaluation,
-          err,
-          process.exitCode,
-        ),
-        flags: this.passedFlags,
-      });
-    }
+    const commandId = this.id;
 
-    // Last, so the feedback tip is the last thing on stderr.
-    await endCommand(err, this.feedback, this.debug);
+    // With `--no-guidance` nothing is emitted, so no Fact is evaluated.
+    await endCommand(
+      err,
+      commandId !== undefined && this.guidanceEnabled
+        ? () =>
+            emitNextSteps(this, {
+              commandId,
+              outcome: deriveOutcome(
+                (this.ctor as typeof ThymianBaseCommand).isEvaluation,
+                err,
+                process.exitCode,
+              ),
+              flags: this.passedFlags,
+            })
+        : undefined,
+      this.feedback,
+      this.debug,
+    );
 
     return super.finally(err);
   }

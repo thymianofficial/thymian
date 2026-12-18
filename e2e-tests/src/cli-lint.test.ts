@@ -185,6 +185,8 @@ describe('thymian lint', () => {
         .replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/g, '<timestamp>')
         .replace(/\(\d+(?:\.\d+)?ms\)/g, '(<duration>)');
 
+    expect(withGuidance.stderr).toContain('Next steps:');
+    expect(withoutGuidance.stderr).not.toContain('Next steps:');
     expect(withoutGuidance.exitCode).toBe(withGuidance.exitCode);
     expect(normalize(withoutGuidance.stdout)).toBe(
       normalize(withGuidance.stdout),
@@ -212,5 +214,50 @@ describe('thymian lint', () => {
     expect(stderr.indexOf('Error')).toBeLessThan(
       stderr.indexOf('thymian feedback'),
     );
+  }, 90_000);
+
+  it('should print Next Steps on stderr after findings, and keep them out of stdout', () => {
+    copyFixturesToTempDir(join(fixturesDir, 'static-lint'), getTempDir());
+
+    const { stdout, stderr, exitCode } = execThymianResult(
+      ['lint', '--suppress-feedback'],
+      { cwd: getTempDir() },
+    );
+
+    expect(exitCode).toBe(1);
+    expect(stderr).toContain(
+      '\nNext steps:\n  thymian explain rule <rule-id> — see why a rule fired\n',
+    );
+    expect(stdout).toContain('Summary:');
+    expect(stdout).not.toContain('Next steps:');
+  }, 90_000);
+
+  it('should point a clean lint to test and analyze', () => {
+    copyFixturesToTempDir(join(fixturesDir, 'clean-lint'), getTempDir());
+
+    const { stderr, exitCode } = execThymianResult(
+      ['lint', '--suppress-feedback', '--traffic', 'har:traffic.har'],
+      { cwd: getTempDir() },
+    );
+
+    expect(exitCode).toBe(0);
+    expect(stderr).toContain(
+      '\nNext steps:\n  thymian test --target-url <url>',
+    );
+    expect(stderr).toContain(
+      '  thymian analyze --traffic har:traffic.har — evaluate recorded traffic',
+    );
+  }, 90_000);
+
+  it('should print no Next Steps for a command that is not a Step', () => {
+    copyFixturesToTempDir(join(fixturesDir, 'static-lint'), getTempDir());
+
+    const { stderr, exitCode } = execThymianResult(
+      ['config', 'show', '--suppress-feedback'],
+      { cwd: getTempDir() },
+    );
+
+    expect(exitCode).toBe(0);
+    expect(stderr).not.toContain('Next steps:');
   }, 90_000);
 });
