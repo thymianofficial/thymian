@@ -231,7 +231,7 @@ cannot silently register a rule that never runs.
 
 **Discovery**:
 A file or tool in the project that `init` found and that a plugin can put to use: an API
-description, a HAR file, a `.spectral.yaml`.
+description, a HAR file, a Spectral ruleset.
 _Avoid_: finding (what a rule attaches to an Execution), detection, match
 
 ### Sampling

@@ -12,9 +12,9 @@ plugin knows how to find its files, what its part of the config looks like, and 
 do afterwards, such as installing Spectral or running `spectral lint`. Plugins are versioned and
 loaded on their own, and third-party plugins should be able to join the setup too.
 
-Some of what a plugin needs to know can only be asked: which of several specs, whether to
-offer `thymian sampler init`. At the same time `init` must run unattended in CI, where nothing
-can be asked and a prompt would hang the pipeline.
+Some of what a plugin needs to know may only be askable, such as which of several rulesets to
+read or where to put a file it writes. At the same time `init` must run unattended in CI, where
+nothing can be asked and a prompt would hang the pipeline.
 
 `common-cli` already declared a `thymian-plugin.init` hook type, with a single call returning a
 plugin's configuration and whether to include it. Nothing called it, and one call cannot both
@@ -28,15 +28,15 @@ subset of them:
 
 - **discover**(`{cwd}`) returns the plugin's **Discoveries**. It runs for every installed
   plugin, and must not prompt and must not write.
-- **configure**(`{cwd, interactive, discoveries, selection}`) returns the plugin's config
-  fragment, its specifications, traffic and reports, and its suggestions. It runs only for the
-  selected plugins, after the user has chosen.
+- **configure**(`{cwd, interactive, discoveries}`) returns the plugin's config fragment, its
+  specifications, traffic and reports, and its suggestions. It runs for every plugin in the
+  config, with the chosen Discoveries.
 - **afterWrite**(`{cwd, interactive, configPaths}`) returns suggestions and the files it wrote.
-  It runs only for the selected plugins, once the config is on disk. It never installs a
+  It runs for every plugin in the config, once the config is on disk. It never installs a
   package.
 
-`init` itself calls the phases, one plugin after the other, in a fixed order: the baseline
-plugins in their order, then every other plugin alphabetically by package name. Prompts and
+`init` itself calls the phases, one plugin after the other, in a fixed order: `defaultConfig`'s
+plugins in its order, then every other plugin alphabetically by package name. Prompts and
 output are therefore stable. The baseline is `defaultConfig`'s plugins without the two that
 read a project's files, `har` and `spectral`: `openapi`, `http-linter`, `reporter`,
 `request-dispatcher`, `http-tester`, `sampler` and `http-analyzer`. `init` always writes the
@@ -78,8 +78,9 @@ The alternative was rejected:
 
 **Neutral:**
 
-- Only the selected plugins appear under `plugins` in the written config; a selected plugin
-  without a configure phase gets its default fragment.
+- Only the config's plugins, the baseline and every plugin with a chosen Discovery, appear
+  under `plugins` in the written config; one without a configure phase gets its
+  `defaultConfig` fragment.
 - `init` never installs packages; an install is always a suggestion.
 
 ## Related
