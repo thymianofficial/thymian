@@ -1,14 +1,19 @@
-/**
- * The plugins every project starts with, always pre-selected by `init`, in the
- * order `init` runs their phases.
- */
-export const BASELINE_PLUGINS: readonly string[] = [
-  '@thymian/plugin-openapi',
-  '@thymian/plugin-http-linter',
-  '@thymian/plugin-reporter',
-  '@thymian/plugin-request-dispatcher',
-  '@thymian/plugin-http-tester',
+import { defaultConfig } from '@thymian/common-cli';
+
+/** The plugins of `defaultConfig` that `init` adds only for a chosen file. */
+const FILE_PLUGINS: readonly string[] = [
+  '@thymian/plugin-har',
+  '@thymian/plugin-spectral',
 ];
+
+/**
+ * The plugins every project starts with, always selected by `init`, in the
+ * order `init` runs their phases: `defaultConfig`'s plugins, in its order,
+ * without the ones that read a project's files.
+ */
+export const BASELINE_PLUGINS: readonly string[] = Object.keys(
+  defaultConfig.plugins,
+).filter((name) => !FILE_PLUGINS.includes(name));
 
 /**
  * `names` in the fixed order `init` runs plugin phases in, without duplicates:

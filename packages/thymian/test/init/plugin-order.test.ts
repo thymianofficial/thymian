@@ -21,9 +21,9 @@ describe('inPluginOrder', () => {
       '@thymian/plugin-reporter',
       '@thymian/plugin-request-dispatcher',
       '@thymian/plugin-http-tester',
+      '@thymian/plugin-sampler',
       '@acme/thymian-plugin',
       '@thymian/plugin-har',
-      '@thymian/plugin-sampler',
     ]);
   });
 

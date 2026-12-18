@@ -29,6 +29,8 @@ export default [
             '@thymian/plugin-reporter',
             '@thymian/evaluation',
             '@thymian/rules-api-description-validation',
+            '@thymian/rules-rfc-6265bis',
+            '@thymian/rules-rfc-6797',
           ],
         },
       ],

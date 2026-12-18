@@ -11,10 +11,13 @@
       "path": "../core"
     },
     {
-      "path": "../core-testing"
+      "path": "../plugin-har"
     },
     {
-      "path": "../plugin-har"
+      "path": "../rules-rfc-6797"
+    },
+    {
+      "path": "../rules-rfc-6265bis"
     },
     {
       "path": "../rules-api-description-validation"
@@ -26,10 +29,10 @@
       "path": "../plugin-websocket-proxy"
     },
     {
-      "path": "../plugin-sampler"
+      "path": "../plugin-spectral"
     },
     {
-      "path": "../plugin-spectral"
+      "path": "../plugin-sampler"
     },
     {
       "path": "../plugin-request-dispatcher"
@@ -48,6 +51,9 @@
     },
     {
       "path": "../plugin-http-analyzer"
+    },
+    {
+      "path": "../core-testing"
     },
     {
       "path": "../common-cli"

@@ -21,6 +21,12 @@
       "path": "../plugin-har/tsconfig.lib.json"
     },
     {
+      "path": "../rules-rfc-6797/tsconfig.lib.json"
+    },
+    {
+      "path": "../rules-rfc-6265bis/tsconfig.lib.json"
+    },
+    {
       "path": "../rules-api-description-validation/tsconfig.lib.json"
     },
     {

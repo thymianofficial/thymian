@@ -3,6 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 
 import {
+  DEFAULT_RULE_SETS,
   defaultConfig,
   type Discovery,
   type InitSuggestion,
@@ -22,12 +23,6 @@ import { configHeader } from '../config-header.js';
 import { BASELINE_PLUGINS, inPluginOrder } from '../init/plugin-order.js';
 
 const DEFAULT_CONFIG_FILENAME = 'thymian.config.yaml';
-
-/** The rule sets `init` selects. */
-const DEFAULT_RULE_SETS = [
-  '@thymian/rules-rfc-9110',
-  '@thymian/rules-api-description-validation',
-];
 
 /** A plugin's init phases, under its package name. */
 type InitPlugin = { name: string; phases: ThymianInitPhases };

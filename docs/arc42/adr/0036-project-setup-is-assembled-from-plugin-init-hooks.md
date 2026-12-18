@@ -36,9 +36,13 @@ subset of them:
   package.
 
 `init` itself calls the phases, one plugin after the other, in a fixed order: the baseline
-plugins (`openapi`, `http-linter`, `reporter`, `request-dispatcher`, `http-tester`) in that
-order, then every other plugin alphabetically by package name. Prompts and output are
-therefore stable.
+plugins in their order, then every other plugin alphabetically by package name. Prompts and
+output are therefore stable. The baseline is `defaultConfig`'s plugins without the two that
+read a project's files, `har` and `spectral`: `openapi`, `http-linter`, `reporter`,
+`request-dispatcher`, `http-tester`, `sampler` and `http-analyzer`. `init` always writes the
+baseline, adds `har` or `spectral` only for a file the user chose, and writes `defaultConfig`'s
+rule sets. One list, `defaultConfig`, so `init`, `generate config` and a run without a config
+cannot drift apart.
 
 **Plugins may prompt**, in configure and afterWrite, through the shared prompt helper
 `runPrompts` only. The helper takes the `interactive` flag `init` passes in. Without a TTY it

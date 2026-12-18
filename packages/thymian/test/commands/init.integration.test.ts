@@ -43,6 +43,8 @@ const BASELINE_CONFIG = {
   '@thymian/plugin-reporter': { options: { formatters: {} } },
   '@thymian/plugin-request-dispatcher': {},
   '@thymian/plugin-http-tester': {},
+  '@thymian/plugin-sampler': {},
+  '@thymian/plugin-http-analyzer': {},
 };
 
 /** The installed plugins, as `bin/run.js` loads them without a config. */
@@ -149,6 +151,8 @@ describe('init (integration)', () => {
         ruleSets: [
           '@thymian/rules-rfc-9110',
           '@thymian/rules-api-description-validation',
+          '@thymian/rules-rfc-6265bis',
+          '@thymian/rules-rfc-6797',
         ],
         ruleSeverity: 'error',
         plugins: BASELINE_CONFIG,
