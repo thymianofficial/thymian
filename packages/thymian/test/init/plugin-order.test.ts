@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { inPluginOrder } from '../../src/init/plugin-order.js';
 
 describe('inPluginOrder', () => {
-  it('puts the baseline first, in its listed order, then the other plugins alphabetically by package name', () => {
+  it("puts defaultConfig's plugins first, in its order, then the other plugins alphabetically by package name", () => {
     expect(
       inPluginOrder([
         '@thymian/plugin-sampler',
@@ -14,6 +14,8 @@ describe('inPluginOrder', () => {
         '@acme/thymian-plugin',
         '@thymian/plugin-http-linter',
         '@thymian/plugin-openapi',
+        '@thymian/plugin-spectral',
+        '@acme/another-plugin',
       ]),
     ).toEqual([
       '@thymian/plugin-openapi',
@@ -22,12 +24,14 @@ describe('inPluginOrder', () => {
       '@thymian/plugin-request-dispatcher',
       '@thymian/plugin-http-tester',
       '@thymian/plugin-sampler',
-      '@acme/thymian-plugin',
       '@thymian/plugin-har',
+      '@thymian/plugin-spectral',
+      '@acme/another-plugin',
+      '@acme/thymian-plugin',
     ]);
   });
 
-  it('drops duplicates and leaves out baseline plugins that are not given', () => {
+  it("drops duplicates and leaves out defaultConfig's plugins that are not given", () => {
     expect(
       inPluginOrder([
         '@thymian/plugin-har',
