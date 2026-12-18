@@ -366,6 +366,10 @@ _or_: an alternative is a second `Next Step`. A `Next Step` to a command carries
 line, with placeholders such as `<rule-id>` for what Thymian cannot know, and a few words on
 why. Its target may also be `thymian feedback`, which is not a `Step`, has no `Phase` and comes
 after every `Step`.
+A command may put its own steps ahead of the `Journey`'s, in the same list, such as `init`'s
+steps to install Spectral. They are not `Next Steps` of the `Journey`, and the cap on how many
+`Next Steps` are shown does not apply to them. Under `--json` they are the `suggestions` field
+of the command's payload; that field name is the one exception to the _Avoid_ below.
 _Avoid_: hint, suggestion
 
 **Phase**:
