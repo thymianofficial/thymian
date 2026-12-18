@@ -33,8 +33,14 @@ import {
 
 import { applyReporterSortReportsBy } from './apply-plugin-options.js';
 import { describePluginLoadFailure } from './describe-plugin-load-failure.js';
+import {
+  endCommand,
+  printErrorAndRethrow,
+  writeGuidance,
+} from './end-of-command.js';
 import { ErrorCache } from './error-cache.js';
 import { Feedback } from './feedback.js';
+import { guidanceFlag } from './flags/guidance-flag.js';
 import { deepSet, optionFlag } from './flags/option-flag.js';
 import { ruleSetFlag } from './flags/rule-set-flag.js';
 import { specFlag } from './flags/spec-flag.js';
@@ -130,12 +136,7 @@ export abstract class BaseCliRunCommand<
       description: 'Run thymian in debug mode.',
       helpGroup: 'BASE',
     }),
-    guidance: Flags.boolean({
-      allowNo: true,
-      description:
-        'Show guidance hints on stderr. Defaults to true for TTY, false for non-TTY.',
-      helpGroup: 'BASE',
-    }),
+    guidance: guidanceFlag(),
     ['log-level']: Flags.string({
       description:
         'Set log level (trace, debug, info, warn, error, silent). When set to trace, all events are traced.',
@@ -222,11 +223,8 @@ export abstract class BaseCliRunCommand<
   /** The flags the user passed on this run, once they are parsed. */
   private passedFlags: PassedFlags = {};
 
-  /**
-   * Whether guidance output is enabled for this command run.
-   * Resolved from `--guidance`/`--no-guidance` flag with TTY auto-detection fallback.
-   */
-  protected guidanceEnabled = false;
+  /** Whether Guidance is printed on this run: `--guidance`, on by default. */
+  protected guidanceEnabled = true;
 
   public override async init(): Promise<void> {
     await super.init();
@@ -245,7 +243,7 @@ export abstract class BaseCliRunCommand<
     this.passedFlags = passedFlags(flags, metadata);
     this.flags.debug = settings.debug || this.flags.debug;
 
-    this.guidanceEnabled = this.flags.guidance ?? Boolean(process.stderr.isTTY);
+    this.guidanceEnabled = this.flags.guidance;
 
     this.feedback = Feedback.forCommand(this);
 
@@ -375,12 +373,10 @@ export abstract class BaseCliRunCommand<
       this.applyOptionsToPlugins();
       await this.registerPluginsFromConfig();
     }
-
-    await this.feedback?.run();
   }
 
   protected override async catch(err: CommandError): Promise<void> {
-    await writeErrorRecord(this, err, this.feedback, this.errorCache);
+    await writeErrorRecord(this, err, this.errorCache);
 
     if (err instanceof ThymianBaseError) {
       const cliError = new CLIError(err.message, {
@@ -396,15 +392,16 @@ export abstract class BaseCliRunCommand<
         this.printStackTraces(err);
       }
 
-      return super.catch(cliError);
+      return printErrorAndRethrow(() => super.catch(cliError));
     }
 
-    return super.catch(err);
+    return printErrorAndRethrow(() => super.catch(err));
   }
 
   /**
    * oclif calls `finally()` after `catch()` on every run, a failed one
-   * included, which is why the end of a command is signalled here. oclif
+   * included, which is why the end of a command is signalled here, and
+   * everything printed at its end goes out from here, in a fixed order. oclif
    * gives every run an id, though the type allows none.
    */
   protected override async finally(err: Error | undefined): Promise<void> {
@@ -419,6 +416,9 @@ export abstract class BaseCliRunCommand<
         flags: this.passedFlags,
       });
     }
+
+    // Last, so the feedback tip is the last thing on stderr.
+    await endCommand(err, this.feedback, this.debug);
 
     return super.finally(err);
   }
@@ -716,17 +716,9 @@ export abstract class BaseCliRunCommand<
     return this.flags['suppress-feedback'];
   }
 
-  /**
-   * Write a guidance message to stderr when guidance is enabled.
-   * This is the single choke-point for all guidance output — if
-   * `this.guidanceEnabled` is false, the method is a no-op.
-   */
+  /** Write a Guidance message to stderr, unless `--no-guidance` is passed. */
   public guidance(message: string): void {
-    if (!this.guidanceEnabled) {
-      return;
-    }
-
-    ux.stderr(message);
+    writeGuidance(this.guidanceEnabled, message);
   }
 }
 

@@ -6,20 +6,18 @@ import {
   ERROR_RECORD_VERSION,
   type ErrorCache,
 } from './error-cache.js';
-import type { Feedback } from './feedback.js';
 import { redactArgv, scrubSecrets } from './redact-argv.js';
 
 /**
- * Emit the shared error side effects for a failing command: run the feedback
- * hook and persist a diagnostic record to the error cache.
+ * Persist a diagnostic record of a failing command to the error cache. It only
+ * records: the feedback tip prints from the command's `finally()`.
  *
  * Extracted so `BaseCliRunCommand.catch()` and `ThymianBaseCommand.catch()`
  * don't carry byte-for-byte duplicates of this logic (which is how the two
- * drifted apart). `feedback`/`errorCache` are passed in explicitly because
- * they're `protected` on the command instances — the caller (inside the
- * command class) reads its own fields and hands them over. Both are optional
- * and so trail the required parameters — a command that fails during `init()`
- * has neither wired up yet.
+ * drifted apart). `errorCache` is passed in explicitly because it is
+ * `protected` on the command instances — the caller (inside the command class)
+ * reads its own field and hands it over. It is optional — a command that fails
+ * early in `init()` has none wired up yet.
  *
  * `process.argv` is recorded as the user typed it, not as it was resolved: its
  * command words stay as typed, and this runs before any argv repointing at the
@@ -32,11 +30,8 @@ import { redactArgv, scrubSecrets } from './redact-argv.js';
 export async function writeErrorRecord(
   command: Command,
   err: CommandError,
-  feedback?: Feedback,
   errorCache?: ErrorCache,
 ): Promise<void> {
-  await feedback?.error();
-
   const versionDetails = command.config.versionDetails;
 
   const pluginVersions = Object.entries(versionDetails.pluginVersions ?? {})
