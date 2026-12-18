@@ -101,7 +101,7 @@ describe('thymian generate config', () => {
 describe('thymian init', () => {
   const getTempDir = useTempDir();
 
-  it('should write a config from the discovered spec and HAR file, without a TTY', () => {
+  it('should write a config from the discovered spec, HAR file and .spectral.yaml, without a TTY', () => {
     const dir = getTempDir();
     writeFileSync(
       join(dir, 'petstore.yaml'),
@@ -112,6 +112,7 @@ describe('thymian init', () => {
       join(dir, 'recordings', 'session.har'),
       '{"log":{"entries":[]}}',
     );
+    writeFileSync(join(dir, '.spectral.yaml'), 'extends: spectral:oas\n');
 
     // spawnSync gives the CLI a pipe on stdin, not a TTY.
     const result = execThymianRaw(['init'], { cwd: dir });
@@ -122,7 +123,11 @@ describe('thymian init', () => {
         'Thymian can work with these files in your project:',
         '  petstore.yaml',
         '  recordings/session.har',
+        '  .spectral.yaml',
       ].join('\n'),
+    );
+    expect(result.stdout).toContain(
+      'npx spectral lint petstore.yaml -f json -o ./spectral-report.json',
     );
 
     const rawContent = readFileSync(join(dir, 'thymian.config.yaml'), 'utf-8');
@@ -134,6 +139,9 @@ describe('thymian init', () => {
     ]);
     expect(config.traffic).toEqual([
       { type: 'har', location: 'recordings/session.har' },
+    ]);
+    expect(config.reports).toEqual([
+      { type: 'spectral', location: './spectral-report.json' },
     ]);
     expect(config.ruleSets).toEqual([
       '@thymian/rules-rfc-9110',
@@ -151,6 +159,7 @@ describe('thymian init', () => {
       '@thymian/plugin-sampler',
       '@thymian/plugin-http-analyzer',
       '@thymian/plugin-har',
+      '@thymian/plugin-spectral',
     ]);
   }, 90_000);
 });

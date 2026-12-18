@@ -86,6 +86,8 @@ const PETSTORE = [
 
 const HAR = '{"log":{"entries":[]}}';
 
+const RULESET = 'extends: spectral:oas\n';
+
 const EXISTING = 'plugins:\n  "@thymian/plugin-openapi": {}\n';
 
 const BASELINE_CONFIG = {
@@ -656,6 +658,163 @@ describe('init (integration)', () => {
       expect(
         readConfig(join(dir, 'thymian.config.yaml')).plugins,
       ).toMatchObject({ nosy: { options: { answer: 'this one' } } });
+    });
+  });
+
+  describe('a .spectral.yaml', () => {
+    const INSTALL = 'npm install --save-dev @stoplight/spectral-cli';
+    const LINT =
+      'npx spectral lint api/petstore.yaml -f json -o ./spectral-report.json — produce the report the config reads';
+
+    beforeEach(() => {
+      // A PATH without Spectral, whatever the machine running the test has.
+      vi.stubEnv('PATH', join(tmpDir, 'no-bin'));
+    });
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    /** Run with a TTY on stdin, unticking the files at `locations`. */
+    function unticking(...locations: string[]): void {
+      Object.defineProperty(process.stdin, 'isTTY', {
+        value: true,
+        configurable: true,
+      });
+      stub.answers = {
+        'Use all': false,
+        'Which files': ({ choices }: AskedPrompt) =>
+          (choices ?? [])
+            .filter(({ name }) => !locations.includes(name ?? ''))
+            .map(({ value }) => value),
+      };
+    }
+
+    it('is a file init lists, which puts plugin-spectral and its report into the config, and suggests installing Spectral and running npx spectral lint', async () => {
+      const dir = project({
+        'api/petstore.yaml': PETSTORE,
+        '.spectral.yaml': RULESET,
+      });
+
+      const { error, stderr, stdout } = await run(dir);
+
+      expect(exitCode(error)).toBe(0);
+      expect(stderr).toContain(
+        [
+          'Thymian can work with these files in your project:',
+          '  api/petstore.yaml',
+          '  .spectral.yaml',
+        ].join('\n'),
+      );
+      const config = readConfig(join(dir, 'thymian.config.yaml'));
+      expect(config.reports).toEqual([
+        { type: 'spectral', location: './spectral-report.json' },
+      ]);
+      expect(config.plugins).toEqual({
+        ...BASELINE_CONFIG,
+        '@thymian/plugin-spectral': {},
+      });
+      expect(stdout).toBe(
+        [
+          'Left to do:',
+          `  ${INSTALL} — Spectral is not installed`,
+          `  ${LINT}`,
+          '',
+        ].join('\n'),
+      );
+      expect(existsSync(join(dir, 'node_modules'))).toBe(false);
+      expect(existsSync(join(dir, 'spectral-report.json'))).toBe(false);
+    });
+
+    it('suggests no install when Spectral is installed in node_modules/.bin', async () => {
+      const dir = project({
+        'api/petstore.yaml': PETSTORE,
+        '.spectral.yaml': RULESET,
+        'node_modules/.bin/spectral': '',
+      });
+
+      const { error, stdout } = await run(dir);
+
+      expect(exitCode(error)).toBe(0);
+      expect(stdout).not.toContain(INSTALL);
+      expect(stdout).toContain(LINT);
+    });
+
+    it('suggests no install when package.json depends on Spectral', async () => {
+      const dir = project({
+        'api/petstore.yaml': PETSTORE,
+        '.spectral.yaml': RULESET,
+        'package.json': JSON.stringify({
+          devDependencies: { '@stoplight/spectral-cli': '^6.0.0' },
+        }),
+      });
+
+      const { error, stdout } = await run(dir);
+
+      expect(exitCode(error)).toBe(0);
+      expect(stdout).not.toContain(INSTALL);
+      expect(stdout).toContain(LINT);
+    });
+
+    it('suggests no install when Spectral is on PATH', async () => {
+      const executable =
+        process.platform === 'win32' ? 'spectral.cmd' : 'spectral';
+      const bin = join(tmpDir, 'bin');
+      mkdirSync(bin);
+      writeFileSync(join(bin, executable), '#!/bin/sh\n', { mode: 0o755 });
+      vi.stubEnv('PATH', bin);
+      const dir = project({
+        'api/petstore.yaml': PETSTORE,
+        '.spectral.yaml': RULESET,
+      });
+
+      const { error, stdout } = await run(dir);
+
+      expect(exitCode(error)).toBe(0);
+      expect(stdout).not.toContain(INSTALL);
+      expect(stdout).toContain(LINT);
+    });
+
+    it('lints only the chosen specs', async () => {
+      unticking('orders.yaml');
+      const dir = project({
+        'api/petstore.yaml': PETSTORE,
+        'orders.yaml': PETSTORE,
+        '.spectral.yaml': RULESET,
+      });
+
+      const { error, stdout } = await run(dir);
+
+      expect(exitCode(error)).toBe(0);
+      expect(stdout).toContain(LINT);
+    });
+
+    it('unticked, leaves plugin-spectral out of the config, adds no report and suggests nothing', async () => {
+      unticking('.spectral.yaml');
+      const dir = project({
+        'api/petstore.yaml': PETSTORE,
+        '.spectral.yaml': RULESET,
+      });
+
+      const { error, stdout } = await run(dir);
+
+      expect(exitCode(error)).toBe(0);
+      const config = readConfig(join(dir, 'thymian.config.yaml'));
+      expect(config).not.toHaveProperty('reports');
+      expect(config.plugins).toEqual(BASELINE_CONFIG);
+      expect(stdout).not.toContain('spectral');
+    });
+
+    it('without one, leaves plugin-spectral out of the config and adds no report', async () => {
+      const dir = project({ 'api/petstore.yaml': PETSTORE });
+
+      const { error, stdout } = await run(dir);
+
+      expect(exitCode(error)).toBe(0);
+      const config = readConfig(join(dir, 'thymian.config.yaml'));
+      expect(config).not.toHaveProperty('reports');
+      expect(config.plugins).not.toHaveProperty('@thymian/plugin-spectral');
+      expect(stdout).not.toContain('spectral');
     });
   });
 
