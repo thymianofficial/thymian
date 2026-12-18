@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { join } from 'node:path';
 
+import { Help } from '@oclif/core';
 import { captureOutput } from '@oclif/test';
 import {
   afterEach,
@@ -38,7 +39,10 @@ vi.mock('@thymian/core', async () => {
 });
 
 import Serve from '../../src/commands/serve.js';
-import { loadOclifConfig } from '../support/oclif-config.js';
+import {
+  loadOclifConfig,
+  loadThymianOclifConfig,
+} from '../support/oclif-config.js';
 
 const oclifConfig = await loadOclifConfig();
 
@@ -76,6 +80,48 @@ describe('serve command', () => {
 
     expect(mockState.closed).toBe(true);
     expect(exitSpy).toHaveBeenCalledWith(0);
+  });
+
+  it('refuses --json with an Error Document naming the websocket proxy and --formatter json', async () => {
+    const previousExitCode = process.exitCode;
+    const { stdout, error } = await captureOutput(async () => {
+      await Serve.run(['--json', '--suppress-feedback'], oclifConfig);
+    });
+    const exitCode = process.exitCode;
+    process.exitCode = previousExitCode;
+
+    expect(error).toBeUndefined();
+    expect(exitCode).toBe(2);
+    expect(stdout).not.toContain('serve" mode');
+
+    const document = JSON.parse(stdout);
+    expect(stdout).toBe(`${JSON.stringify(document, null, 2)}\n`);
+    expect(document).toEqual({
+      error: {
+        name: 'JsonNotSupportedError',
+        message: expect.stringContaining('serve has no --json'),
+        suggestions: [
+          expect.stringContaining('websocket proxy'),
+          expect.stringContaining('--formatter json'),
+        ],
+      },
+    });
+  });
+
+  it('leaves --json out of its help and says why it has none', async () => {
+    const config = await loadThymianOclifConfig();
+    const serve = config.findCommand('serve', { must: true });
+
+    const help = new Help(config).formatCommand(serve);
+
+    expect(help).toContain('[--verbose]');
+    expect(help).toMatch(/^\s+--verbose\s/m);
+    expect(help).not.toContain('[--json]');
+    expect(help).not.toMatch(/^\s+--json\s/m);
+
+    expect(Serve.description).toContain('so it has no --json');
+    expect(Serve.description).toContain('websocket proxy');
+    expect(Serve.description).toContain('--formatter json');
   });
 
   it.todo(
