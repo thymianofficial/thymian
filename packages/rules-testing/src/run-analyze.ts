@@ -1,4 +1,9 @@
+import { isDeepStrictEqual } from 'node:util';
+
 import {
+  type CapturedTrace,
+  capturedTraceToString,
+  type CapturedTransaction,
   httpTransactionToLabel,
   isDefaultResponse,
   NoopLogger,
@@ -17,7 +22,6 @@ import {
   executionsOn,
   listExecutions,
   reportedExecutions,
-  reportedOn,
   type RuleTestExecution,
   type TransactionOf,
   transactionOfEdge,
@@ -48,47 +52,75 @@ const applicabilityCalls: ApplicabilityCalls = {
 
 /**
  * What the analyzer said about one body of traffic: the executions it
- * reported, and whether the rule applies to a transaction as recorded there.
+ * reported, whether the rule applies to a transaction as recorded there, and
+ * whether it applies to anything recorded there.
  */
 type Analysis = {
   reported: RuleTestExecution[];
   isApplicable(transactionId: string): boolean;
+  appliesToAnything: boolean;
 };
 
 /**
  * Runs a rule in `analytics` against the traffic: every transaction of the
  * format recorded once, conforming, unless traffic is handed in. A `default`
- * transaction declares no status to answer with, so it is not recorded.
+ * transaction declares no status to answer with, so it is not recorded. The
+ * format recorded once is listed as in `static`.
  *
- * The list is the recordings in traffic order, each on the transaction of the
- * format it matches, then the transactions that were never recorded, then the
- * executions the engine located anywhere else. An execution the engine
- * located on a recording's label takes the place of the transaction that
- * recording matched and keeps the label as its location. A recording that
- * matches no transaction has no entry of its own: what the engine reports on
- * it, it locates on the operation's request node when only the response is
- * undocumented, otherwise on a free string.
+ * Handed-in traffic is listed per recording. A trace is one recording, of the
+ * transaction its first hop matches. With two recordings or more, the rule
+ * also runs on each recording alone, a trace as a whole. When their
+ * executions together equal the whole run's, ignoring order, each recording's
+ * place holds every execution of its own run, keeping its location. A
+ * recording the rule reported nothing on is `passed` when the rule applied to
+ * anything in its own run, else `notApplicable`. Recordings come in traffic
+ * order, then the transactions no first hop matched, as `notApplicable`, then
+ * the executions of recordings that match no transaction.
+ *
+ * A rule that compares recordings makes the runs alone differ. The whole run
+ * is then placed by location: a recording's or hop's label goes to the place
+ * of the transaction that recording matched (a matched recording wins a label
+ * it shares with an unmatched one), an edge to its transaction's place, and
+ * each recording of a transaction shows all that was reported on it.
+ *
+ * Throws, before anything runs, for a handed-in trace without hops.
  */
 export async function runAnalyze(
   underTest: RuleUnderTest,
   format: ThymianFormat,
-  handedIn?: RecordedPair[],
+  handedIn?: (RecordedPair | CapturedTrace)[],
 ): Promise<RuleTestExecution[]> {
+  handedIn?.forEach((entry, index) => {
+    if (Array.isArray(entry) && entry.length === 0) {
+      throw new Error(
+        `Cannot analyze traffic entry ${index}: a trace needs at least one hop.`,
+      );
+    }
+  });
+
   const transactions = format.getThymianHttpTransactions();
-  const traffic =
+  const traffic = (
     handedIn ??
     transactions
       .filter(({ thymianRes }) => !isDefaultResponse(thymianRes))
-      .map(({ transactionId }) => recorded(format, transactionId));
-  // Per recording, in traffic order: the id of the transaction it matches.
-  const matched = traffic.map((pair) => matchedTransaction(format, pair));
-  // The analyzer locates what a rule returns about a recorded pair on the
-  // pair's label: such an execution is about the transaction the pair matched.
+      .map(({ transactionId }) => recorded(format, transactionId))
+  ).map(asTrace);
+  // Per recording, in traffic order: the id of the transaction each hop
+  // matches. A recording is of the transaction its first hop matches.
+  const hopsMatched = traffic.map((trace) =>
+    trace.map((hop) => matchedTransaction(format, hop)),
+  );
+  const matched = hopsMatched.map(([first]) => first);
+  // The analyzer locates what a rule returns about a recording on its label,
+  // or on the label of one of its hops: such an execution is about the
+  // transaction the recording matched.
   const transactionOfLabel = transactionOfEachLabel(
-    traffic.map(({ request, response }, index) => ({
-      label: httpTransactionToLabel(request, response),
-      transactionId: matched[index],
-    })),
+    traffic.flatMap((trace, index) =>
+      labelsOf(trace).map((label) => ({
+        label,
+        transactionId: matched[index],
+      })),
+    ),
   );
   const transactionOf: TransactionOf = (location) =>
     typeof location === 'string'
@@ -110,74 +142,114 @@ export async function runAnalyze(
     );
   }
 
-  // The analyzer locates an execution on the transaction, not on the
-  // recording. Which recording of a transaction recorded several times an
-  // execution is about is therefore asked of each of them alone.
-  const alone = new Map<number, Analysis>();
-  for (const { transactionId } of transactions) {
-    const recordings = [...matched.keys()].filter(
-      (index) => matched[index] === transactionId,
-    );
-    if (recordings.length < 2) {
-      continue;
-    }
-
-    const analyses: Analysis[] = [];
-    for (const index of recordings) {
-      // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-      analyses.push(await analyze(underTest, format, [traffic[index]!]));
-    }
-
-    // A rule that compares recordings with each other says something else
-    // about one of them alone. What it reported on the transaction with all
-    // of them present then stands for every recording of it.
-    const reportedAlone = analyses.flatMap(({ reported }) =>
-      reportedOn(transactionId, reported, transactionOf),
-    );
-    if (
-      reportedAlone.length ===
-      reportedOn(transactionId, whole.reported, transactionOf).length
-    ) {
-      recordings.forEach((index, position) => {
-        // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-        alone.set(index, analyses[position]!);
-      });
-    }
-  }
-
   const byId = new Map(
     transactions.map((transaction) => [transaction.transactionId, transaction]),
   );
+  // Per recording, in traffic order: the transaction whose place it takes.
+  const places = matched.map((transactionId) =>
+    transactionId === undefined ? undefined : byId.get(transactionId),
+  );
+  const unrecorded = transactions.filter(
+    ({ transactionId }) => !matched.includes(transactionId),
+  );
 
-  return [
-    ...matched.flatMap((transactionId, index) => {
-      const transaction =
-        transactionId === undefined ? undefined : byId.get(transactionId);
-      if (transaction === undefined) {
-        return [];
-      }
+  // The analyzer locates an execution on a transaction or a label, not on the
+  // recording. Which recording an execution is about is therefore asked of
+  // each recording alone, a trace as a whole.
+  const analysesAlone: Analysis[] = [];
+  if (traffic.length < 2) {
+    analysesAlone.push(whole);
+  } else {
+    for (const trace of traffic) {
+      analysesAlone.push(await analyze(underTest, format, [trace]));
+    }
+  }
 
-      const { reported, isApplicable } = alone.get(index) ?? whole;
+  if (
+    sameExecutions(
+      analysesAlone.flatMap(({ reported }) => reported),
+      whole.reported,
+    )
+  ) {
+    return [
+      ...places.flatMap((transaction, index) => {
+        // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+        const { reported, appliesToAnything } = analysesAlone[index]!;
+        if (transaction === undefined) {
+          return [];
+        }
 
-      return executionsOn(
-        transaction,
-        reported,
-        isApplicable(transaction.transactionId) ? 'passed' : 'notApplicable',
-        transactionOf,
-      );
-    }),
-    ...transactions
-      .filter(({ transactionId }) => !matched.includes(transactionId))
-      .flatMap((transaction) =>
-        executionsOn(
-          transaction,
-          whole.reported,
-          'notApplicable',
-          transactionOf,
-        ),
+        return reported.length > 0
+          ? reported
+          : executionsOn(
+              transaction,
+              [],
+              appliesToAnything ? 'passed' : 'notApplicable',
+            );
+      }),
+      ...unrecorded.flatMap((transaction) =>
+        executionsOn(transaction, [], 'notApplicable'),
       ),
+      ...places.flatMap((transaction, index) =>
+        // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+        transaction === undefined ? analysesAlone[index]!.reported : [],
+      ),
+    ];
+  }
+
+  // A rule that compares recordings with each other says something else
+  // about one of them alone. What it reported with all of them present is
+  // then placed by location, and stands for every recording of a transaction.
+  return [
+    ...places.flatMap((transaction, index) =>
+      transaction === undefined
+        ? []
+        : executionsOn(
+            transaction,
+            whole.reported,
+            // The whole run applies the rule to every recording at once, so
+            // what it applied to is asked of the transactions this
+            // recording's hops matched, not of the run as a whole.
+            // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
+            hopsMatched[index]!.some(
+              (transactionId) =>
+                transactionId !== undefined &&
+                whole.isApplicable(transactionId),
+            )
+              ? 'passed'
+              : 'notApplicable',
+            transactionOf,
+          ),
+    ),
+    ...unrecorded.flatMap((transaction) =>
+      executionsOn(transaction, whole.reported, 'notApplicable', transactionOf),
+    ),
     ...executionsElsewhere(transactions, whole.reported, transactionOf),
   ];
+}
+
+/**
+ * Whether two runs reported the same executions, in any order.
+ */
+function sameExecutions(
+  some: RuleTestExecution[],
+  others: RuleTestExecution[],
+): boolean {
+  const unmatched = [...others];
+
+  return (
+    some.length === others.length &&
+    some.every((execution) => {
+      const at = unmatched.findIndex((other) =>
+        isDeepStrictEqual(execution, other),
+      );
+      if (at === -1) {
+        return false;
+      }
+      unmatched.splice(at, 1);
+      return true;
+    })
+  );
 }
 
 /**
@@ -185,13 +257,13 @@ export async function runAnalyze(
  * memory, with the format present, and core's rule runner and report builder
  * turn what it returns into executions, as they do for `thymian analyze`.
  *
- * Each pair is recorded as traffic read from a HAR file is by default, a user
- * agent talking to an origin server.
+ * Each trace is stored as it is, with the role and the Capture Gaps each of its
+ * messages carries.
  */
 async function analyze(
   underTest: RuleUnderTest,
   format: ThymianFormat,
-  traffic: RecordedPair[],
+  traffic: CapturedTrace[],
 ): Promise<Analysis> {
   const { rule, rulesConfig } = underTest;
   const repository = new SqliteHttpTransactionRepository(':memory:', logger);
@@ -199,11 +271,8 @@ async function analyze(
   try {
     await repository.init();
 
-    for (const { request, response } of traffic) {
-      repository.insertHttpTransaction({
-        request: { data: request, meta: { role: 'user-agent' } },
-        response: { data: response, meta: { role: 'origin server' } },
-      });
+    for (const trace of traffic) {
+      repository.insertHttpTrace(trace);
     }
 
     const analyzerContext = () =>
@@ -236,6 +305,7 @@ async function analyze(
     return {
       reported: reportedExecutions(result, underTest, format, 'analyze'),
       isApplicable: (transactionId) => applicable?.has(transactionId) ?? true,
+      appliesToAnything: applicable === undefined || applicable.size > 0,
     };
   } finally {
     await repository.close();
@@ -243,21 +313,62 @@ async function analyze(
 }
 
 /**
- * The transaction each recording's label is about: what the analyzer locates
- * on the label, from `validateCapturedHttpTransactions` and from
- * `validateCapturedHttpTraces` for a trace of one pair, is about the
- * transaction that recording matched. The label does not name the request's
- * media type, so recordings of two transactions can share one; such a label is
- * about neither.
+ * A handed-in entry as the analyzer stores it. A recorded pair is recorded as
+ * traffic read from a HAR file is by default, a user agent talking to an
+ * origin server.
+ *
+ * Each hop of a trace is copied, so that a trace holding one hop twice is not
+ * taken for a trace of one hop: core labels a trace by comparing its first
+ * and its last hop by identity, and the analyzer reads back distinct objects.
+ */
+function asTrace(entry: RecordedPair | CapturedTrace): CapturedTrace {
+  if (Array.isArray(entry)) {
+    return entry.map((hop) => ({ ...hop }));
+  }
+
+  return [
+    {
+      request: { data: entry.request, meta: { role: 'user-agent' } },
+      response: { data: entry.response, meta: { role: 'origin server' } },
+    },
+  ];
+}
+
+/**
+ * The labels the analyzer locates an execution about the trace on: the
+ * trace's own, from `validateCapturedHttpTraces`, and each hop's, from
+ * `validateCapturedHttpTransactions`.
+ */
+function labelsOf(trace: CapturedTrace): string[] {
+  return [
+    ...new Set([
+      capturedTraceToString(trace),
+      ...trace.map(({ request, response }) =>
+        httpTransactionToLabel(request.data, response.data),
+      ),
+    ]),
+  ];
+}
+
+/**
+ * The transaction each label is about: what the analyzer locates on the
+ * label of a recording, or of one of its hops, is about the transaction that
+ * recording matched. A recording that matched no transaction names none, and
+ * leaves a label another recording shares to that one. The label does not
+ * name the request's media type, so recordings of two transactions can share
+ * one; such a label is about neither.
  */
 function transactionOfEachLabel(
   recordings: { label: string; transactionId: string | undefined }[],
 ): Map<string, string | undefined> {
   const byLabel = new Map<string, string | undefined>();
 
-  // `undefined` stands for both a recording that matched no transaction and a
-  // label shared by recordings of two: either way it is about none.
+  // `undefined` stands for a label shared by recordings of two transactions.
   for (const { label, transactionId } of recordings) {
+    if (transactionId === undefined) {
+      continue;
+    }
+
     byLabel.set(
       label,
       byLabel.has(label) && byLabel.get(label) !== transactionId
@@ -270,16 +381,16 @@ function transactionOfEachLabel(
 }
 
 /**
- * The id of the transaction the analyzer recognises in the recording. None
- * when the recording matches no transaction or more than one, or cannot be
- * asked of the format at all, as for an origin that is no URL.
+ * The id of the transaction the analyzer recognises in a hop. None when it
+ * matches no transaction or more than one, or cannot be asked of the format
+ * at all, as for an origin that is no URL.
  */
 function matchedTransaction(
   format: ThymianFormat,
-  { request, response }: RecordedPair,
+  { request, response }: CapturedTransaction,
 ): string | undefined {
   try {
-    return format.matchTransaction(request, response)?.[0];
+    return format.matchTransaction(request.data, response.data)?.[0];
   } catch {
     return undefined;
   }

@@ -332,7 +332,7 @@ So `respond` cannot turn a `201` into a `400` to see what the rule says about a 
 
 ## Traffic You Hand In
 
-In `analytics`, the traffic is every transaction recorded once, conforming, unless you give `traffic`: a list of recorded pairs, each a request and its response as plain HTTP objects. `recorded(format, transactionId)` gives the conforming pair of a transaction:
+In `analytics`, the traffic is every transaction recorded once, conforming, unless you give `traffic`: a list of recordings, each a recorded pair or a trace of several hops (see [Traces of Several Hops](#traces-of-several-hops)). A recorded pair is a request and its response as plain HTTP objects, recorded as a user agent talking to an origin server. `recorded(format, transactionId)` gives the conforming pair of a transaction:
 
 ```typescript
 import { recorded } from '@thymian/rules-testing';
@@ -434,6 +434,88 @@ expect(executions).toMatchObject([
 ```
 
 The same holds for a pair you write by hand: to be recognised as a transaction of the format, it has to carry the media types the format declares as `content-type`.
+
+### Traces of Several Hops
+
+A rule that reads whole traces, speaks about an intermediary, or reacts to a part of a message that was not captured needs more than a pair. Hand it a trace instead: a list of hops, each a request and its response with what the traffic source recorded besides their data. `meta.role` names the participant that sent the message, and `meta.captureGaps` the parts of it that were not captured. The trace is stored as you write it, so the rule sees the roles and the Capture Gaps you give. Pairs and traces mix in one `traffic` list, and a trace of one hop is a trace too.
+
+This rule says that a proxy forwards the `X-Request-Id` it received. It reads whole traces, speaks only about a proxy (`.appliesTo('proxy')`), and does not judge a forwarded request whose headers were not captured. `getHeader` and `isHeaderCaptured` come from `@thymian/core`. A rule that reads whole traces is handed every trace, whatever roles it names, so it checks the role itself; `.appliesTo('proxy')` selects the hops only for the calls that read transactions, such as `validateCapturedHttpTransactions`, which is then handed only the hops a proxy sent or answered:
+
+```typescript
+export const proxiesForwardRequestId = httpRule('demo/proxies-forward-request-id')
+  .severity('error')
+  .type('analytics')
+  .appliesTo('proxy')
+  .summary('A proxy must forward the X-Request-Id it received')
+  .rule((ctx) =>
+    ctx.validateCapturedHttpTraces((trace, location) =>
+      trace.flatMap((received, index) => {
+        const forwarded = trace[index + 1];
+        // The proxy answered `received` and sent `forwarded` on. A forwarded
+        // request whose headers were not captured cannot be judged.
+        if (forwarded === undefined || received.response.meta.role !== 'proxy' || !isHeaderCaptured(forwarded.request, 'x-request-id')) {
+          return [];
+        }
+
+        const dropped = getHeader(received.request.data.headers, 'x-request-id') !== undefined && getHeader(forwarded.request.data.headers, 'x-request-id') === undefined;
+
+        return dropped ? [{ location, violation: {}, findings: [] }] : [];
+      }),
+    ),
+  )
+  .done();
+```
+
+A trace through a proxy is two hops: the user agent asks the proxy, and the proxy forwards the request to the origin server. Here the proxy drops the header:
+
+```typescript
+const { request, response } = recorded(format, launchesListed);
+const throughProxy = (forwarded: CapturedMessageMeta): CapturedTrace => [
+  {
+    request: {
+      data: { ...request, headers: { 'x-request-id': 'apollo-11' } },
+      meta: { role: 'user-agent' },
+    },
+    response: { data: response, meta: { role: 'proxy' } },
+  },
+  {
+    request: { data: { ...request, headers: {} }, meta: forwarded },
+    response: { data: response, meta: { role: 'origin server' } },
+  },
+];
+
+const executions = await createRuleTester(proxiesForwardRequestId).runAnalyze(format, {
+  traffic: [throughProxy({ role: 'proxy' })],
+});
+
+expect(executions[0]).toMatchObject({
+  location: expect.stringContaining('/launches'),
+  status: 'failed',
+  message: 'A proxy must forward the X-Request-Id it received',
+});
+```
+
+A trace is one recording, of the transaction its first hop matches: that is the request as the client sent it. `createRuleTester` runs the rule on all the traffic and on each recording alone, a trace as a whole, never one hop of it, and lists in a recording's place everything the rule said in its own run: on the trace's label, on the label of any of its hops, or on the transaction a later hop matches. Each execution keeps its `location`. A recording the rule said nothing about is `passed` when the rule applied to any of its hops, and `notApplicable` otherwise. A transaction that only a later hop matches is not recorded on its own and is `notApplicable` in its place. A recording whose first hop matches no transaction has no place of its own, and what the rule says about it comes last, after the transactions that were never recorded, also where it shares a label with a recording that has a place. A rule that compares recordings with each other is the exception, under [Limits You Will Meet](#limits-you-will-meet).
+
+Mark the forwarded request as not captured, and the rule does not judge it:
+
+```typescript
+const executions = await createRuleTester(proxiesForwardRequestId).runAnalyze(format, {
+  traffic: [
+    throughProxy({
+      role: 'proxy',
+      captureGaps: [{ kind: 'headers-not-captured' }],
+    }),
+  ],
+});
+
+expect(executions[0]).toMatchObject({
+  location: { elementId: launchesListed },
+  status: 'passed',
+});
+```
+
+A trace needs at least one hop: an empty one makes `runAnalyze` throw and name its place in `traffic`.
 
 ## Grouped Rules
 
@@ -558,7 +640,7 @@ expect(inAnalytics?.group).toBe('https://localhost/launches');
 
 - **A path parameter without an example.** A request cannot be built for it. In `test` the transaction is `skipped`, with the reason `Missing value for path parameter "id".`; in `analytics` the call throws, because there is nothing to record. Give the parameter's schema an example, as `getLaunch` does above.
 - **A group in `test` is sent together.** A member the server answers outside the rule's applicability is not judged: it is `notApplicable`, with the reason, and the rule judges the other members.
-- **A transaction recorded several times, under a rule that compares.** The analyzer names the transaction an execution is about, not the recording. For a rule that judges each recording on its own, `createRuleTester` still tells the recordings apart, as shown above. What a grouped rule, or a rule that compares recordings with each other, reports on a transaction appears on **every** recording of it:
+- **Recordings under a rule that compares.** The analyzer names the transaction or the label an execution is about, not the recording. `createRuleTester` tells the recordings apart by running the rule on each alone, as shown above, and a rule that compares recordings with each other says something else about one that stands alone. For such a rule, a grouped one included, it places what the whole run reported by location instead: what the rule reports on a transaction appears on **every** recording of it; an execution on the transaction a later hop of a trace matches sits in that transaction's place, not the trace's; and an execution on a label that a recording matching no transaction shares with one that has a place sits in that one's place:
 
   ```typescript
   const executions = await createRuleTester(resourcesSendEtagConsistently).runAnalyze(format, {
