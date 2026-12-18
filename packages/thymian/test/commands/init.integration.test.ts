@@ -147,7 +147,6 @@ describe('init (integration)', () => {
       expect(exitCode(error)).toBe(0);
       expect(readConfig(join(dir, 'thymian.config.yaml'))).toEqual({
         specifications: [{ type: 'openapi', location: 'openapi.yaml' }],
-        traffic: [],
         ruleSets: [
           '@thymian/rules-rfc-9110',
           '@thymian/rules-api-description-validation',
@@ -226,17 +225,25 @@ describe('init (integration)', () => {
       ]);
     });
 
-    it('prints the Discoveries before the config is written', async () => {
+    it('lists the found locations, and only them, before the config is written', async () => {
       const dir = project({ 'openapi.yaml': PETSTORE, 'session.har': HAR });
 
       const { stderr } = await run(dir);
 
-      const discovered = stderr.indexOf('Discovered:');
-      expect(discovered).toBeGreaterThanOrEqual(0);
-      expect(stderr).toContain('OpenAPI document: openapi.yaml');
-      expect(stderr).toContain('HAR file: session.har');
+      const listed = stderr.indexOf(
+        'Thymian can work with these files in your project:',
+      );
+      expect(listed).toBeGreaterThanOrEqual(0);
+      expect(stderr).toContain(
+        [
+          'Thymian can work with these files in your project:',
+          '  openapi.yaml',
+          '  session.har',
+        ].join('\n'),
+      );
+      expect(stderr).not.toContain('@thymian/plugin-');
       expect(stderr.indexOf('Configuration written to')).toBeGreaterThan(
-        discovered,
+        listed,
       );
     });
 
@@ -270,13 +277,15 @@ describe('init (integration)', () => {
       expect(config.specifications).toEqual([
         { type: 'openapi', location: 'openapi.yaml' },
       ]);
-      expect(config.traffic).toEqual([]);
+      expect(config).not.toHaveProperty('traffic');
       expect(config.plugins).not.toHaveProperty('@thymian/plugin-har');
     });
   });
 
   describe('an existing target config without a TTY', () => {
-    it('exits 1 and writes nothing', async () => {
+    it('exits 1 before anything is searched, and writes nothing', async () => {
+      const discover = vi.fn(async () => []);
+      installPlugins({ watcher: { discover } });
       const dir = project({
         'openapi.yaml': PETSTORE,
         'thymian.config.yaml': EXISTING,
@@ -286,13 +295,16 @@ describe('init (integration)', () => {
 
       expect(exitCode(error)).toBe(1);
       expect(error?.message).toContain('already exists');
+      expect(discover).not.toHaveBeenCalled();
+      expect(stderr).not.toContain('openapi.yaml');
       expect(readFileSync(join(dir, 'thymian.config.yaml'), 'utf-8')).toBe(
         EXISTING,
       );
-      expect(stderr).toContain('Discovered:');
     });
 
     it('exits 1 for an existing --output file, and writes nothing', async () => {
+      const discover = vi.fn(async () => []);
+      installPlugins({ watcher: { discover } });
       const dir = project({
         'openapi.yaml': PETSTORE,
         'my.config.yaml': EXISTING,
@@ -301,25 +313,45 @@ describe('init (integration)', () => {
       const { error } = await run(dir, ['--output', 'my.config.yaml']);
 
       expect(exitCode(error)).toBe(1);
+      expect(discover).not.toHaveBeenCalled();
       expect(readFileSync(join(dir, 'my.config.yaml'), 'utf-8')).toBe(EXISTING);
       expect(existsSync(join(dir, 'thymian.config.yaml'))).toBe(false);
     });
   });
 
-  describe('no spec without a TTY', () => {
-    it('exits 1, points to generate config --for-spec, and writes nothing', async () => {
+  describe('nothing usable found, without a TTY', () => {
+    it('writes a config without specifications, and says nothing about it', async () => {
+      const dir = project();
+
+      const { error, stdout, stderr } = await run(dir);
+
+      expect(exitCode(error)).toBe(0);
+      const config = readConfig(join(dir, 'thymian.config.yaml'));
+      expect(config).not.toHaveProperty('specifications');
+      expect(config.ruleSets).toEqual(defaultConfig.ruleSets);
+      expect(config.plugins).toEqual(BASELINE_CONFIG);
+      expect(stdout).toBe('');
+      expect(stderr).not.toMatch(/specification|nothing|discover|no files/i);
+      expect(stderr).not.toContain(
+        'Thymian can work with these files in your project:',
+      );
+    });
+
+    it('writes a config without specifications from HAR traffic alone', async () => {
       const dir = project({ 'session.har': HAR });
 
       const { error } = await run(dir);
 
-      expect(exitCode(error)).toBe(1);
-      expect(error?.message).toContain('No API specification found');
-      expect(
-        (error as { oclif?: unknown; suggestions?: string[] }).suggestions,
-      ).toEqual([
-        expect.stringContaining('thymian generate config --for-spec'),
+      expect(exitCode(error)).toBe(0);
+      const config = readConfig(join(dir, 'thymian.config.yaml'));
+      expect(config).not.toHaveProperty('specifications');
+      expect(config.traffic).toEqual([
+        { type: 'har', location: 'session.har' },
       ]);
-      expect(existsSync(join(dir, 'thymian.config.yaml'))).toBe(false);
+      expect(config.plugins).toEqual({
+        ...BASELINE_CONFIG,
+        '@thymian/plugin-har': {},
+      });
     });
   });
 
@@ -334,7 +366,6 @@ describe('init (integration)', () => {
               plugin: name,
               kind: 'spectral-ruleset',
               location: `.${name}.yaml`,
-              description: `${name} ruleset`,
             },
           ];
         },
@@ -390,7 +421,7 @@ describe('init (integration)', () => {
       });
     });
 
-    it('leaves a plugin without a Discovery unselected: it is not configured and not in the config', async () => {
+    it('leaves a plugin without a Discovery out of the config, and never configures it', async () => {
       const configure = vi.fn();
       const afterWrite = vi.fn();
       installPlugins({
@@ -416,7 +447,6 @@ describe('init (integration)', () => {
               plugin: 'nosy',
               kind: 'har',
               location: 'x.har',
-              description: 'HAR file',
             },
           ],
           configure: async ({ interactive }) => {
@@ -450,7 +480,6 @@ describe('init (integration)', () => {
               plugin: 'rude',
               kind: 'har',
               location: 'x.har',
-              description: 'HAR file',
             },
           ],
           afterWrite: async () => {

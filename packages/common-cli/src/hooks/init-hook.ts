@@ -17,10 +17,8 @@ export type Discovery = {
   /** The package name of the plugin that can use it. */
   plugin: string;
   kind: DiscoveryKind;
-  /** Relative to the working directory, `/`-separated. */
+  /** Relative to the working directory, `/`-separated. `init` shows only this. */
   location: string;
-  /** One line, for display. */
-  description: string;
 };
 
 /**
@@ -35,21 +33,12 @@ export type ThymianInitDiscoverOptions = {
   cwd: string;
 };
 
-/** What the user chose before the configure phase runs. */
-export type ThymianInitSelection = {
-  /** The package names of the selected plugins, in the fixed plugin order. */
-  plugins: string[];
-  /** The selected rule-set packages. */
-  ruleSets: string[];
-};
-
 export type ThymianInitConfigureOptions = {
   cwd: string;
   /** When false, the phase must not prompt: `runPrompts` throws. */
   interactive: boolean;
-  /** Every plugin's Discoveries, not only this plugin's own. */
+  /** Every chosen Discovery, not only this plugin's own. */
   discoveries: Discovery[];
-  selection: ThymianInitSelection;
 };
 
 /** A plugin's part of the config, and what is left to do for it. */
@@ -84,10 +73,10 @@ export type ThymianInitAfterWriteResult = {
  *
  * - `discover` runs for every installed plugin. It must not prompt and must
  *   not write.
- * - `configure` runs only for selected plugins. It may prompt, through
- *   `runPrompts` only.
- * - `afterWrite` runs only for selected plugins, once the config is on disk.
- *   It may prompt and write files, but never installs packages.
+ * - `configure` runs for every plugin in the config, with the chosen
+ *   Discoveries. It may prompt, through `runPrompts` only.
+ * - `afterWrite` runs for every plugin in the config, once the config is on
+ *   disk. It may prompt and write files, but never installs packages.
  */
 export type ThymianInitPhases = {
   discover?: (options: ThymianInitDiscoverOptions) => Promise<Discovery[]>;

@@ -39,13 +39,11 @@ describe('init-hook', () => {
           plugin: '@thymian/plugin-har',
           kind: 'har',
           location: 'recordings/checkout.har',
-          description: 'HAR file',
         },
         {
           plugin: '@thymian/plugin-har',
           kind: 'har',
           location: 'session.har',
-          description: 'HAR file',
         },
       ]);
     });
@@ -75,22 +73,18 @@ describe('init-hook', () => {
             plugin: '@thymian/plugin-openapi',
             kind: 'openapi',
             location: 'openapi.yaml',
-            description: 'OpenAPI document',
           },
           {
             plugin: '@thymian/plugin-har',
             kind: 'har',
             location: 'a.har',
-            description: 'HAR file',
           },
           {
             plugin: '@thymian/plugin-har',
             kind: 'har',
             location: 'recordings/b.har',
-            description: 'HAR file',
           },
         ],
-        selection: { plugins: ['@thymian/plugin-har'], ruleSets: [] },
       });
 
       expect(result).toEqual({

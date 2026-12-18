@@ -42,13 +42,11 @@ describe('init-hook', () => {
           plugin: '@thymian/plugin-openapi',
           kind: 'openapi',
           location: 'api/petstore.yaml',
-          description: 'OpenAPI document',
         },
         {
           plugin: '@thymian/plugin-openapi',
           kind: 'openapi',
           location: 'openapi.json',
-          description: 'OpenAPI document',
         },
       ]);
     });
@@ -82,25 +80,18 @@ describe('init-hook', () => {
             plugin: '@thymian/plugin-openapi',
             kind: 'openapi',
             location: 'api/petstore.yaml',
-            description: 'OpenAPI document',
           },
           {
             plugin: '@thymian/plugin-har',
             kind: 'har',
             location: 'session.har',
-            description: 'HAR file',
           },
           {
             plugin: '@thymian/plugin-openapi',
             kind: 'openapi',
             location: 'orders.yaml',
-            description: 'OpenAPI document',
           },
         ],
-        selection: {
-          plugins: ['@thymian/plugin-openapi'],
-          ruleSets: [],
-        },
       });
 
       expect(result).toEqual({

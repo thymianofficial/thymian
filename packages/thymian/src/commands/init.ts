@@ -12,7 +12,6 @@ import {
   type ThymianConfig,
   type ThymianInitConfigureResult,
   type ThymianInitPhases,
-  type ThymianInitSelection,
   wrap,
 } from '@thymian/common-cli';
 import { Flags, ux } from '@thymian/common-cli/oclif';
@@ -29,7 +28,7 @@ type InitPlugin = { name: string; phases: ThymianInitPhases };
 
 export default class Init extends ThymianBaseCommand<typeof Init> {
   static override description =
-    'Set this project up: discover its API descriptions and HAR files, and write a Thymian configuration that uses them. Without a TTY on stdin, it takes every pre-selection and never prompts.';
+    'Set this project up: discover its API descriptions and HAR files, and write a Thymian configuration that uses them. Without a TTY on stdin, it uses every file it finds and never prompts.';
 
   static override examples = [
     '<%= config.bin %> init',
@@ -50,64 +49,8 @@ export default class Init extends ThymianBaseCommand<typeof Init> {
   public async run(): Promise<void> {
     const { cwd } = this.flags;
     const interactive = process.stdin.isTTY === true;
-    // Without a TTY, any prompt a plugin opens fails, through runPrompts or not.
-    if (!interactive) {
-      refusePrompts(true, this.id, 'no-tty');
-    }
-    const plugins = await this.initPlugins();
 
-    // 1. Discover, in every installed plugin.
-    const discoveries: Discovery[] = [];
-    for (const {
-      name,
-      phases: { discover },
-    } of plugins) {
-      if (discover) {
-        discoveries.push(
-          ...(await this.inPhase(name, 'discover', () => discover({ cwd }))),
-        );
-      }
-    }
-    this.printDiscoveries(discoveries);
-
-    if (!discoveries.some(({ kind }) => kind === 'openapi')) {
-      this.error('No API specification found; init writes no configuration.', {
-        exit: 1,
-        suggestions: [
-          'Pass a specification to `thymian generate config --for-spec <type>:<location>`, e.g. --for-spec openapi:./openapi.yaml',
-        ],
-      });
-    }
-
-    // 2. The pre-selections: the baseline, and every plugin with a Discovery.
-    const selection: ThymianInitSelection = {
-      plugins: inPluginOrder([
-        ...BASELINE_PLUGINS,
-        ...discoveries.map(({ plugin }) => plugin),
-      ]),
-      ruleSets: [...DEFAULT_RULE_SETS],
-    };
-    const selected = plugins.filter(({ name }) =>
-      selection.plugins.includes(name),
-    );
-
-    // 3. Configure, in the selected plugins only.
-    const fragments: ThymianInitConfigureResult[] = [];
-    for (const {
-      name,
-      phases: { configure },
-    } of selected) {
-      if (configure) {
-        fragments.push(
-          await this.inPhase(name, 'configure', () =>
-            configure({ cwd, interactive, discoveries, selection }),
-          ),
-        );
-      }
-    }
-    const config = assembleConfig(selection, fragments);
-
-    // 4. Never overwrite.
+    // 1. An existing config, before anything is searched. Never overwrite.
     const outputPath = join(cwd, this.flags.output ?? DEFAULT_CONFIG_FILENAME);
     const configPath = relative(cwd, outputPath);
     if (existsSync(outputPath)) {
@@ -123,7 +66,49 @@ export default class Init extends ThymianBaseCommand<typeof Init> {
       );
     }
 
-    // 5. Write.
+    // Without a TTY, any prompt a plugin opens fails, through runPrompts or not.
+    if (!interactive) {
+      refusePrompts(true, this.id, 'no-tty');
+    }
+    const plugins = await this.initPlugins();
+
+    // 2. Discover, in every installed plugin, and use every file found.
+    const discoveries: Discovery[] = [];
+    for (const {
+      name,
+      phases: { discover },
+    } of plugins) {
+      if (discover) {
+        discoveries.push(
+          ...(await this.inPhase(name, 'discover', () => discover({ cwd }))),
+        );
+      }
+    }
+    this.printDiscoveries(discoveries);
+
+    // 3. Configure, in the config's plugins: the baseline, and every plugin
+    // with a Discovery.
+    const configPlugins = inPluginOrder([
+      ...BASELINE_PLUGINS,
+      ...discoveries.map(({ plugin }) => plugin),
+    ]);
+    const inConfig = plugins.filter(({ name }) => configPlugins.includes(name));
+    const fragments: ThymianInitConfigureResult[] = [];
+    for (const {
+      name,
+      phases: { configure },
+    } of inConfig) {
+      if (configure) {
+        fragments.push(
+          await this.inPhase(name, 'configure', () =>
+            configure({ cwd, interactive, discoveries }),
+          ),
+        );
+      }
+    }
+    const config = assembleConfig(configPlugins, fragments);
+
+    // 4. Write.
     await writeFile(
       outputPath,
       configHeader('thymian init', {
@@ -137,12 +122,12 @@ export default class Init extends ThymianBaseCommand<typeof Init> {
       wrap(`${ux.colorize('green', 'Configuration written to')} ${configPath}`),
     );
 
-    // 6. After write, in the selected plugins only.
+    // 5. After write, in the config's plugins.
     const suggestions = fragments.flatMap((fragment) => fragment.suggestions);
     for (const {
       name,
       phases: { afterWrite },
-    } of selected) {
+    } of inConfig) {
       if (afterWrite) {
         const result = await this.inPhase(name, 'afterWrite', () =>
           afterWrite({ cwd, interactive, configPaths: [configPath] }),
@@ -151,7 +136,7 @@ export default class Init extends ThymianBaseCommand<typeof Init> {
       }
     }
 
-    // 7. What is left to do, as the command's result.
+    // 6. What is left to do, as the command's result.
     this.printSuggestions(suggestions);
   }
 
@@ -208,19 +193,19 @@ export default class Init extends ThymianBaseCommand<typeof Init> {
     }
   }
 
-  /** The Discoveries on stderr, before anything is written. */
+  /**
+   * The Discoveries' locations on stderr, before anything is written; nothing
+   * when there are none.
+   */
   private printDiscoveries(discoveries: Discovery[]): void {
     if (discoveries.length === 0) {
-      ux.stderr('Discovered nothing in this project.');
       return;
     }
 
     ux.stderr(
       [
-        'Discovered:',
-        ...discoveries.map(
-          ({ description, location }) => `  ${description}: ${location}`,
-        ),
+        'Thymian can work with these files in your project:',
+        ...discoveries.map(({ location }) => `  ${location}`),
       ].join('\n'),
     );
   }
@@ -245,29 +230,33 @@ export default class Init extends ThymianBaseCommand<typeof Init> {
 }
 
 /**
- * The config, from the selection and the selected plugins' fragments. Only the
- * selected plugins appear under `plugins`; one without a configure phase gets
- * its default fragment.
+ * The config, from the config's plugins and their fragments. A plugin without
+ * a configure phase gets its `defaultConfig` fragment. Empty `specifications`,
+ * `traffic` and `reports` are left out.
  */
 function assembleConfig(
-  selection: ThymianInitSelection,
+  plugins: string[],
   fragments: ThymianInitConfigureResult[],
 ): ThymianConfig {
   const configured = new Map(
     fragments.map((fragment) => [fragment.pluginName, fragment.configuration]),
   );
-  const reports = fragments.flatMap((fragment) => fragment.reports ?? []);
-
-  return {
+  const inputs = {
     specifications: fragments.flatMap(
       (fragment) => fragment.specifications ?? [],
     ),
     traffic: fragments.flatMap((fragment) => fragment.traffic ?? []),
-    ...(reports.length > 0 ? { reports } : {}),
-    ruleSets: selection.ruleSets,
+    reports: fragments.flatMap((fragment) => fragment.reports ?? []),
+  };
+
+  return {
+    ...Object.fromEntries(
+      Object.entries(inputs).filter(([, entries]) => entries.length > 0),
+    ),
+    ruleSets: [...DEFAULT_RULE_SETS],
     ruleSeverity: 'error',
     plugins: Object.fromEntries(
-      selection.plugins.map((name) => [
+      plugins.map((name) => [
         name,
         configured.get(name) ?? defaultConfig.plugins[name] ?? {},
       ]),

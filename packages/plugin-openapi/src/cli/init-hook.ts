@@ -15,7 +15,6 @@ const hook: ThymianInitHook = async () => ({
       plugin: openApiPlugin.name,
       kind: 'openapi' as const,
       location,
-      description: 'OpenAPI document',
     }));
   },
 

@@ -16,7 +16,6 @@ const hook: ThymianInitHook = async () => ({
       plugin: harPlugin.name,
       kind: 'har' as const,
       location: String(location),
-      description: 'HAR file',
     }));
   },
 
