@@ -2,6 +2,7 @@ import { isRecord } from '@thymian/core';
 import { compile, type JSONSchema } from 'json-schema-to-typescript';
 
 import { forbiddingSubschemasToBoolean } from '../forbidding-subschemas.js';
+import { mapSubschemas } from '../schema-positions.js';
 import { type Declaration, splitDeclarations } from './declaration-set.js';
 import { reflectExamples } from './example-reflection.js';
 
@@ -16,35 +17,229 @@ export type GeneratedType = {
 const UNKNOWN: GeneratedType = { declarations: [], type: 'unknown' };
 
 /**
+ * Spells a 2020-12 schema the way `json-schema-to-typescript`, which reads
+ * draft-07, understands it. The last pass on the type path, so no earlier pass
+ * sees a draft-07 spelling.
+ *
  * `$defs` is the 2020-12 spelling of the keyword `definitions` names in
- * draft-07, and `json-schema-to-typescript` only resolves the older one. So
- * both the key **and** every `$ref` pointing into it are rewritten — renaming
- * the key alone leaves the pointers aimed at a token that no longer exists,
- * which fails the whole generation with `Missing $ref pointer`.
+ * draft-07, and the emitter only resolves the older one. So both the key
+ * **and** every `$ref` pointing into it are rewritten — renaming the key alone
+ * leaves the pointers aimed at a token that no longer exists, which fails the
+ * whole generation with `Missing $ref pointer`.
+ *
+ * The key is renamed at schema nodes only, so a property named `$defs`, or a
+ * `$defs` key inside a `default`, is left as written. The `$ref` rewrite alone
+ * reaches into literal values too: the emitter's `$ref` parser dereferences
+ * every `{ $ref }` object wherever it sits, a `default` or `example` included,
+ * so a literal one behaves like a reference whether we like it or not. A
+ * `const` or `enum` holding one is printed as the schema it points at
+ * (`const: { $ref: '#/$defs/X' }` types as `{type: "string"}`), and the
+ * rewrite is only what lets that pointer resolve, so it does not change what
+ * is printed. A `default` or `example` holding one is not printed.
+ *
+ * A tuple is translated too, see {@link tupleToDraft07}.
  */
-function defsToDefinitions(input: unknown): unknown {
+function toDraft07(schema: unknown): unknown {
+  return nodesToDraft07(refsToDefinitions(schema));
+}
+
+/** Points every `$ref` string at `definitions`, at any depth. */
+function refsToDefinitions(input: unknown): unknown {
   if (Array.isArray(input)) {
-    return input.map(defsToDefinitions);
+    return input.map(refsToDefinitions);
   }
 
   if (!isRecord(input)) {
     return input;
   }
 
-  const out: Record<string, unknown> = {};
+  return Object.fromEntries(
+    Object.entries(input).map(([key, value]) => [
+      key,
+      key === '$ref' && typeof value === 'string'
+        ? value.replace(/\/\$defs\//g, '/definitions/')
+        : refsToDefinitions(value),
+    ]),
+  );
+}
 
-  for (const [key, value] of Object.entries(input)) {
-    if (key === '$ref' && typeof value === 'string') {
-      out[key] = value.replace(/\/\$defs\//g, '/definitions/');
+/**
+ * The array keywords of a tuple, which leave the outer node when its lengths
+ * are spelled out as arms (see {@link tupleToDraft07}). `prefixItems` is not
+ * among them: it stays on the outer node.
+ */
+const TUPLE_ARRAY_KEYWORDS = [
+  'type',
+  'items',
+  'additionalItems',
+  'minItems',
+  'maxItems',
+] as const;
 
-      continue;
-    }
+/**
+ * The siblings that are bound into an `allOf` beside a tuple's arms, each as
+ * one more member. `allOf` itself is flattened in before them.
+ */
+const ALL_OF_BOUND_SIBLINGS = ['anyOf', 'oneOf', '$ref'] as const;
 
-    out[key === '$defs' ? 'definitions' : key] = defsToDefinitions(value);
+/** A copy of `node` without the given keywords. */
+function without(
+  node: Record<string, unknown>,
+  keywords: readonly string[],
+): Record<string, unknown> {
+  const copy = { ...node };
+
+  for (const keyword of keywords) {
+    delete copy[keyword];
   }
 
-  // A top-level `$ref` beside `definitions` is what a description produces when
-  // a body is exactly one named schema, and the emitter cannot compile that
+  return copy;
+}
+
+/**
+ * Spells a 2020-12 tuple in the draft-07 form the emitter reads, in place:
+ * `prefixItems` becomes the array form of `items`, and the 2020-12 `items`
+ * (the schema for every element past the prefix) becomes `additionalItems`.
+ * An absent `items` is spelled `additionalItems: true`, because
+ * `json-schema-to-typescript@15` emits a closed tuple when `additionalItems`
+ * is missing, and `false` when `maxItems` allows no element past the prefix.
+ * A node whose `type` is present and does not include `"array"` is left as
+ * written; an absent `type` counts as an array. An empty `prefixItems` is left
+ * as written too, and `items` with it.
+ *
+ * When `minItems` allows a shorter tuple than the prefix, the emitter prints
+ * the lengths as a union of its own, without parentheses, so an array of such
+ * tuples, or one intersected with a sibling, comes out wrong. The lengths are
+ * therefore spelled out as `anyOf` arms, which the emitter parenthesizes: one
+ * closed tuple per allowed length shorter than the prefix, and the full prefix
+ * with its rest, unless `maxItems` stops short of it. The arms take the array part
+ * of `type` with them; any other `type` member becomes one more arm. A sibling
+ * `allOf`, `anyOf`, `oneOf` or `$ref` is bound into an `allOf` with the arms.
+ *
+ * `prefixItems` is never deleted, although the emitter ignores it: a `$ref`
+ * may point into it (`#/$defs/P/prefixItems/0`), and deleting it fails the
+ * generation with `Missing $ref pointer`.
+ *
+ * Known gap: example reflection pushes every element example of a tuple into
+ * the rest schema rather than into its position. The union stays open, so the
+ * type is imprecise but not wrong.
+ *
+ * Known gap: a tuple of inline object elements prints each element once per
+ * arm, so the output grows with the square of its length. Elements behind a
+ * `$ref` print once.
+ */
+function tupleToDraft07(node: Record<string, unknown>): void {
+  const prefixItems = node['prefixItems'];
+
+  if (!Array.isArray(prefixItems) || prefixItems.length === 0) {
+    return;
+  }
+
+  const type = node['type'];
+  const types: unknown[] | undefined =
+    type === undefined ? undefined : Array.isArray(type) ? type : [type];
+
+  if (types !== undefined && !types.includes('array')) {
+    return;
+  }
+
+  const length = prefixItems.length;
+  const rest = 'items' in node ? node['items'] : true;
+  const minLength = typeof node['minItems'] === 'number' ? node['minItems'] : 0;
+  const maxLength =
+    typeof node['maxItems'] === 'number' ? node['maxItems'] : Infinity;
+  const restAllowed = maxLength > length ? rest : false;
+
+  if (minLength >= length || maxLength < minLength) {
+    node['additionalItems'] = restAllowed;
+    node['items'] = prefixItems;
+
+    return;
+  }
+
+  const arms: unknown[] = [];
+
+  for (
+    let armLength = minLength;
+    armLength <= Math.min(length, maxLength);
+    armLength++
+  ) {
+    arms.push(
+      armLength < length
+        ? {
+            type: 'array',
+            items: prefixItems.slice(0, armLength),
+            minItems: armLength,
+            maxItems: armLength,
+          }
+        : {
+            type: 'array',
+            items: prefixItems,
+            minItems: armLength,
+            additionalItems: restAllowed,
+          },
+    );
+  }
+
+  const otherTypes = types?.filter((member) => member !== 'array') ?? [];
+
+  if (otherTypes.length > 0) {
+    const other = without(node, [
+      ...TUPLE_ARRAY_KEYWORDS,
+      'prefixItems',
+      'allOf',
+      ...ALL_OF_BOUND_SIBLINGS,
+    ]);
+
+    other['type'] = otherTypes.length === 1 ? otherTypes[0] : otherTypes;
+    arms.push(other);
+  }
+
+  const allOf: unknown[] = [{ anyOf: arms }];
+  const existingAllOf = node['allOf'];
+
+  if (Array.isArray(existingAllOf)) {
+    allOf.push(...existingAllOf);
+  }
+
+  for (const keyword of ALL_OF_BOUND_SIBLINGS) {
+    if (keyword in node) {
+      allOf.push({ [keyword]: node[keyword] });
+    }
+  }
+
+  for (const keyword of [
+    ...TUPLE_ARRAY_KEYWORDS,
+    'allOf',
+    ...ALL_OF_BOUND_SIBLINGS,
+  ]) {
+    delete node[keyword];
+  }
+
+  node['allOf'] = allOf;
+}
+
+/**
+ * The positional half of {@link toDraft07}: walks the 2020-12 shape first and
+ * translates each node after its subschemas.
+ */
+function nodesToDraft07(input: unknown): unknown {
+  if (!isRecord(input)) {
+    return input;
+  }
+
+  const walked = mapSubschemas(input, nodesToDraft07);
+  const out: Record<string, unknown> = {};
+
+  for (const [key, value] of Object.entries(walked)) {
+    out[key === '$defs' ? 'definitions' : key] = value;
+  }
+
+  tupleToDraft07(out);
+
+  // A `$ref` beside `definitions` (checked at every node, met in practice at
+  // the root) is what a description produces when a body is exactly one named
+  // schema, and the emitter cannot compile that
   // shape: wrapping the reference in an `allOf` says the same thing in a shape
   // it can.
   if ('$ref' in out && 'definitions' in out) {
@@ -101,46 +296,10 @@ const NAME_KEYWORDS = ['title', '$id', 'id'] as const;
 const TYPE_DIRECTIVES = ['tsType', 'tsEnumNames'] as const;
 
 /**
- * Where a schema nests another schema, by the shape of the position.
- *
- * The walk below has to be keyword-aware rather than a blind key filter: `id`
- * is a name keyword in a SCHEMA position and an ordinary property NAME inside
- * `properties`, so filtering every key called `id` deletes the `id` property
- * from every body that has one. That is not hypothetical — it is what the first
- * version of this strip did, and the type surface it produced was clean
- * TypeScript describing the wrong object.
- */
-const NESTED_SCHEMA = {
-  /** Positions holding exactly one schema. */
-  single: [
-    'additionalItems',
-    'additionalProperties',
-    'contains',
-    'else',
-    'if',
-    'items',
-    'not',
-    'propertyNames',
-    'then',
-    'unevaluatedItems',
-    'unevaluatedProperties',
-  ],
-  /** Positions holding an array of schemas. */
-  list: ['allOf', 'anyOf', 'oneOf', 'prefixItems'],
-  /** Positions holding a name-to-schema map, where the KEY is not a keyword. */
-  map: [
-    '$defs',
-    'definitions',
-    'dependentSchemas',
-    'patternProperties',
-    'properties',
-  ],
-} as const;
-
-/**
  * Strips the given keywords at every schema position — the root, a nested
  * property, an array's element, a composition branch and a named component
- * alike, because the emitter reads them the same way at each of them.
+ * alike, because the emitter reads them the same way at each of them. The
+ * walk is positional ({@link mapSubschemas}), so a property NAMED `id` stays.
  */
 function stripKeywords(schema: unknown, keywords: readonly string[]): unknown {
   if (!isRecord(schema)) {
@@ -153,34 +312,7 @@ function stripKeywords(schema: unknown, keywords: readonly string[]): unknown {
     delete node[keyword];
   }
 
-  for (const keyword of NESTED_SCHEMA.single) {
-    if (keyword in node) {
-      node[keyword] = stripKeywords(node[keyword], keywords);
-    }
-  }
-
-  for (const keyword of NESTED_SCHEMA.list) {
-    const branches = node[keyword];
-
-    if (Array.isArray(branches)) {
-      node[keyword] = branches.map((branch) => stripKeywords(branch, keywords));
-    }
-  }
-
-  for (const keyword of NESTED_SCHEMA.map) {
-    const members = node[keyword];
-
-    if (isRecord(members)) {
-      node[keyword] = Object.fromEntries(
-        Object.entries(members).map(([name, member]) => [
-          name,
-          stripKeywords(member, keywords),
-        ]),
-      );
-    }
-  }
-
-  return node;
+  return mapSubschemas(node, (subschema) => stripKeywords(subschema, keywords));
 }
 
 /**
@@ -241,7 +373,7 @@ export async function generateSchemaType(
     ...TYPE_DIRECTIVES,
   ]);
   const declaration = await compile(
-    defsToDefinitions(
+    toDraft07(
       forbiddingSubschemasToBoolean(reflectExamples(stripped)),
     ) as JSONSchema,
     typeName,

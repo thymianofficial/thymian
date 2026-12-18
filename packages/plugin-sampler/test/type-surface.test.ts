@@ -4,7 +4,8 @@ import {
   ThymianFormat,
 } from '@thymian/core';
 import { createHttpRequest, createHttpResponse } from '@thymian/core-testing';
-import { describe, expect, it } from 'vitest';
+import { ValidationError } from 'json-schema-to-typescript';
+import { describe, expect, it, vi } from 'vitest';
 
 import { generateTypeSurface } from '../src/generation/types/generate-type-surface.js';
 import { FIXED_ROOT_NAMES } from '../src/generation/types/type-names.js';
@@ -970,9 +971,8 @@ export const seed = beforeEach(${JSON.stringify(selector)}, async (request, ctx,
       expect(await checkSurface(catalog)).toEqual([]);
     });
 
-    it('emits a closed tuple as unknown[]', async () => {
-      // The emitter ignores `prefixItems` and would type the whole array from
-      // `items: false` as never[], which rejects every valid tuple.
+    /** One response whose body has a required array property `pair`. */
+    function withPair(pair: object): ThymianFormat {
       const format = new ThymianFormat();
 
       format.addHttpTransaction(
@@ -983,23 +983,238 @@ export const seed = beforeEach(${JSON.stringify(selector)}, async (request, ctx,
           schema: {
             type: 'object',
             required: ['pair'],
-            properties: {
-              pair: {
-                type: 'array',
-                prefixItems: [{ type: 'string' }, { type: 'integer' }],
-                items: { not: {} },
-              },
-            },
+            properties: { pair: { type: 'array', ...pair } },
           } as never,
         }),
         'test-source',
       );
 
-      const catalog = catalogOf(format);
+      return format;
+    }
+
+    it.each([
+      [
+        'a closed tuple',
+        { items: { not: {} } },
+        'pair: [] | [string] | [string, number]',
+      ],
+      [
+        'an open tuple',
+        {},
+        'pair: [] | [string] | [string, number, ...unknown[]]',
+      ],
+      [
+        'a tuple with a rest schema',
+        { items: { type: 'boolean' } },
+        'pair: [] | [string] | [string, number, ...boolean[]]',
+      ],
+    ])('emits %s with its exact element types', async (_, rest, type) => {
+      // The emitter ignores `prefixItems`; it reads the draft-07 tuple form,
+      // `items` as an array beside `additionalItems`.
+      const catalog = catalogOf(
+        withPair({
+          prefixItems: [{ type: 'string' }, { type: 'integer' }],
+          ...rest,
+        }),
+      );
       const { requestTypes } = await generateTypeSurface(catalog);
 
-      expect(requestTypes).toContain('pair: unknown[]');
+      expect(requestTypes).toContain(type);
       expect(await checkSurface(catalog)).toEqual([]);
+    });
+
+    it('types an array beside an empty prefixItems from its items', async () => {
+      const catalog = catalogOf(
+        withPair({ prefixItems: [], items: { type: 'string' } }),
+      );
+      const { requestTypes } = await generateTypeSurface(catalog);
+
+      expect(requestTypes).toContain('pair: string[]');
+      expect(await checkSurface(catalog)).toEqual([]);
+    });
+
+    /** One response whose body has a required property `pair` as given. */
+    function withBodyProperty(
+      pair: object,
+      defs: Record<string, object> = {},
+    ): ThymianFormat {
+      const format = new ThymianFormat();
+
+      format.addHttpTransaction(
+        createHttpRequest({ method: 'GET', path: '/x' }),
+        createHttpResponse({
+          statusCode: 200,
+          mediaType: 'application/json',
+          schema: {
+            $defs: defs,
+            type: 'object',
+            required: ['pair'],
+            properties: { pair },
+          } as never,
+        }),
+        'test-source',
+      );
+
+      return format;
+    }
+
+    const PAIR = [{ type: 'string' }, { type: 'integer' }];
+
+    it.each([
+      [
+        'a closed tuple',
+        { items: { not: {} } },
+        /^\s*pair: \(\[\] \| \[string\] \| \[string, number\]\)\[\]$/m,
+      ],
+      [
+        'an open tuple',
+        {},
+        /^\s*pair: \(\[\] \| \[string\] \| \[string, number, \.\.\.unknown\[\]\]\)\[\]$/m,
+      ],
+    ])(
+      'keeps the parentheses around %s in element position',
+      async (_, rest, type) => {
+        // The emitter prints a tuple's lengths as a bare union, so an array of
+        // tuples came out as `[] | [string] | [string, number][]`.
+        const catalog = catalogOf(
+          withPair({
+            items: { type: 'array', prefixItems: PAIR, ...rest },
+          }),
+        );
+        const { requestTypes } = await generateTypeSurface(catalog);
+
+        expect(requestTypes).toMatch(type);
+        expect(await checkSurface(catalog)).toEqual([]);
+      },
+    );
+
+    it.each([
+      [
+        'a type list with null',
+        { type: ['array', 'null'] },
+        /^\s*pair: \[\] \| \[string\] \| \[string, number\] \| null$/m,
+      ],
+      [
+        'a type list with object',
+        {
+          type: ['array', 'object'],
+          properties: { a: { type: 'string' } },
+        },
+        /^\s*a\?: string$/m,
+      ],
+      ['no type', {}, /^\s*pair: \[\] \| \[string\] \| \[string, number\]$/m],
+    ])('types a tuple with %s', async (_, extra, type) => {
+      const catalog = catalogOf(
+        withBodyProperty({ prefixItems: PAIR, items: { not: {} }, ...extra }),
+      );
+      const { requestTypes } = await generateTypeSurface(catalog);
+
+      expect(requestTypes).toMatch(type);
+      expect(await checkSurface(catalog)).toEqual([]);
+    });
+
+    it('leaves prefixItems on a node whose type is not array as written', async () => {
+      const catalog = catalogOf(
+        withBodyProperty({ type: 'object', prefixItems: PAIR }),
+      );
+      const { requestTypes } = await generateTypeSurface(catalog);
+
+      expect(requestTypes).not.toContain('[string, number');
+      expect(await checkSurface(catalog)).toEqual([]);
+    });
+
+    it('resolves a $ref into prefixItems', async () => {
+      // Deleting `prefixItems` in the translation failed the generation with
+      // `Missing $ref pointer "#/definitions/P/prefixItems/1"`.
+      const catalog = catalogOf(
+        withBodyProperty(
+          { $ref: '#/$defs/P/prefixItems/1' },
+          { P: { type: 'array', prefixItems: PAIR } },
+        ),
+      );
+      const { requestTypes } = await generateTypeSurface(catalog);
+
+      expect(requestTypes).toMatch(/^\s*pair: number$/m);
+      expect(await checkSurface(catalog)).toEqual([]);
+    });
+
+    it('intersects a sibling $ref with the parenthesized tuple', async () => {
+      const catalog = catalogOf(
+        withBodyProperty(
+          {
+            type: 'array',
+            prefixItems: PAIR,
+            items: { not: {} },
+            $ref: '#/$defs/X',
+          },
+          { X: { type: 'array', items: { type: 'string' } } },
+        ),
+      );
+      const { requestTypes } = await generateTypeSurface(catalog);
+
+      expect(requestTypes).toContain('([] | [string] | [string, number]) &');
+      expect(await checkSurface(catalog)).toEqual([]);
+    });
+
+    it.each([
+      [
+        'minItems and maxItems at the prefix length',
+        { minItems: 2, maxItems: 2 },
+        /^\s*pair: \[string, number\]$/m,
+      ],
+      [
+        'maxItems below the prefix length',
+        { maxItems: 1 },
+        /^\s*pair: \[\] \| \[string\]$/m,
+      ],
+      [
+        'a rest schema between minItems and maxItems',
+        { items: { type: 'boolean' }, minItems: 1, maxItems: 3 },
+        /^\s*pair: \[string\] \| \[string, number, \.\.\.boolean\[\]\]$/m,
+      ],
+    ])('honours maxItems with %s', async (_, bounds, type) => {
+      const catalog = catalogOf(withPair({ prefixItems: PAIR, ...bounds }));
+      const { requestTypes } = await generateTypeSurface(catalog);
+
+      expect(requestTypes).toMatch(type);
+      expect(await checkSurface(catalog)).toEqual([]);
+    });
+
+    it('parenthesizes the tuple beside a sibling allOf', async () => {
+      const catalog = catalogOf(
+        withPair({
+          prefixItems: PAIR,
+          items: { not: {} },
+          allOf: [{ type: 'array', items: { type: ['string', 'number'] } }],
+        }),
+      );
+      const { requestTypes } = await generateTypeSurface(catalog);
+
+      expect(requestTypes).toContain('([] | [string] | [string, number]) &');
+      expect(await checkSurface(catalog)).toEqual([]);
+    });
+
+    it('leaves a maxItems below minItems to the emitter, as for any array', async () => {
+      // No arms: the plain translation, which the emitter rejects the same
+      // way it rejects a plain array with these bounds. Its validator logs the
+      // reason and throws a `ValidationError` without a message.
+      const catalog = catalogOf(
+        withPair({ prefixItems: PAIR, minItems: 2, maxItems: 1 }),
+      );
+      const logged = vi
+        .spyOn(console, 'error')
+        .mockImplementation(() => undefined);
+
+      try {
+        await expect(generateTypeSurface(catalog)).rejects.toBeInstanceOf(
+          ValidationError,
+        );
+        expect(JSON.stringify(logged.mock.calls)).toContain(
+          'maxItems >= minItems',
+        );
+      } finally {
+        logged.mockRestore();
+      }
     });
 
     it.each(['items', 'additionalProperties'])(
@@ -1282,6 +1497,42 @@ export const check = afterEach('GET /x -> 200 (application/json)', (_, response)
       expect(requestTypes).toContain('tsType?: string');
     });
 
+    it('keeps a property named $defs, with its own schema', async () => {
+      // `$defs` is renamed to `definitions` for the emitter, at a schema node
+      // only: a body property of that name is not a keyword.
+      const catalog = catalogOf(
+        responding({
+          type: 'object',
+          required: ['$defs'],
+          properties: { $defs: { type: 'string' } },
+        }),
+      );
+      const { requestTypes } = await generateTypeSurface(catalog);
+
+      expect(requestTypes).toContain('$defs: string');
+      expect(requestTypes).not.toContain('definitions');
+      expect(await checkSurface(catalog)).toEqual([]);
+    });
+
+    it('generates when a default holds a $ref into $defs', async () => {
+      // The emitter dereferences every `{ $ref }` object, a literal one too,
+      // so the pointer has to follow `$defs` to `definitions` there as well.
+      const catalog = catalogOf(
+        responding({
+          $defs: { Foo: { type: 'string' } },
+          type: 'object',
+          properties: {
+            foo: { $ref: '#/$defs/Foo' },
+            bar: { type: 'object', default: { $ref: '#/$defs/Foo' } },
+          },
+        }),
+      );
+      const { requestTypes } = await generateTypeSurface(catalog);
+
+      expect(requestTypes).toContain('foo?: Foo');
+      expect(await checkSurface(catalog)).toEqual([]);
+    });
+
     it('handles a component that refers to itself', async () => {
       const catalog = catalogOf(
         responding({
@@ -1358,6 +1609,51 @@ export const check = afterEach('GET /x -> 200 (application/json)', (_, response)
   });
 
   describe('compile seam', () => {
+    it('types an inline array of tuples so a hook can push a tuple', async () => {
+      const format = new ThymianFormat();
+
+      format.addHttpTransaction(
+        createHttpRequest({
+          method: 'POST',
+          path: '/x',
+          mediaType: 'application/json',
+          bodyRequired: true,
+          body: {
+            type: 'object',
+            required: ['coordinates'],
+            properties: {
+              coordinates: {
+                type: 'array',
+                items: {
+                  type: 'array',
+                  prefixItems: [{ type: 'number' }, { type: 'number' }],
+                  items: { not: {} },
+                },
+              },
+            },
+          } as never,
+        }),
+        createHttpResponse({ statusCode: 200, mediaType: 'application/json' }),
+        'test-source',
+      );
+
+      const diagnostics = await compileHook(
+        catalogOf(format),
+        `import { beforeEach } from '@thymian/hooks';
+
+export const shape = beforeEach('POST /x (application/json) -> 200 (application/json)', (request) => {
+  const body = request.body!;
+
+  body.coordinates.push([13.4, 52.5]);
+  body.coordinates = [13.4];
+});
+`,
+      );
+
+      expect(diagnostics).toHaveLength(1);
+      expect(diagnostics[0]?.code).toBe('body.coordinates = [13.4];');
+    });
+
     it('lets a hook write to every property of an example-reflected body', async () => {
       const diagnostics = await compileHook(
         catalogOf(formatWithExamples()),
