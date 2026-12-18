@@ -2,6 +2,7 @@ import { ThymianFormat } from '@thymian/core';
 import {
   createGetRequest,
   createHttpResponse,
+  createObjectSchema,
   createOkResponse,
   createPostRequest,
   createThymianFormatWithTransactions,
@@ -33,7 +34,7 @@ describe('virtual samples', () => {
     const format = createThymianFormatWithTransactions([
       [createGetRequest({ path: '/launches' }), createOkResponse()],
       [
-        createPostRequest({ path: '/astronauts' }),
+        createPostRequest({ path: '/astronauts', body: createObjectSchema() }),
         createHttpResponse({ statusCode: 201 }),
       ],
     ]);

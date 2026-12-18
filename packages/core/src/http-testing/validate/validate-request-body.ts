@@ -5,6 +5,7 @@ import type { ThymianHttpRequest } from '../../index.js';
 import type { HttpTestCaseResult } from '../http-test/index.js';
 import { ajv } from './ajv.js';
 import { describeSchemaError, schemaErrorDetail } from './schema-error.js';
+import { skipUnvalidatableBody } from './skip-unvalidatable-body.js';
 
 export function validateJsonRequestBody(
   body: string,
@@ -94,6 +95,10 @@ export function validateBodyForRequest(
 
   if (/^application\/[^+]*[+]?(json);?.*/.test(request.mediaType)) {
     return validateJsonRequestBody(body, request);
+  }
+
+  if (request.mediaType) {
+    return [skipUnvalidatableBody(request.mediaType, 'request')];
   }
 
   return [

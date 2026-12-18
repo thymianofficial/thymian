@@ -1,6 +1,9 @@
 import { mergeMap, type OperatorFunction } from 'rxjs';
 
-import type { PartialExceptFor } from '../../index.js';
+import {
+  type HttpRequestTemplate,
+  type PartialExceptFor,
+} from '../../index.js';
 import {
   type GenerateRequestsOptions,
   type HttpTestCase,
@@ -17,6 +20,7 @@ import {
   isSingleHttpTestCaseStep,
   isSkippedTestCase,
 } from '../http-test/index.js';
+import { skipUnbuildableRequest } from './skip-unbuildable-request.js';
 
 type InferStep<Step extends HttpTestCaseStep> =
   Step extends SingleHttpTestCaseStep<infer Transactions>
@@ -52,9 +56,24 @@ export function generateRequests<
     }
 
     const step = current.steps.at(-1);
+    const result = {
+      current: current as HttpTestCase<
+        [...PreviousSteps, InferStep<CurrentStep>]
+      >,
+      ctx,
+    };
 
+    // A request the sampler cannot build as described — a body no strategy
+    // can generate and no `defineSample` hook supplied — skips the case, the
+    // same as an unserializable one in `runRequests` (ADR-0024).
     if (isSingleHttpTestCaseStep(step)) {
-      const template = await ctx.sampleRequest(step.source);
+      let template: HttpRequestTemplate;
+
+      try {
+        template = await ctx.sampleRequest(step.source);
+      } catch (e) {
+        return skipUnbuildableRequest(e, ctx, result.current, step.source);
+      }
 
       if (typeof template === 'undefined') {
         throw new Error(
@@ -72,8 +91,16 @@ export function generateRequests<
       });
     } else if (isGroupedHttpTestCaseStep(step)) {
       for (const transaction of step.source.transactions) {
+        let template: HttpRequestTemplate;
+
+        try {
+          template = await ctx.sampleRequest(transaction);
+        } catch (e) {
+          return skipUnbuildableRequest(e, ctx, result.current, transaction);
+        }
+
         step.transactions.push({
-          requestTemplate: await ctx.sampleRequest(transaction),
+          requestTemplate: template,
           source: transaction,
         } as HttpTestCaseStepTransaction);
       }
@@ -83,11 +110,6 @@ export function generateRequests<
       );
     }
 
-    return {
-      current: current as HttpTestCase<
-        [...PreviousSteps, InferStep<CurrentStep>]
-      >,
-      ctx,
-    };
+    return result;
   });
 }

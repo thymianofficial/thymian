@@ -44,6 +44,25 @@ export function isRequestSerializationError(error: unknown): boolean {
   return isThymianError(error) && error.name === 'RequestSerializationError';
 }
 
+/**
+ * Whether the request cannot be built *as described* — so the Transaction is
+ * skipped rather than errored, and never ends the run (ADR-0024).
+ *
+ * The one predicate `generateRequests`, `runRequests` and `sampler check` all
+ * consult. Besides core's own {@link isRequestSerializationError}, it knows one
+ * error the sampler raises by name: `UnsupportedContentTypeError`, a request
+ * body no content-type strategy can generate and no `defineSample` hook
+ * supplied. Core cannot import the sampler, so the name is the contract; a
+ * further sampler error that means the same thing has to be added here, or it
+ * will end the run again.
+ */
+export function isUnbuildableRequestError(error: unknown): boolean {
+  return (
+    isRequestSerializationError(error) ||
+    (isThymianError(error) && error.name === 'UnsupportedContentTypeError')
+  );
+}
+
 const SUPPLY_A_VALUE =
   'Give it a value with an example in the API description, or set it from a hook.';
 

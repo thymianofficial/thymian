@@ -71,6 +71,12 @@ declare module '@thymian/core' {
         | {
             selector: string;
             request: HttpRequestTemplate;
+            /**
+             * Why `request` has no body although the Transaction declares
+             * one: the sampler cannot generate its media type, and no
+             * `defineSample` hook supplied it. Absent when nothing is missing.
+             */
+            unsampledBody?: string;
           }
         | {
             selector: string;
@@ -332,12 +338,11 @@ export const samplePlugin: ThymianPlugin<Partial<SamplerPluginOptions>> = {
         return;
       }
 
+      // The draft, not the sample: a request the run would skip for want of a
+      // body is still worth showing, with the reason beside it.
       ctx.reply({
         selector,
-        request: await requestSampler.sampleForTransaction(
-          transaction,
-          emitter,
-        ),
+        ...(await requestSampler.draftForTransaction(transaction, emitter)),
       });
     });
 

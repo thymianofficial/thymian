@@ -1,6 +1,7 @@
 import {
   createHttpRequest,
   createHttpResponse,
+  createStringSchema,
   createThymianFormatWithTransactions,
 } from '@thymian/core-testing';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -28,6 +29,7 @@ describe('an odd-but-legal description', () => {
         method: 'POST',
         path: '/reports',
         mediaType: 'text/plain; format="a(b)"',
+        body: createStringSchema(),
       }),
       createHttpResponse({
         statusCode: 200,

@@ -1,5 +1,6 @@
 import {
   type HttpTestCaseResult,
+  isUnbuildableRequestError,
   type Logger,
   ThymianBaseError,
 } from '@thymian/core';
@@ -124,8 +125,9 @@ const TRANSACTION_SCOPED_KINDS: ReadonlySet<HookKind> = new Set([
  * `utils.skip`/`utils.fail` and an unhandled off-spec seed answer become a
  * verdict for the kinds that have a Transaction to apply it to; a diagnostic
  * the sampler itself raised keeps its own message and suggestions with the
- * hook's location added; anything else is a defect in the hook and gets the
- * envelope that names it.
+ * hook's location added, except that a request a `beforeAll` hook cannot
+ * build is renamed `BeforeAllHookError` so that it aborts the run; anything
+ * else is a defect in the hook and gets the envelope that names it.
  *
  * Every diagnostic that leaves here carries `severity: 'warn'`, and that is
  * load-bearing rather than a judgement about how bad it is. An `error`-severity
@@ -154,6 +156,27 @@ export function interpretHookFailure(
   // message already names the seed and what it was answered with.
   if (controlFlow && e instanceof UndeclaredResponseError) {
     return { report: { skip: e.message } };
+  }
+
+  // A `beforeAll` hook has no Transaction to skip. Keeping the name of a
+  // request that cannot be built would let core's predicate turn the broken
+  // setup into a skip of every Transaction, and a green run (ADR-0024). The
+  // new name no longer matches, so the run is aborted.
+  if (
+    kind === 'beforeAll' &&
+    e instanceof ThymianBaseError &&
+    isUnbuildableRequestError(e)
+  ) {
+    const attributed = attributeToHook(e, kind, entry);
+
+    return {
+      rethrow: new ThymianBaseError(attributed.message, {
+        ...attributed.options,
+        name: 'BeforeAllHookError',
+        ref: 'https://thymian.dev/references/errors/before-all-hook-error/',
+        cause: e,
+      }),
+    };
   }
 
   if (e instanceof ThymianBaseError) {

@@ -44,11 +44,24 @@ export default class Show extends BaseCliRunCommand<typeof Show> {
 
       this.log(oclif.ux.colorize('bold', shown.selector));
       this.log();
-      this.log(
-        'request' in shown
-          ? JSON.stringify(shown.request, null, 2)
-          : shown.notTested,
-      );
+
+      if (!('request' in shown)) {
+        this.log(shown.notTested);
+
+        return shown;
+      }
+
+      this.log(JSON.stringify(shown.request, null, 2));
+
+      // A partial request is still shown, and the command still succeeds:
+      // showing what the sampler can build is the point of `show`, and the
+      // line says what it could not.
+      if (shown.unsampledBody !== undefined) {
+        this.log();
+        this.log(
+          oclif.ux.colorize('yellow', `No body: ${shown.unsampledBody}`),
+        );
+      }
 
       return shown;
     });

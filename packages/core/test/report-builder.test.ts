@@ -46,9 +46,14 @@ describe('report builders', () => {
       kind: 'assertion-failure',
     });
     expect(findings[0]).not.toHaveProperty('severity');
-    // `skip`/`timeout`/`invalid-transaction` are dead in the lint/analyze path
-    // and map defensively to `informational` (test-case outcomes are `status`).
-    expect(findings[1]).toMatchObject({ kind: 'informational' });
+    // A `skip` is a validator saying it cannot judge this: the rule-skip
+    // signal, which makes the execution skipped, with the reason as its own.
+    expect(findings[1]).toEqual({
+      kind: 'rule-skip',
+      title: 'skipped case',
+      message: 'missing dependency',
+      reason: 'missing dependency',
+    });
   });
 
   describe('executionsFromRunRulesResult', () => {

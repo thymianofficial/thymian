@@ -2,7 +2,11 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { ThymianFormat } from '@thymian/core';
-import { createHttpRequest, createHttpResponse } from '@thymian/core-testing';
+import {
+  createHttpRequest,
+  createHttpResponse,
+  createObjectSchema,
+} from '@thymian/core-testing';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { type SamplerHarness, startSampler } from './plugin-harness.js';
@@ -38,6 +42,7 @@ describe('the utils surface', () => {
         method: 'POST',
         path: '/launches',
         mediaType: 'application/json',
+        body: createObjectSchema(),
       }),
       createHttpResponse({ statusCode: 201 }),
       'test-source',
@@ -295,6 +300,34 @@ export const seed = beforeEach(${JSON.stringify(GET_LAUNCH)}, async (request, ct
       await expect(
         harness.beforeRequest(transactionIdOf(GET_LAUNCH), FIXTURE),
       ).rejects.toThrowError(/No transaction matches the selector/);
+    });
+
+    it('names the seed when its request cannot be serialized, keeping the error name', async () => {
+      const harness = await sampler();
+
+      await harness.writeHook(
+        'seed.ts',
+        `import { beforeEach } from '@thymian/hooks';
+
+export const seed = beforeEach(${JSON.stringify(CREATE_LAUNCH)}, async (request, ctx, utils) => {
+  await utils.request(${JSON.stringify(GET_LAUNCH)}, { runHooks: false });
+});
+`,
+      );
+
+      await harness.loadFormat(FIXTURE);
+
+      const error = await harness
+        .beforeRequest(transactionIdOf(CREATE_LAUNCH), FIXTURE)
+        .catch((e: unknown) => e);
+
+      expect((error as Error).name).toBe('RequestSerializationError');
+      expect(
+        (error as Error).message.startsWith(
+          `The seed "${GET_LAUNCH}" cannot be sent: `,
+        ),
+      ).toBe(true);
+      expect(harness.dispatched).toEqual([]);
     });
   });
 

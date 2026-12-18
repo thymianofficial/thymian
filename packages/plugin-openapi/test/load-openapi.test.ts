@@ -418,6 +418,94 @@ describe('load-openapi', () => {
       });
     }
 
+    // #826: an Operation that declares only form or multipart request bodies
+    // is not invisible — each media type is a request node, and its
+    // transactions exist.
+    it('gives form and multipart request bodies request nodes', async () => {
+      const { document, filePath } = await loadAndUpgrade(
+        join(import.meta.dirname, 'fixtures/petstore-v2.yaml'),
+        process.cwd(),
+        new NoopLogger(),
+      );
+
+      const format = await openapiToThymianFormat(document, {
+        filter: constant(true),
+        filePath,
+        serverInfo: {
+          basePath: '',
+          port: 8080,
+          host: 'localhost',
+          protocol: 'http',
+        },
+      });
+
+      const requestsOf = (operationId: string) =>
+        format
+          .getThymianHttpRequests()
+          .filter(
+            (request) =>
+              request.extensions?.openapi?.operationId === operationId,
+          );
+
+      expect(requestsOf('updatePetWithForm').map((r) => r.mediaType)).toEqual([
+        'application/x-www-form-urlencoded',
+      ]);
+      expect(requestsOf('uploadFile').map((r) => r.mediaType)).toEqual([
+        'multipart/form-data',
+      ]);
+      expect(requestsOf('uploadFile')[0]?.encoding).toEqual({});
+      expect(
+        format
+          .getThymianHttpTransactions()
+          .some((t) => t.thymianReq.mediaType === 'multipart/form-data'),
+      ).toBe(true);
+    });
+
+    // The upgrade to 3.1 rewrites a 3.0 binary octet-stream schema to an empty
+    // media type object, so the request node carries no schema and the sampler
+    // treats the body as unsampled rather than sending it empty.
+    it('gives an OAS 3.0 binary octet-stream body a request node without a schema', async () => {
+      const { document } = await loadAndUpgrade(
+        JSON.stringify({
+          openapi: '3.0.3',
+          info: { title: 'uploads', version: '1' },
+          paths: {
+            '/uploads': {
+              post: {
+                operationId: 'upload',
+                requestBody: {
+                  required: true,
+                  content: {
+                    'application/octet-stream': {
+                      schema: { type: 'string', format: 'binary' },
+                    },
+                  },
+                },
+                responses: { '201': { description: 'created' } },
+              },
+            },
+          },
+        }),
+        process.cwd(),
+        new NoopLogger(),
+      );
+
+      const format = await openapiToThymianFormat(document, {
+        filter: constant(true),
+        serverInfo: {
+          basePath: '',
+          port: 8080,
+          host: 'localhost',
+          protocol: 'http',
+        },
+      });
+
+      const [request] = format.getThymianHttpRequests();
+
+      expect(request?.mediaType).toBe('application/octet-stream');
+      expect(request?.body).toBeUndefined();
+    });
+
     it('locates an operation defined in a file referenced from a path item', async () => {
       const format = await splitSpecFormat();
 

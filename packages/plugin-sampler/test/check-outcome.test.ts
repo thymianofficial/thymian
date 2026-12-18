@@ -301,6 +301,27 @@ describe('a transaction whose attempt threw', () => {
     });
   });
 
+  it('is skipped, not errored, when the sampler cannot generate its body', () => {
+    const message =
+      'Thymian cannot sample a request body of type application/octet-stream yet; supply one with a defineSample hook on this selector.';
+
+    const result = checkedFromError(
+      new ThymianBaseError(message, {
+        name: 'UnsupportedContentTypeError',
+        severity: 'warn',
+      }),
+      CHECKED,
+    );
+
+    expect(result).toEqual({
+      selector: CHECKED_SELECTOR,
+      outcome: 'skipped',
+      expectedStatus: 200,
+      reason: message,
+      details: [],
+    });
+  });
+
   it('errored when anything else broke the attempt', () => {
     const result = checkedFromError(new Error('connect ECONNREFUSED'), CHECKED);
 

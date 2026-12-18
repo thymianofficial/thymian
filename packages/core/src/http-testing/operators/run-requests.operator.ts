@@ -1,16 +1,13 @@
 import { mergeMap, type MonoTypeOperatorFunction } from 'rxjs';
 
-import {
-  errorSuggestions,
-  isRequestSerializationError,
-  thymianHttpTransactionToString,
-} from '../../index.js';
+import { thymianHttpTransactionToString } from '../../index.js';
 import {
   type HttpTestCase,
   type HttpTestCaseResult,
   type HttpTestCaseStep,
   type HttpTestCaseStepTransaction,
   type HttpTestContextLocals,
+  type HttpTestHooks,
   isFailedTestCase,
   isSkippedTestCase,
   type PipelineItem,
@@ -21,6 +18,7 @@ import {
   validateHeaders,
   validateStatusCode,
 } from '../validate/index.js';
+import { skipUnbuildableRequest } from './skip-unbuildable-request.js';
 
 export type RunRequestsOptions = {
   checkResponse: boolean;
@@ -63,6 +61,11 @@ export function runRequests<
         );
       }
 
+      // A body Thymian cannot validate skips the case, but only once the whole
+      // step has run: a later transaction may still fail it, and a failure
+      // outranks a skip. The reason is the first skip's message.
+      let skipReason: string | undefined;
+
       for (const [transactionIdx, transaction] of step.transactions.entries()) {
         if (options.origin) {
           transaction.requestTemplate = {
@@ -87,10 +90,22 @@ export function runRequests<
           `Running "beforeRequest" hook for transaction ${transactionName} in test case ${current.name}.`,
         );
 
-        const beforeRequest = await ctx.runHook('beforeRequest', {
-          value: transaction.requestTemplate,
-          ctx: transaction.source,
-        });
+        // Any of the three hooks below (beforeRequest, authorize,
+        // afterResponse) may send a Seed that cannot be built as described.
+        // The sampler keeps the error's name when it attributes it to the
+        // hook, so the Transaction whose hook sent it is skipped, as an
+        // unserializable request is (ADR-0024). For afterResponse that is
+        // after the Transaction's own request has already been sent.
+        let beforeRequest: HttpTestHooks['beforeRequest']['return'];
+
+        try {
+          beforeRequest = await ctx.runHook('beforeRequest', {
+            value: transaction.requestTemplate,
+            ctx: transaction.source,
+          });
+        } catch (e) {
+          return skipUnbuildableRequest(e, ctx, current, transaction.source);
+        }
 
         current.results.push(...(beforeRequest.testResults ?? []));
 
@@ -127,10 +142,16 @@ export function runRequests<
             `Running "authorize" hook for transaction ${transactionName} in test case ${current.name}.`,
           );
 
-          const authorize = await ctx.runHook('authorize', {
-            value: transaction.requestTemplate,
-            ctx: transaction.source,
-          });
+          let authorize: HttpTestHooks['authorize']['return'];
+
+          try {
+            authorize = await ctx.runHook('authorize', {
+              value: transaction.requestTemplate,
+              ctx: transaction.source,
+            });
+          } catch (e) {
+            return skipUnbuildableRequest(e, ctx, current, transaction.source);
+          }
 
           current.results.push(...(authorize.testResults ?? []));
 
@@ -167,35 +188,25 @@ export function runRequests<
         try {
           transaction.request = serializeRequest(transaction);
         } catch (e) {
-          if (!isRequestSerializationError(e)) {
-            throw e;
-          }
-
-          const message = e instanceof Error ? e.message : String(e);
-
-          current.results.push({
-            type: 'invalid-transaction',
-            message,
-            transaction: transaction.source,
-            timestamp: Date.now(),
-            ...(errorSuggestions(e).length > 0
-              ? { details: errorSuggestions(e).join(' ') }
-              : {}),
-          });
-
-          return ctx.skip(current, message);
+          return skipUnbuildableRequest(e, ctx, current, transaction.source);
         }
 
         transaction.response = await ctx.runRequest(transaction.request);
 
-        const afterResponse = await ctx.runHook('afterResponse', {
-          value: transaction.response,
-          ctx: {
-            request: transaction.request,
-            requestTemplate: transaction.requestTemplate,
-            thymianTransaction: transaction.source,
-          },
-        });
+        let afterResponse: HttpTestHooks['afterResponse']['return'];
+
+        try {
+          afterResponse = await ctx.runHook('afterResponse', {
+            value: transaction.response,
+            ctx: {
+              request: transaction.request,
+              requestTemplate: transaction.requestTemplate,
+              thymianTransaction: transaction.source,
+            },
+          });
+        } catch (e) {
+          return skipUnbuildableRequest(e, ctx, current, transaction.source);
+        }
 
         current.results.push(...(afterResponse.testResults ?? []));
 
@@ -291,27 +302,37 @@ export function runRequests<
             );
           }
 
+          for (const r of results) {
+            if (r.type === 'assertion-failure') {
+              r.transaction = transaction.source;
+            }
+
+            if (r.type === 'assertion-failure' || r.type === 'skip') {
+              // Tag the result with its position so the report can trace it
+              // back to the exact step and HTTP transaction (mirrors
+              // expectForTransactions). Without a location, buildTestStep
+              // can't associate the detail with a step and drops it.
+              r.location = { stepIdx, transactionIdx };
+            }
+          }
+
           const valid = !results.some((r) => r.type === 'assertion-failure');
 
           if (!valid) {
-            current.results.push(
-              ...results.map((r) => {
-                if (r.type === 'assertion-failure') {
-                  r.transaction = transaction.source;
-                  // Tag the failure with its position so the report can trace it
-                  // back to the exact step and HTTP transaction (mirrors
-                  // expectForTransactions). Without a location, buildTestStep
-                  // can't associate the detail with a step and drops it.
-                  r.location = { stepIdx, transactionIdx };
-                }
-
-                return r;
-              }),
-            );
+            current.results.push(...results);
 
             return ctx.fail(current);
           }
+
+          const skips = results.filter((r) => r.type === 'skip');
+
+          current.results.push(...skips);
+          skipReason ??= skips[0]?.message;
         }
+      }
+
+      if (skipReason !== undefined) {
+        return ctx.skip(current, skipReason);
       }
     } else {
       ctx.logger.warn(
