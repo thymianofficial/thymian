@@ -1,5 +1,6 @@
 import type { Command } from '@oclif/core';
 import type {
+  Report,
   ReportInput,
   SortReportsBy,
   SpecificationInput,
@@ -19,7 +20,10 @@ import { handleWorkflowOutcome } from './workflow-outcome.js';
  * public property. The command subclass already has access to its own
  * protected members and passes them through directly.
  */
-export interface ReportAssemblyCommand extends Pick<Command, 'error' | 'exit'> {
+export interface ReportAssemblyCommand extends Pick<
+  Command,
+  'error' | 'exit' | 'jsonEnabled'
+> {
   guidance(message: string): void;
 }
 
@@ -31,7 +35,8 @@ export interface ReportAssemblyCommand extends Pick<Command, 'error' | 'exit'> {
  * `--report` flags only (ADR-0020), while specifications follow the normal
  * flags-over-config chain for both — fail usage-style on an empty input set,
  * run the core convert workflow, enforce input claims (ADR-0017), and hand
- * the outcome to the standard renderer/exit-code path. Extracted so
+ * the outcome to the standard renderer/exit-code path, which returns the
+ * assembled Report as the command's result. Extracted so
  * behavior and user-visible wording can't silently drift between the two
  * commands (#507 review).
  */
@@ -45,7 +50,7 @@ export async function runReportAssembly(
     sortReportsBy?: SortReportsBy;
   },
   noReportInputMessage: string,
-): Promise<void> {
+): Promise<Report> {
   const { thymian, reports, specification, validateSpecs, sortReportsBy } =
     options;
 
@@ -59,5 +64,5 @@ export async function runReportAssembly(
 
   enforceReportClaims(command, reports, outcome.unclaimed);
 
-  handleWorkflowOutcome(command, outcome.report, {}, { sortReportsBy });
+  return handleWorkflowOutcome(command, outcome.report, {}, { sortReportsBy });
 }

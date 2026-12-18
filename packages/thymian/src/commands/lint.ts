@@ -11,6 +11,11 @@ import type {} from '@thymian/plugin-reporter';
 import type {} from '@thymian/plugin-sampler';
 import type {} from '@thymian/plugin-websocket-proxy';
 
+import {
+  type RunResultPayload,
+  toRunResultPayload,
+} from '../payloads/run-result.js';
+
 export default class Lint extends BaseCliRunCommand<typeof Lint> {
   static override isEvaluation = true;
 
@@ -23,7 +28,7 @@ export default class Lint extends BaseCliRunCommand<typeof Lint> {
     '<%= config.bin %> <%= command.id %> --rule-set @thymian/rules-rfc-9110',
   ];
 
-  override async run(): Promise<void> {
+  override async run(): Promise<RunResultPayload> {
     const specifications = this.thymianConfig.specifications ?? [];
 
     const { rules, ruleProfiles } = toRuleSetInputs(
@@ -46,11 +51,13 @@ export default class Lint extends BaseCliRunCommand<typeof Lint> {
       });
     });
 
-    handleWorkflowOutcome(
-      this,
-      outcome,
-      {},
-      { sortReportsBy: this.flags['sort-reports-by'] },
+    return toRunResultPayload(
+      handleWorkflowOutcome(
+        this,
+        outcome,
+        {},
+        { sortReportsBy: this.flags['sort-reports-by'] },
+      ),
     );
   }
 }

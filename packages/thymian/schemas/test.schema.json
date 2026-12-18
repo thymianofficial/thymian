@@ -1,0 +1,219 @@
+{
+  "type": "object",
+  "required": ["summary", "runs"],
+  "properties": {
+    "summary": {
+      "type": "object",
+      "required": ["errors", "warnings", "hints", "infos"],
+      "properties": {
+        "errors": { "type": "integer" },
+        "warnings": { "type": "integer" },
+        "hints": { "type": "integer" },
+        "infos": { "type": "integer" }
+      },
+      "description": "The failed Executions per severity."
+    },
+    "runs": {
+      "type": "array",
+      "items": {
+        "anyOf": [
+          {
+            "type": "object",
+            "required": ["tool", "runType", "executions"],
+            "properties": {
+              "tool": { "type": "string" },
+              "runType": {
+                "anyOf": [
+                  { "type": "string", "const": "lint" },
+                  { "type": "string", "const": "analyze" }
+                ]
+              },
+              "executions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["status", "location", "findings"],
+                  "properties": {
+                    "ruleId": { "type": "string" },
+                    "status": {
+                      "anyOf": [
+                        { "type": "string", "const": "failed" },
+                        { "type": "string", "const": "skipped" }
+                      ]
+                    },
+                    "severity": {
+                      "anyOf": [
+                        { "type": "string", "const": "error" },
+                        { "type": "string", "const": "warn" },
+                        { "type": "string", "const": "hint" },
+                        { "type": "string", "const": "info" }
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The status's reason, or, without one, the rule's summary or description: the text the terminal shows."
+                    },
+                    "durationMilliseconds": { "type": "number" },
+                    "location": {
+                      "type": "string",
+                      "description": "The location as the terminal renders it."
+                    },
+                    "findings": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["kind", "title"],
+                        "properties": {
+                          "kind": {
+                            "anyOf": [
+                              { "type": "string", "const": "informational" },
+                              {
+                                "type": "string",
+                                "const": "assertion-success"
+                              },
+                              {
+                                "type": "string",
+                                "const": "assertion-failure"
+                              },
+                              { "type": "string", "const": "rule-violation" }
+                            ]
+                          },
+                          "title": { "type": "string" },
+                          "expected": {},
+                          "actual": {}
+                        },
+                        "description": "A finding the terminal shows. `expected` and `actual` come with an `assertion-failure` that has both."
+                      }
+                    }
+                  },
+                  "description": "A failed or skipped lint or analyze Execution."
+                }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": ["tool", "runType", "executions"],
+            "properties": {
+              "tool": { "type": "string" },
+              "runType": { "type": "string", "const": "test" },
+              "executions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["status", "name", "findings"],
+                  "properties": {
+                    "ruleId": { "type": "string" },
+                    "status": {
+                      "anyOf": [
+                        { "type": "string", "const": "failed" },
+                        { "type": "string", "const": "skipped" }
+                      ]
+                    },
+                    "severity": {
+                      "anyOf": [
+                        { "type": "string", "const": "error" },
+                        { "type": "string", "const": "warn" },
+                        { "type": "string", "const": "hint" },
+                        { "type": "string", "const": "info" }
+                      ]
+                    },
+                    "message": {
+                      "type": "string",
+                      "description": "The status's reason, or, without one, the rule's summary or description: the text the terminal shows."
+                    },
+                    "durationMilliseconds": { "type": "number" },
+                    "name": {
+                      "type": "string",
+                      "description": "The test case."
+                    },
+                    "findings": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["kind", "title"],
+                        "properties": {
+                          "kind": {
+                            "anyOf": [
+                              { "type": "string", "const": "informational" },
+                              {
+                                "type": "string",
+                                "const": "assertion-success"
+                              },
+                              {
+                                "type": "string",
+                                "const": "assertion-failure"
+                              },
+                              { "type": "string", "const": "rule-violation" }
+                            ]
+                          },
+                          "title": { "type": "string" },
+                          "expected": {},
+                          "actual": {}
+                        },
+                        "description": "A finding the terminal shows. `expected` and `actual` come with an `assertion-failure` that has both."
+                      },
+                      "description": "The findings of a test case with one step. Empty when it has more."
+                    },
+                    "steps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["name", "location", "findings"],
+                        "properties": {
+                          "name": { "type": "string" },
+                          "location": {
+                            "type": "string",
+                            "description": "The location as the terminal renders it."
+                          },
+                          "findings": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": ["kind", "title"],
+                              "properties": {
+                                "kind": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "const": "informational"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "const": "assertion-success"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "const": "assertion-failure"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "const": "rule-violation"
+                                    }
+                                  ]
+                                },
+                                "title": { "type": "string" },
+                                "expected": {},
+                                "actual": {}
+                              },
+                              "description": "A finding the terminal shows. `expected` and `actual` come with an `assertion-failure` that has both."
+                            }
+                          }
+                        }
+                      },
+                      "description": "The steps of a test case with more than one."
+                    }
+                  },
+                  "description": "A failed or skipped test case."
+                }
+              }
+            }
+          }
+        ]
+      },
+      "description": "Each run of the Report, with the Executions the terminal lists: failed and skipped, in Report order. Passed and notApplicable ones are left out (ADR-0033)."
+    }
+  },
+  "title": "thymian test --json",
+  "description": "What the command shows in the terminal, as data (ADR-0035). The Report itself is not printed; the json formatter writes it as a Report File."
+}

@@ -66,7 +66,7 @@ export type RenderExecutionForRun<T extends Groupable> = (
  * lists, minus every `notApplicable` execution, rule-level or case-level. The
  * stored report and the markdown keep them (ADR-0033).
  */
-function isListedInTerminal(execution: Groupable): boolean {
+export function isListedInTerminal(execution: Groupable): boolean {
   return (
     isListedExecution(execution) && execution.status.kind !== 'notApplicable'
   );

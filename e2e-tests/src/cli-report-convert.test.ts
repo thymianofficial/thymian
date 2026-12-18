@@ -323,4 +323,19 @@ describe('thymian report convert', () => {
     // The rendered report must not leak onto stderr.
     expect(stderr).not.toContain('Summary:');
   }, 90_000);
+
+  it('should print the converted Report on stdout under --json and exit 1 on findings', () => {
+    copyFixturesToTempDir(join(fixturesDir, 'report-convert'), getTempDir());
+
+    const { stdout, stderr, exitCode } = execThymianResult(
+      ['report', 'convert', '--json'],
+      { cwd: getTempDir() },
+    );
+
+    expect(exitCode).toBe(1);
+    const report = JSON.parse(stdout);
+    expect(Array.isArray(report)).toBe(false);
+    expect(report.runs[0].tool.name).toBe('@thymian/plugin-spectral');
+    expect(stderr).not.toContain('Summary:');
+  }, 90_000);
 });
