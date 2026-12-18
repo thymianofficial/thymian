@@ -126,8 +126,14 @@ describe('thymian init', () => {
         '  .spectral.yaml',
       ].join('\n'),
     );
-    expect(result.stdout).toContain(
-      'npx spectral lint petstore.yaml -f json -o ./spectral-report.json',
+    // init's own steps lead the Next Steps on stderr; stdout stays empty.
+    expect(result.stdout).toBe('');
+    const nextSteps = result.stderr.slice(result.stderr.indexOf('Next steps:'));
+    expect(nextSteps).toContain(
+      '  npx spectral lint petstore.yaml -f json -o ./spectral-report.json',
+    );
+    expect(nextSteps.indexOf('npx spectral lint')).toBeLessThan(
+      nextSteps.indexOf('thymian validate'),
     );
 
     const rawContent = readFileSync(join(dir, 'thymian.config.yaml'), 'utf-8');

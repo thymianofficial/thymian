@@ -9,6 +9,7 @@ import { ExplainRulePayload } from '../src/payloads/explain-rule.js';
 import { FeedbackPayload } from '../src/payloads/feedback.js';
 import { GenerateConfigPayload } from '../src/payloads/generate-config.js';
 import { GenerateRulePayload } from '../src/payloads/generate-rule.js';
+import { InitPayload } from '../src/payloads/init.js';
 import { PluginsListPayload } from '../src/payloads/plugins-list.js';
 import { RequestPayload } from '../src/payloads/request.js';
 import { RulesListPayload } from '../src/payloads/rules-list.js';
@@ -31,6 +32,7 @@ const payloads: Record<string, TSchema> = {
   feedback: FeedbackPayload,
   'generate-config': GenerateConfigPayload,
   'generate-rule': GenerateRulePayload,
+  init: InitPayload,
   lint: LintPayload,
   'plugins-list': PluginsListPayload,
   request: RequestPayload,
