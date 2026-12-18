@@ -20,7 +20,7 @@ export interface GetConfigOptions {
 }
 
 /** Well-known config file names checked in order when no explicit `--config` is given. */
-const DEFAULT_CONFIG_NAMES = ['thymian.config.yaml'];
+const DEFAULT_CONFIG_NAMES = ['thymian.config.yaml'] as const;
 
 /**
  * Resolve and load a Thymian configuration.
@@ -33,14 +33,10 @@ const DEFAULT_CONFIG_NAMES = ['thymian.config.yaml'];
 export async function getConfig(
   options: GetConfigOptions = {},
 ): Promise<ThymianConfig> {
-  const cwd = options.cwd ?? process.cwd();
+  const fullPath = configFilePath(options);
 
   // Step A: explicit --config path
   if (options.configPath) {
-    const fullPath = path.isAbsolute(options.configPath)
-      ? options.configPath
-      : path.join(cwd, options.configPath);
-
     if (!existsSync(fullPath)) {
       console.error(`Config not found at ${fullPath}.`);
       process.exit(2);
@@ -50,15 +46,32 @@ export async function getConfig(
   }
 
   // Step B: probe well-known config file names in cwd
-  for (const name of DEFAULT_CONFIG_NAMES) {
-    const fullPath = path.join(cwd, name);
-    if (existsSync(fullPath)) {
-      return loadAndValidate(fullPath);
-    }
+  if (existsSync(fullPath)) {
+    return loadAndValidate(fullPath);
   }
 
   // Step B fallback: no config file found — use built-in defaults
   return defaultConfig;
+}
+
+/**
+ * The absolute path of the config file {@link getConfig} reads: the explicit
+ * `--config` path, else the first well-known name in cwd that exists, else the
+ * first well-known name — the file it looked for and did not find.
+ */
+export function configFilePath(options: GetConfigOptions = {}): string {
+  const cwd = path.resolve(options.cwd ?? process.cwd());
+
+  if (options.configPath) {
+    return path.resolve(cwd, options.configPath);
+  }
+
+  const candidates = DEFAULT_CONFIG_NAMES.map((name) => path.join(cwd, name));
+
+  return (
+    candidates.find((candidate) => existsSync(candidate)) ??
+    path.join(cwd, DEFAULT_CONFIG_NAMES[0])
+  );
 }
 
 async function loadAndValidate(fullPath: string): Promise<ThymianConfig> {

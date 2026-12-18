@@ -3,7 +3,7 @@ import { createServer } from 'node:net';
 import { NoopLogger, Thymian, type ThymianErrorEvent } from '@thymian/core';
 import { describe, expect, it } from 'vitest';
 
-import dispatcherPlugin from '../src/index.js';
+import dispatcherPlugin, { isServerUnavailableError } from '../src/index.js';
 
 describe('runner plugin', () => {
   it('should emit', async () => {
@@ -74,6 +74,11 @@ describe('a request that cannot be dispatched', () => {
 
       expect(errors).toHaveLength(1);
       expect(errors[0]?.error.options.severity).toBe('warn');
+      // The origin it could not reach, for a command that names it after the run.
+      expect(isServerUnavailableError(errors[0]?.error)).toBe(true);
+      expect(errors[0]?.error).toMatchObject({
+        origin: `http://127.0.0.1:${port}`,
+      });
     } finally {
       subscription.unsubscribe();
       await thymian.close();
