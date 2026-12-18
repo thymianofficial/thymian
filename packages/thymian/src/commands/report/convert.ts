@@ -9,6 +9,8 @@ import type {} from '@thymian/plugin-spectral';
 export default class ReportConvert extends BaseCliRunCommand<
   typeof ReportConvert
 > {
+  static override isEvaluation = true;
+
   static override description =
     'Convert external tool reports into a canonical Thymian report.';
 

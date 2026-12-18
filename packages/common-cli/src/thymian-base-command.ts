@@ -3,6 +3,12 @@ import type { CommandError } from '@oclif/core/interfaces';
 
 import { ErrorCache } from './error-cache.js';
 import { Feedback } from './feedback.js';
+import {
+  deriveOutcome,
+  emitNextSteps,
+  type PassedFlags,
+  passedFlags,
+} from './hooks/next-steps-hook.js';
 import { writeErrorRecord } from './write-error-record.js';
 
 type Flags<T extends typeof Command> = Interfaces.InferredFlags<
@@ -14,6 +20,12 @@ export abstract class ThymianBaseCommand<
   T extends typeof Command,
 > extends Command {
   static override enableJsonFlag = false;
+
+  /**
+   * Whether this command is an evaluation, whose Outcome is `clean-run`,
+   * `findings` or `tool-error` rather than `succeeded` or `failed`.
+   */
+  static isEvaluation = false;
 
   static override baseFlags = {
     ['suppress-feedback']: Flags.boolean({
@@ -28,12 +40,15 @@ export abstract class ThymianBaseCommand<
   protected feedback?: Feedback;
   protected errorCache?: ErrorCache;
 
+  /** The flags the user passed on this run, once they are parsed. */
+  private passedFlags: PassedFlags = {};
+
   public override async init(): Promise<void> {
     await super.init();
 
     this.errorCache = ErrorCache.forCommand(this);
 
-    const { args, flags } = await this.parse({
+    const { args, flags, metadata } = await this.parse({
       flags: this.ctor.flags,
       baseFlags: (super.ctor as typeof ThymianBaseCommand).baseFlags,
       enableJsonFlag: this.ctor.enableJsonFlag,
@@ -42,6 +57,7 @@ export abstract class ThymianBaseCommand<
     });
     this.flags = flags as Flags<T>;
     this.args = args as Args<T>;
+    this.passedFlags = passedFlags(flags, metadata);
 
     this.feedback = Feedback.forCommand(this);
 
@@ -53,6 +69,27 @@ export abstract class ThymianBaseCommand<
       await writeErrorRecord(this, err, this.feedback, this.errorCache);
     }
     return super.catch(err);
+  }
+
+  /**
+   * oclif calls `finally()` after `catch()` on every run, a failed one
+   * included, which is why the end of a command is signalled here. oclif
+   * gives every run an id, though the type allows none.
+   */
+  protected override async finally(err: Error | undefined): Promise<void> {
+    if (this.id !== undefined) {
+      await emitNextSteps(this, {
+        commandId: this.id,
+        outcome: deriveOutcome(
+          (this.ctor as typeof ThymianBaseCommand).isEvaluation,
+          err,
+          process.exitCode,
+        ),
+        flags: this.passedFlags,
+      });
+    }
+
+    return super.finally(err);
   }
 
   /**

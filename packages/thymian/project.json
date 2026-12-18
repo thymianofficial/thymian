@@ -6,6 +6,10 @@
   "tags": ["scope:cli", "type:app", "npm:public"],
   "// targets": "to see all targets run: nx show project thymian --web",
   "targets": {
+    "generate-journey": {
+      "dependsOn": ["build"],
+      "command": "node scripts/generate-journey.js packages/thymian/dist/journey/journey.js astro-docs/src/data/journey.json"
+    },
     "generate-docs": {
       "dependsOn": ["build"],
       "command": "oclif readme --no-aliases --readme-path ../../astro-docs/src/content/docs/references/cli.md",
