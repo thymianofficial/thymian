@@ -32,7 +32,7 @@ type ExistingConfigChoice = 'overwrite' | 'new-path' | 'stop';
 
 export default class Init extends ThymianBaseCommand<typeof Init> {
   static override description =
-    'Set this project up: discover its API descriptions and HAR files, let you choose which of them to use, and write a Thymian configuration that uses them. Without a TTY on stdin, it uses every file it finds and never prompts.';
+    'Set this project up: discover its API descriptions, HAR files and Spectral ruleset, let you choose which of them to use, and write a Thymian configuration that uses them. Without a TTY on stdin, it uses every file it finds and never prompts.';
 
   static override examples = [
     '<%= config.bin %> init',
