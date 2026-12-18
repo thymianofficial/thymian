@@ -1,12 +1,13 @@
 import { existsSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
-import { join, relative } from 'node:path';
+import { dirname, relative, resolve } from 'node:path';
 
 import {
   DEFAULT_RULE_SETS,
   defaultConfig,
   type Discovery,
   type InitSuggestion,
+  prompts,
   refusePrompts,
   ThymianBaseCommand,
   type ThymianConfig,
@@ -26,9 +27,12 @@ const DEFAULT_CONFIG_FILENAME = 'thymian.config.yaml';
 /** A plugin's init phases, under its package name. */
 type InitPlugin = { name: string; phases: ThymianInitPhases };
 
+/** What to do about an existing config. */
+type ExistingConfigChoice = 'overwrite' | 'new-path' | 'stop';
+
 export default class Init extends ThymianBaseCommand<typeof Init> {
   static override description =
-    'Set this project up: discover its API descriptions and HAR files, and write a Thymian configuration that uses them. Without a TTY on stdin, it uses every file it finds and never prompts.';
+    'Set this project up: discover its API descriptions and HAR files, let you choose which of them to use, and write a Thymian configuration that uses them. Without a TTY on stdin, it uses every file it finds and never prompts.';
 
   static override examples = [
     '<%= config.bin %> init',
@@ -50,21 +54,17 @@ export default class Init extends ThymianBaseCommand<typeof Init> {
     const { cwd } = this.flags;
     const interactive = process.stdin.isTTY === true;
 
-    // 1. An existing config, before anything is searched. Never overwrite.
-    const outputPath = join(cwd, this.flags.output ?? DEFAULT_CONFIG_FILENAME);
-    const configPath = relative(cwd, outputPath);
-    if (existsSync(outputPath)) {
-      this.error(
-        `Configuration file already exists at ${configPath}; init writes nothing.`,
-        {
-          exit: 1,
-          suggestions: [
-            '--output <path>, to write a new configuration file',
-            'Or remove the existing file and run `thymian init` again.',
-          ],
-        },
-      );
+    // 1. An existing config, before anything is searched. Never merge.
+    const configPath = await this.targetPath(
+      cwd,
+      this.flags.output ?? DEFAULT_CONFIG_FILENAME,
+      interactive,
+    );
+    if (configPath === undefined) {
+      ux.stderr('Stopped; init wrote nothing.');
+      return;
     }
+    const outputPath = resolve(cwd, configPath);
 
     // Without a TTY, any prompt a plugin opens fails, through runPrompts or not.
     if (!interactive) {
@@ -72,25 +72,26 @@ export default class Init extends ThymianBaseCommand<typeof Init> {
     }
     const plugins = await this.initPlugins();
 
-    // 2. Discover, in every installed plugin, and use every file found.
-    const discoveries: Discovery[] = [];
+    // 2. Discover, in every installed plugin, and choose from the files found.
+    const found: Discovery[] = [];
     for (const {
       name,
       phases: { discover },
     } of plugins) {
       if (discover) {
-        discoveries.push(
+        found.push(
           ...(await this.inPhase(name, 'discover', () => discover({ cwd }))),
         );
       }
     }
-    this.printDiscoveries(discoveries);
+    this.printDiscoveries(found);
+    const chosen = interactive ? await chooseFiles(found) : found;
 
     // 3. Configure, in the config's plugins: the baseline, and every plugin
-    // with a Discovery.
+    // with a chosen Discovery.
     const configPlugins = inPluginOrder([
       ...BASELINE_PLUGINS,
-      ...discoveries.map(({ plugin }) => plugin),
+      ...chosen.map(({ plugin }) => plugin),
     ]);
     const inConfig = plugins.filter(({ name }) => configPlugins.includes(name));
     const fragments: ThymianInitConfigureResult[] = [];
@@ -101,7 +102,7 @@ export default class Init extends ThymianBaseCommand<typeof Init> {
       if (configure) {
         fragments.push(
           await this.inPhase(name, 'configure', () =>
-            configure({ cwd, interactive, discoveries }),
+            configure({ cwd, interactive, discoveries: chosen }),
           ),
         );
       }
@@ -138,6 +139,75 @@ export default class Init extends ThymianBaseCommand<typeof Init> {
 
     // 6. What is left to do, as the command's result.
     this.printSuggestions(suggestions);
+  }
+
+  /**
+   * Where to write the config meant for `path`, relative to cwd, or
+   * `undefined` to stop. An existing file is overwritten, replaced by a new
+   * path, or left alone, as the user chooses; without a TTY, init fails and
+   * writes nothing.
+   */
+  private async targetPath(
+    cwd: string,
+    path: string,
+    interactive: boolean,
+  ): Promise<string | undefined> {
+    const configPath = fromCwd(cwd, path);
+    if (!existsSync(resolve(cwd, configPath))) {
+      return configPath;
+    }
+
+    if (!interactive) {
+      this.error(
+        `Configuration file already exists at ${configPath}; init writes nothing.`,
+        {
+          exit: 1,
+          suggestions: [
+            '--output <path>, to write a new configuration file',
+            'Or remove the existing file and run `thymian init` again.',
+          ],
+        },
+      );
+    }
+
+    const choice = await prompts.runPrompts(() =>
+      prompts.select<ExistingConfigChoice>({
+        message: `${configPath} already exists. What should init do?`,
+        choices: [
+          { name: 'Overwrite it', value: 'overwrite' },
+          { name: 'Write to a new path', value: 'new-path' },
+          { name: 'Stop, and write nothing', value: 'stop' },
+        ],
+        default: 'stop',
+      }),
+    );
+    if (choice === 'stop') {
+      return undefined;
+    }
+    if (choice === 'overwrite') {
+      return configPath;
+    }
+
+    const answer = await prompts.runPrompts(() =>
+      prompts.input({
+        message: 'Path of the new configuration file:',
+        validate: (value) => {
+          if (value.trim() === '') {
+            return 'Enter a path.';
+          }
+          const candidate = resolve(cwd, value.trim());
+          if (existsSync(candidate)) {
+            return `${fromCwd(cwd, candidate)} exists too; enter another path.`;
+          }
+          return (
+            existsSync(dirname(candidate)) ||
+            `${fromCwd(cwd, dirname(candidate))} does not exist; init creates no folders.`
+          );
+        },
+      }),
+    );
+
+    return fromCwd(cwd, answer.trim());
   }
 
   /**
@@ -227,6 +297,40 @@ export default class Init extends ThymianBaseCommand<typeof Init> {
       ].join('\n'),
     );
   }
+}
+
+/**
+ * The files found that the config uses: all of them, or, if the user declines
+ * that, the ones left ticked in a list where every file starts ticked. Asks
+ * nothing when nothing was found.
+ */
+async function chooseFiles(found: Discovery[]): Promise<Discovery[]> {
+  if (found.length === 0) {
+    return found;
+  }
+
+  const useAll = await prompts.runPrompts(() =>
+    prompts.confirm({ message: 'Use all of them?', default: true }),
+  );
+  if (useAll) {
+    return found;
+  }
+
+  return prompts.runPrompts(() =>
+    prompts.checkbox({
+      message: 'Which files should the config use?',
+      choices: found.map((discovery) => ({
+        name: discovery.location,
+        value: discovery,
+        checked: true,
+      })),
+    }),
+  );
+}
+
+/** `path` relative to cwd, whether it was given relative or absolute. */
+function fromCwd(cwd: string, path: string): string {
+  return relative(cwd, resolve(cwd, path));
 }
 
 /**

@@ -22,6 +22,57 @@ import { parse } from 'yaml';
 
 process.env.OCLIF_TEST_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
+/** A prompt as the stub saw it: its kind and its config. */
+type AskedPrompt = {
+  kind: string;
+  message: string;
+  default?: unknown;
+  choices?: Array<{ name?: string; value: unknown; checked?: boolean }>;
+  validate?: (value: string) => boolean | string;
+};
+type Answer = unknown | ((prompt: AskedPrompt) => unknown);
+
+/**
+ * The shared prompt helper, stubbed: a prompt whose message contains a key of
+ * `answers` gets that answer, and is recorded in `asked`. `init`'s own prompts
+ * and the plugins' prompts all go through it. An unanswered prompt fails the
+ * run with a TTY, and reaches the real prompt, which refuses it, without one.
+ */
+const stub = vi.hoisted(() => ({
+  answers: {} as Record<string, Answer>,
+  asked: [] as AskedPrompt[],
+}));
+
+vi.mock('@thymian/common-cli/prompts', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@thymian/common-cli/prompts')>();
+  const stubbed =
+    (kind: 'checkbox' | 'confirm' | 'input' | 'select') =>
+    async (config: Omit<AskedPrompt, 'kind'>) => {
+      const key = Object.keys(stub.answers).find((text) =>
+        config.message.includes(text),
+      );
+      if (key === undefined) {
+        if (process.stdin.isTTY) {
+          throw new Error(`Unanswered prompt: ${config.message}`);
+        }
+        return (actual[kind] as (c: unknown) => Promise<unknown>)(config);
+      }
+      const prompt = { kind, ...config };
+      stub.asked.push(prompt);
+      const answer = stub.answers[key];
+      return typeof answer === 'function' ? answer(prompt) : answer;
+    };
+
+  return {
+    ...actual,
+    checkbox: stubbed('checkbox'),
+    confirm: stubbed('confirm'),
+    input: stubbed('input'),
+    select: stubbed('select'),
+  };
+});
+
 import Init from '../../src/commands/init.js';
 import { loadOclifConfigWithPlugins } from '../support/oclif-config.js';
 
@@ -110,6 +161,8 @@ describe('init (integration)', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    stub.answers = {};
+    stub.asked = [];
     rmSync(tmpDir, { recursive: true, force: true });
     delete process.env[cacheDirKey];
     process.exitCode = undefined;
@@ -279,6 +332,330 @@ describe('init (integration)', () => {
       ]);
       expect(config).not.toHaveProperty('traffic');
       expect(config.plugins).not.toHaveProperty('@thymian/plugin-har');
+    });
+  });
+
+  describe('with a TTY', () => {
+    /** Run with a TTY on stdin, answering the prompts with `answers`. */
+    function answering(answers: Record<string, Answer> = {}): void {
+      Object.defineProperty(process.stdin, 'isTTY', {
+        value: true,
+        configurable: true,
+      });
+      stub.answers = answers;
+    }
+
+    function asked(text: string): AskedPrompt | undefined {
+      return stub.asked.find(({ message }) => message.includes(text));
+    }
+
+    /** Answer the file multi-select by unticking the files at `locations`. */
+    const untick =
+      (...locations: string[]) =>
+      ({ choices }: AskedPrompt) =>
+        (choices ?? [])
+          .filter(
+            ({ checked, name }) => checked && !locations.includes(name ?? ''),
+          )
+          .map(({ value }) => value);
+
+    describe('an existing config', () => {
+      it('is asked about before anything is searched, with stop as the default, which writes nothing', async () => {
+        const discover = vi.fn(async () => []);
+        installPlugins({ watcher: { discover } });
+        answering({
+          'already exists': ({ default: choice }: AskedPrompt) => choice,
+        });
+        const dir = project({
+          'openapi.yaml': PETSTORE,
+          'thymian.config.yaml': EXISTING,
+        });
+
+        const { error, stderr } = await run(dir);
+
+        expect(exitCode(error)).toBe(0);
+        expect(stub.asked.map(({ message }) => message)).toEqual([
+          'thymian.config.yaml already exists. What should init do?',
+        ]);
+        expect(
+          asked('already exists')?.choices?.map(({ value }) => value),
+        ).toEqual(['overwrite', 'new-path', 'stop']);
+        expect(asked('already exists')?.default).toBe('stop');
+        expect(discover).not.toHaveBeenCalled();
+        expect(stderr).not.toContain('openapi.yaml');
+        expect(readFileSync(join(dir, 'thymian.config.yaml'), 'utf-8')).toBe(
+          EXISTING,
+        );
+      });
+
+      it('is replaced on overwrite', async () => {
+        answering({ 'already exists': 'overwrite', 'Use all': true });
+        const dir = project({
+          'openapi.yaml': PETSTORE,
+          'thymian.config.yaml': EXISTING,
+        });
+
+        const { error } = await run(dir);
+
+        expect(exitCode(error)).toBe(0);
+        expect(
+          readConfig(join(dir, 'thymian.config.yaml')).specifications,
+        ).toEqual([{ type: 'openapi', location: 'openapi.yaml' }]);
+      });
+
+      it('is asked about for --output too', async () => {
+        answering({ 'already exists': 'overwrite', 'Use all': true });
+        const dir = project({
+          'openapi.yaml': PETSTORE,
+          'my.config.yaml': EXISTING,
+        });
+
+        const { error } = await run(dir, ['--output', 'my.config.yaml']);
+
+        expect(exitCode(error)).toBe(0);
+        expect(asked('already exists')?.message).toContain(
+          'my.config.yaml already exists',
+        );
+        expect(readConfig(join(dir, 'my.config.yaml'))).toHaveProperty(
+          'specifications',
+        );
+      });
+
+      it('is left unchanged when a new path is given, and the config is written there', async () => {
+        answering({
+          'already exists': 'new-path',
+          'Path of the new configuration file': 'configs/new.config.yaml',
+          'Use all': true,
+        });
+        const dir = project({
+          'openapi.yaml': PETSTORE,
+          'thymian.config.yaml': EXISTING,
+          'configs/.keep': '',
+        });
+
+        const { error, stderr } = await run(dir);
+
+        expect(exitCode(error)).toBe(0);
+        expect(readFileSync(join(dir, 'thymian.config.yaml'), 'utf-8')).toBe(
+          EXISTING,
+        );
+        expect(
+          readConfig(join(dir, 'configs/new.config.yaml')).specifications,
+        ).toEqual([{ type: 'openapi', location: 'openapi.yaml' }]);
+        expect(stderr).toContain(
+          `Configuration written to ${join('configs', 'new.config.yaml')}`,
+        );
+        const validate = asked('Path of the new configuration file')?.validate;
+        expect(validate?.('thymian.config.yaml')).toContain('exists too');
+        expect(validate?.('missing/new.config.yaml')).toContain(
+          'does not exist',
+        );
+        expect(validate?.('other.config.yaml')).toBe(true);
+      });
+    });
+
+    it('lists the found files by location only, and asks only "Use all of them?", defaulting to yes', async () => {
+      answering({ 'Use all': ({ default: yes }: AskedPrompt) => yes });
+      const dir = project({ 'openapi.yaml': PETSTORE, 'session.har': HAR });
+
+      const { error, stderr } = await run(dir);
+
+      expect(exitCode(error)).toBe(0);
+      expect(stderr).toContain(
+        [
+          'Thymian can work with these files in your project:',
+          '  openapi.yaml',
+          '  session.har',
+        ].join('\n'),
+      );
+      expect(stub.asked).toEqual([
+        expect.objectContaining({
+          kind: 'confirm',
+          message: 'Use all of them?',
+          default: true,
+        }),
+      ]);
+      const config = readConfig(join(dir, 'thymian.config.yaml'));
+      expect(config.specifications).toEqual([
+        { type: 'openapi', location: 'openapi.yaml' },
+      ]);
+      expect(config.traffic).toEqual([
+        { type: 'har', location: 'session.har' },
+      ]);
+    });
+
+    it('puts several specs into one config, asking no other question', async () => {
+      answering({ 'Use all': true });
+      const dir = project({
+        'petstore.yaml': PETSTORE,
+        'apis/orders.yaml': PETSTORE,
+      });
+
+      const { error } = await run(dir);
+
+      expect(exitCode(error)).toBe(0);
+      expect(stub.asked.map(({ message }) => message)).toEqual([
+        'Use all of them?',
+      ]);
+      expect(readConfig(join(dir, 'thymian.config.yaml'))).toEqual({
+        specifications: [
+          { type: 'openapi', location: 'apis/orders.yaml' },
+          { type: 'openapi', location: 'petstore.yaml' },
+        ],
+        ruleSets: defaultConfig.ruleSets,
+        ruleSeverity: 'error',
+        plugins: BASELINE_CONFIG,
+      });
+    });
+
+    it('on no, offers every found file pre-checked, and leaves an unticked one out', async () => {
+      answering({
+        'Use all': false,
+        'Which files': untick('apis/orders.yaml'),
+      });
+      const dir = project({
+        'petstore.yaml': PETSTORE,
+        'apis/orders.yaml': PETSTORE,
+        'session.har': HAR,
+      });
+
+      const { error } = await run(dir);
+
+      expect(exitCode(error)).toBe(0);
+      const select = asked('Which files');
+      expect(select?.kind).toBe('checkbox');
+      expect(
+        select?.choices?.map(({ name, checked }) => ({ name, checked })),
+      ).toEqual([
+        { name: 'apis/orders.yaml', checked: true },
+        { name: 'petstore.yaml', checked: true },
+        { name: 'session.har', checked: true },
+      ]);
+      const config = readConfig(join(dir, 'thymian.config.yaml'));
+      expect(config.specifications).toEqual([
+        { type: 'openapi', location: 'petstore.yaml' },
+      ]);
+      expect(config.traffic).toEqual([
+        { type: 'har', location: 'session.har' },
+      ]);
+    });
+
+    it('leaves plugin-har out when every HAR file is unticked', async () => {
+      answering({
+        'Use all': false,
+        'Which files': untick('session.har', 'recordings/checkout.har'),
+      });
+      const dir = project({
+        'openapi.yaml': PETSTORE,
+        'session.har': HAR,
+        'recordings/checkout.har': HAR,
+      });
+
+      const { error } = await run(dir);
+
+      expect(exitCode(error)).toBe(0);
+      const config = readConfig(join(dir, 'thymian.config.yaml'));
+      expect(config).not.toHaveProperty('traffic');
+      expect(config.plugins).toEqual(BASELINE_CONFIG);
+    });
+
+    it('leaves plugin-spectral out when its ruleset is unticked, and never runs its configure or afterWrite phase', async () => {
+      const configure = vi.fn();
+      const afterWrite = vi.fn();
+      installPlugins({
+        '@thymian/plugin-spectral': {
+          discover: async () => [
+            {
+              plugin: '@thymian/plugin-spectral',
+              kind: 'spectral-ruleset',
+              location: '.spectral.yaml',
+            },
+          ],
+          configure,
+          afterWrite,
+        },
+      });
+      answering({ 'Use all': false, 'Which files': untick('.spectral.yaml') });
+      const dir = project({ 'openapi.yaml': PETSTORE });
+
+      const { error } = await run(dir);
+
+      expect(exitCode(error)).toBe(0);
+      expect(asked('Which files')?.choices?.map(({ name }) => name)).toContain(
+        '.spectral.yaml',
+      );
+      expect(configure).not.toHaveBeenCalled();
+      expect(afterWrite).not.toHaveBeenCalled();
+      expect(readConfig(join(dir, 'thymian.config.yaml')).plugins).toEqual(
+        BASELINE_CONFIG,
+      );
+    });
+
+    it('writes a config without specifications when every spec is unticked', async () => {
+      answering({
+        'Use all': false,
+        'Which files': untick('petstore.yaml', 'apis/orders.yaml'),
+      });
+      const dir = project({
+        'petstore.yaml': PETSTORE,
+        'apis/orders.yaml': PETSTORE,
+        'session.har': HAR,
+      });
+
+      const { error } = await run(dir);
+
+      expect(exitCode(error)).toBe(0);
+      const config = readConfig(join(dir, 'thymian.config.yaml'));
+      expect(config).not.toHaveProperty('specifications');
+      expect(config.traffic).toEqual([
+        { type: 'har', location: 'session.har' },
+      ]);
+    });
+
+    it('lists nothing and asks nothing when nothing is found', async () => {
+      answering();
+      const dir = project();
+
+      const { error, stderr } = await run(dir);
+
+      expect(exitCode(error)).toBe(0);
+      expect(stub.asked).toEqual([]);
+      expect(stderr).not.toContain(
+        'Thymian can work with these files in your project:',
+      );
+      expect(readConfig(join(dir, 'thymian.config.yaml'))).not.toHaveProperty(
+        'specifications',
+      );
+    });
+
+    it("answers a plugin's own prompt through the same stub", async () => {
+      installPlugins({
+        nosy: {
+          discover: async () => [
+            { plugin: 'nosy', kind: 'har', location: 'x.har' },
+          ],
+          configure: async ({ interactive }) => {
+            const answer = await prompts.runPrompts(
+              () => prompts.input({ message: 'Which one?' }),
+              { interactive, plugin: 'nosy' },
+            );
+            return {
+              pluginName: 'nosy',
+              configuration: { options: { answer } },
+              suggestions: [],
+            };
+          },
+        },
+      });
+      answering({ 'Use all': true, 'Which one?': 'this one' });
+      const dir = project({ 'openapi.yaml': PETSTORE });
+
+      const { error } = await run(dir);
+
+      expect(exitCode(error)).toBe(0);
+      expect(
+        readConfig(join(dir, 'thymian.config.yaml')).plugins,
+      ).toMatchObject({ nosy: { options: { answer: 'this one' } } });
     });
   });
 
