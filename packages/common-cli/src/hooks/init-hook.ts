@@ -5,6 +5,7 @@ import type {
 } from '@thymian/core';
 
 import type { ThymianPluginConfiguration } from '../thymian-config.js';
+import type { OwnStep } from './next-steps-hook.js';
 
 /** What a Discovery is: the kind of file or tool `init` found. */
 export type DiscoveryKind = 'openapi' | 'har' | 'spectral-ruleset';
@@ -22,12 +23,10 @@ export type Discovery = {
 };
 
 /**
- * Something left to do after `init`, in the two shapes of a Next Step: a
- * command to run and why, or a manual step.
+ * Something left to do after `init`: a command to run and why, or a manual
+ * step. `init` puts them ahead of the Journey's Next Steps.
  */
-export type InitSuggestion =
-  | { kind: 'command'; command: string; why: string }
-  | { kind: 'manual'; text: string };
+export type InitSuggestion = OwnStep;
 
 export type ThymianInitDiscoverOptions = {
   cwd: string;

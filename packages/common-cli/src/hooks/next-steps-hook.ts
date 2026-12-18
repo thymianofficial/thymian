@@ -21,11 +21,23 @@ export type Outcome = EvaluationOutcome | CommandOutcome;
 /** The flags the user passed on a run, by flag name, as oclif parsed them. */
 export type PassedFlags = Readonly<Record<string, unknown>>;
 
+/**
+ * A step a command puts ahead of the Journey's Next Steps, in the same list:
+ * a command line and why, or a manual step as one sentence. It is the
+ * command's own result, not a Next Step of the Journey, so the Next Steps cap
+ * never cuts it.
+ */
+export type OwnStep =
+  | { kind: 'command'; command: string; why: string }
+  | { kind: 'manual'; text: string };
+
 /** The payload of `thymian.next-steps`, emitted when a command ends. */
 export type ThymianNextStepsOptions = {
   commandId: string;
   outcome: Outcome;
   flags: PassedFlags;
+  /** The command's own steps, ahead of the Journey's; absent when it has none. */
+  ownSteps?: readonly OwnStep[];
 };
 
 /**
