@@ -10,6 +10,8 @@ import {
   constant,
   createRegExpFromOriginWildcard,
   expandHttpParticipantRoles,
+  formatRequestSelector,
+  getContentType,
   type GroupedCommonHttpRuleCriteria,
   type HttpFilterExpression,
   type HttpParticipantRole,
@@ -24,6 +26,7 @@ import {
   locateOnGroup,
   type Logger,
   matchesOrigin,
+  normalizeMediaType,
   not,
   NOT_APPLICABLE_REASONS,
   or,
@@ -31,6 +34,7 @@ import {
   type RuleViolationGroupLocation,
   type RuleViolationLocation,
   ThymianFormat,
+  type ThymianHttpRequest,
   thymianRequestToOrigin,
   type ValidationFn,
 } from '@thymian/core';
@@ -169,13 +173,19 @@ export class AnalyticsApiContext implements AnalyzeContext<HttpAnalyzerRuleDiagn
     }
 
     // A recorded pair to an operation the specification does not describe is
-    // not secured. An undocumented response still belongs to its operation.
+    // not secured. An undocumented response still belongs to its operation;
+    // an Undocumented Request is secured as its method and path are.
     this.repository.answerIsSecuredWith((request, response) => {
       const resolution = this.format.resolveTransaction(request, response);
-      return (
-        resolution.kind !== 'unknown-operation' &&
-        this.format.requestIsSecured(resolution.requestId)
-      );
+
+      switch (resolution.kind) {
+        case 'unknown-operation':
+          return false;
+        case 'undocumented-request':
+          return this.format.requestIsSecured(resolution.requestIds[0]);
+        default:
+          return this.format.requestIsSecured(resolution.requestId);
+      }
     });
   }
 
@@ -286,9 +296,12 @@ export class AnalyticsApiContext implements AnalyzeContext<HttpAnalyzerRuleDiagn
    * Where a recorded pair lands in the specification: the matched Transaction,
    * the matched operation's request node for an Undocumented Response (no
    * label, so the report names the operation's selector, not the recorded
-   * URL), or the recorded pair's label for an unknown operation. A pair the
-   * format cannot be asked about (a duplicated Content-Type, an origin that is
-   * no URL) keeps its label too: where a result is shown must not end the run.
+   * URL), the first request node of its method and path for an Undocumented
+   * Request (labelled with that node's method and path and the sent Media
+   * Type, since no selector spells what was sent), or the recorded pair's
+   * label for an unknown operation. A pair the format cannot be asked about (a
+   * duplicated Content-Type, an origin that is no URL) keeps its label too:
+   * where a result is shown must not end the run.
    */
   private locate(
     request: HttpRequest,
@@ -315,9 +328,37 @@ export class AnalyticsApiContext implements AnalyzeContext<HttpAnalyzerRuleDiagn
         };
       case 'undocumented-response':
         return { elementType: 'node', elementId: resolution.requestId };
+      case 'undocumented-request':
+        return {
+          elementType: 'node',
+          elementId: resolution.requestIds[0],
+          label: this.undocumentedRequestLabel(
+            request,
+            resolution.requestIds[0],
+          ),
+        };
       case 'unknown-operation':
         return label;
     }
+  }
+
+  /**
+   * The request half of a selector from the request node's method and path
+   * and the Media Type the request was sent with: `POST /users/{id}
+   * (text/plain)`, or `POST /users/{id} (none)` without a `Content-Type`.
+   */
+  private undocumentedRequestLabel(
+    request: HttpRequest,
+    requestId: string,
+  ): string {
+    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- resolveTransaction only names request nodes of the format
+    const operation = this.format.getNode<ThymianHttpRequest>(requestId)!;
+    const contentType = getContentType(request.headers);
+    const mediaType = normalizeMediaType(contentType) || contentType.trim();
+
+    return mediaType
+      ? formatRequestSelector({ ...operation, mediaType })
+      : `${formatRequestSelector({ ...operation, mediaType: '' })} (none)`;
   }
 
   validateCommonHttpTransactions(

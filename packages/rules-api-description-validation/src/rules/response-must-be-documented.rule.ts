@@ -9,13 +9,15 @@ import {
   type RuleViolationLocation,
 } from '@thymian/core';
 
-import { requestAt, unknownOperationSkip } from './graph-location.js';
+import {
+  documentedOrNone,
+  requestAt,
+  ruleSkip,
+  undocumentedRequestMessage,
+  unknownOperationSkip,
+} from './graph-location.js';
 
 const NAME = 'thymian/response-must-be-documented';
-
-function documentedOrNone(values: (string | number)[]): string {
-  return values.length > 0 ? values.join(', ') : 'none';
-}
 
 // eslint-disable-next-line thymian-internal/require-rule-tags -- conformance check against the API description, not a security or privacy concern
 export default httpRule(NAME)
@@ -41,10 +43,19 @@ export default httpRule(NAME)
           return [{ location, findings: [] }];
         }
 
-        // A node location is an Undocumented Response (ADR-0027) at its
-        // operation; the resolution says what about it is undocumented.
+        // A node location is an Undocumented Response at its operation, or an
+        // Undocumented Request, whose response is never resolved (ADR-0027);
+        // the resolution says which, and what is undocumented.
         const resolution = ctx.format.resolveTransaction(request, response);
         const operation = requestAt(ctx.format, location);
+
+        if (resolution.kind === 'undocumented-request' && operation) {
+          return ruleSkip(
+            location,
+            NAME,
+            undocumentedRequestMessage(request, operation),
+          );
+        }
 
         if (resolution.kind !== 'undocumented-response' || !operation) {
           throw new Error(

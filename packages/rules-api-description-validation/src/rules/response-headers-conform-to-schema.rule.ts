@@ -14,7 +14,7 @@ import {
 
 import {
   missingElementMessage,
-  undocumentedResponseSkip,
+  undocumentedNodeSkip,
   unknownOperationSkip,
 } from './graph-location.js';
 
@@ -32,7 +32,7 @@ export default httpRule(NAME)
     return ctx.validateHttpTransactions({
       appliesTo: or(successfulStatusCode(), statusCodeRange(400, 499)),
       violatedWhen: (
-        _request: HttpRequest,
+        request: HttpRequest,
         response: HttpResponse,
         location: RuleViolationLocation,
       ): RuleFnResult[] => {
@@ -41,7 +41,13 @@ export default httpRule(NAME)
         }
 
         if (location.elementType === 'node') {
-          return undocumentedResponseSkip(ctx.format, location, response, NAME);
+          return undocumentedNodeSkip(
+            ctx.format,
+            location,
+            request,
+            response,
+            NAME,
+          );
         }
 
         const transaction = ctx.format.getThymianHttpTransactionById(

@@ -209,6 +209,13 @@ export type Location =
       elementId: string;
       /** Optional source/schema pointer inside the element. Empty string means the element itself. */
       pointer: string;
+      /**
+       * How to show a node location when the node's own selector does not
+       * spell what was observed: an **Undocumented Request** is located at a
+       * request node but labelled with the observed Media Type (ADR-0027).
+       * Renderers show it in place of the node. Never set on an edge.
+       */
+      label?: string;
     }
   | {
       /** URL location, useful for live endpoints or remote artifacts. */

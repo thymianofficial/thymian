@@ -27,8 +27,8 @@ function fallbackThymianFormatLocation(
 }
 
 /**
- * Render a `thymianFormat` location against an already-resolved
- * {@link ThymianFormat}, falling back to the raw `format:{elementId}` form
+ * Render a `thymianFormat` location: by its own `label` when it carries one,
+ * else against an already-resolved {@link ThymianFormat}, falling back to the raw `format:{elementId}` form
  * when the format is absent or the node/edge can't be resolved to an HTTP
  * request/response/transaction.
  */
@@ -36,6 +36,10 @@ export function formatThymianFormatLocation(
   location: Extract<Location, { type: 'thymianFormat' }>,
   format?: ThymianFormat,
 ): string {
+  if (location.label) {
+    return location.label;
+  }
+
   if (!format) {
     return fallbackThymianFormatLocation(location);
   }
