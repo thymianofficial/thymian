@@ -251,6 +251,38 @@ describe('the committed type surface', () => {
       }
     });
 
+    it('keeps a root allOf beside a $ref into $defs', async () => {
+      const format = new ThymianFormat();
+
+      format.addHttpTransaction(
+        createHttpRequest({ method: 'GET', path: '/extended' }),
+        createHttpResponse({
+          statusCode: 200,
+          mediaType: 'application/json',
+          schema: {
+            $ref: '#/$defs/A',
+            $defs: {
+              A: { type: 'object', properties: { a: { type: 'string' } } },
+            },
+            allOf: [{ required: ['b'], properties: { b: { type: 'string' } } }],
+          } as never,
+        }),
+        'test-source',
+      );
+
+      const catalog = TransactionCatalog.fromThymianFormat(format);
+      const { requestTypes } = await generateTypeSurface(catalog);
+
+      // The intersection's printed order is not part of the contract.
+      const body = requestTypes.match(
+        /^export type GetExtended200ApplicationJsonResponseBody = ([\s\S]*?)\n\n/m,
+      )?.[1];
+
+      expect(body).toMatch(/\bA\b/);
+      expect(body).toMatch(/^\s*b: string$/m);
+      expect(await checkSurface(catalog)).toEqual([]);
+    });
+
     it('does not push a referring site’s example into the shared component', async () => {
       const format = new ThymianFormat();
       const shared = {

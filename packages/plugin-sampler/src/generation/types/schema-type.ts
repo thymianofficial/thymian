@@ -241,12 +241,18 @@ function nodesToDraft07(input: unknown): unknown {
   // the root) is what a description produces when a body is exactly one named
   // schema, and the emitter cannot compile that
   // shape: wrapping the reference in an `allOf` says the same thing in a shape
-  // it can.
+  // it can. The reference is appended to any existing `allOf`, the order the
+  // tuple rewrite binds its members in; an `allOf` that is not an array is
+  // dropped, as the tuple rewrite drops it.
   if ('$ref' in out && 'definitions' in out) {
     const ref = out['$ref'];
+    const existingAllOf = out['allOf'];
 
     delete out['$ref'];
-    out['allOf'] = [{ $ref: ref }];
+    out['allOf'] = [
+      ...(Array.isArray(existingAllOf) ? existingAllOf : []),
+      { $ref: ref },
+    ];
   }
 
   return out;
