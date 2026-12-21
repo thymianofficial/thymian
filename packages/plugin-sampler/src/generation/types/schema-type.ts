@@ -113,9 +113,8 @@ function without(
  * tuples, or one intersected with a sibling, comes out wrong. The lengths are
  * therefore spelled out as `anyOf` arms, which the emitter parenthesizes: one
  * closed tuple per allowed length shorter than the prefix, and the full prefix
- * with its rest, unless `maxItems` stops short of it. The arms take the array part
- * of `type` with them; any other `type` member becomes one more arm. A sibling
- * `allOf`, `anyOf`, `oneOf` or `$ref` is bound into an `allOf` with the arms.
+ * with its rest, unless `maxItems` stops short of it. Siblings are handled by
+ * {@link replaceWithArms}.
  *
  * `prefixItems` is never deleted, although the emitter ignores it: a `$ref`
  * may point into it (`#/$defs/P/prefixItems/0`), and deleting it fails the
@@ -144,7 +143,7 @@ function tupleToDraft07(node: Record<string, unknown>): void {
 
   const length = prefixItems.length;
   const rest = 'items' in node ? node['items'] : true;
-  const minLength = typeof node['minItems'] === 'number' ? node['minItems'] : 0;
+  const minLength = minItemsOf(node);
   const maxLength =
     typeof node['maxItems'] === 'number' ? node['maxItems'] : Infinity;
   const restAllowed = maxLength > length ? rest : false;
@@ -165,12 +164,7 @@ function tupleToDraft07(node: Record<string, unknown>): void {
   ) {
     arms.push(
       armLength < length
-        ? {
-            type: 'array',
-            items: prefixItems.slice(0, armLength),
-            minItems: armLength,
-            maxItems: armLength,
-          }
+        ? closedTuple(prefixItems.slice(0, armLength))
         : {
             type: 'array',
             items: prefixItems,
@@ -232,6 +226,21 @@ function replaceWithArms(
   node['allOf'] = allOf;
 }
 
+/** `node`'s `minItems`, or `0` when it has none. */
+function minItemsOf(node: Record<string, unknown>): number {
+  return typeof node['minItems'] === 'number' ? node['minItems'] : 0;
+}
+
+/** An array of exactly the given elements, in the draft-07 tuple form. */
+function closedTuple(items: unknown[]): Record<string, unknown> {
+  return {
+    type: 'array',
+    items,
+    minItems: items.length,
+    maxItems: items.length,
+  };
+}
+
 /** The members of `node`'s `type`, or `undefined` when it has none. */
 function typesOf(node: Record<string, unknown>): unknown[] | undefined {
   const type = node['type'];
@@ -256,7 +265,7 @@ const MAX_SPELLED_OUT_LENGTHS = 20;
  * `anyOf`, and a closed tuple has a single length it never expands. This can
  * go once the emitter parenthesizes the lengths itself.
  *
- * Siblings are handled as for a tuple (see {@link tupleToDraft07}). Left as
+ * Siblings are handled by {@link replaceWithArms}, as for a tuple. Left as
  * written, as the emitter would print them anyway: a node without `maxItems`,
  * one with `maxItems` not above `minItems`, one with a gap past
  * {@link MAX_SPELLED_OUT_LENGTHS}, one whose `items` is already a tuple, and
@@ -272,7 +281,7 @@ const MAX_SPELLED_OUT_LENGTHS = 20;
  */
 function boundedArrayToDraft07(node: Record<string, unknown>): void {
   const types = typesOf(node);
-  const minLength = typeof node['minItems'] === 'number' ? node['minItems'] : 0;
+  const minLength = minItemsOf(node);
   const maxLength = node['maxItems'];
 
   if (
@@ -291,12 +300,7 @@ function boundedArrayToDraft07(node: Record<string, unknown>): void {
   const arms: unknown[] = [];
 
   for (let armLength = minLength; armLength <= maxLength; armLength++) {
-    arms.push({
-      type: 'array',
-      items: Array.from({ length: armLength }, () => element),
-      minItems: armLength,
-      maxItems: armLength,
-    });
+    arms.push(closedTuple(Array.from({ length: armLength }, () => element)));
   }
 
   replaceWithArms(node, types, arms);
