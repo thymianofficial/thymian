@@ -282,8 +282,8 @@ export const setup = beforeAll(async (utils) => {
       bodyRequired: boolean,
       {
         mediaType = 'application/json',
-        bodyExamples = undefined as unknown[] | undefined,
-      } = {},
+        bodyExamples,
+      }: { mediaType?: string; bodyExamples?: unknown[] } = {},
     ) {
       return createThymianFormatWithTransactions([
         [

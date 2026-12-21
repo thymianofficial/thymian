@@ -27,17 +27,19 @@ export function extractSerializationStyle(
   ).build();
 }
 
+export type ProcessedMediaType = {
+  schema?: ThymianSchema;
+  examples?: unknown[];
+  headers: Record<string, Parameter>;
+  encoding?: Encoding;
+};
+
 export function processMediaTypeObject(
   mediaTypeObject: OpenApiV31.MediaTypeObject,
   document: OpenApiV31.Document,
   addEncodings = false,
   isMultipart = false,
-): {
-  schema?: ThymianSchema;
-  examples?: unknown[];
-  headers: Record<string, Parameter>;
-  encoding?: Encoding;
-} {
+): ProcessedMediaType {
   const schema = mediaTypeObject.schema
     ? processSchema(mediaTypeObject.schema as Draft202012SchemaObject, {
         document,
@@ -63,12 +65,7 @@ export function processMediaTypeObject(
     });
   }
 
-  const result: {
-    schema?: ThymianSchema;
-    examples?: unknown[];
-    headers: Record<string, Parameter>;
-    encoding?: Encoding;
-  } = {
+  const result: ProcessedMediaType = {
     headers,
     schema,
     ...(examples.length > 0 ? { examples } : {}),
@@ -113,8 +110,8 @@ function collectExamples(
           example,
           document,
           'example',
-        ).value as unknown,
+        ).value,
     ),
-    mediaTypeObject.example as unknown,
+    mediaTypeObject.example,
   ].filter((example) => typeof example !== 'undefined');
 }

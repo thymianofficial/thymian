@@ -270,7 +270,7 @@ describe('processRequestBodyObjet', () => {
       },
     };
 
-    function bodyExamplesOf(
+    function requestNodeOf(
       mediaTypeObject: OpenAPIV3_1.MediaTypeObject,
       document = documentWithExamples,
     ) {
@@ -286,7 +286,7 @@ describe('processRequestBodyObjet', () => {
     }
 
     it('resolves the examples in key order and drops one with only an externalValue', () => {
-      const node = bodyExamplesOf({
+      const node = requestNodeOf({
         examples: {
           referenced: { $ref: '#/components/examples/Falcon' },
           external: { externalValue: 'https://example.com/dragon.json' },
@@ -302,13 +302,13 @@ describe('processRequestBodyObjet', () => {
     });
 
     it('takes an example alone', () => {
-      expect(bodyExamplesOf({ example: '<launch/>' })?.bodyExamples).toEqual([
+      expect(requestNodeOf({ example: '<launch/>' })?.bodyExamples).toEqual([
         '<launch/>',
       ]);
     });
 
     it('puts the examples entries before the example', () => {
-      const node = bodyExamplesOf({
+      const node = requestNodeOf({
         example: { name: 'starship' },
         examples: { inline: { value: { name: 'dragon' } } },
       });
@@ -320,7 +320,7 @@ describe('processRequestBodyObjet', () => {
     });
 
     it('leaves the field out when there is no usable example', () => {
-      const node = bodyExamplesOf({
+      const node = requestNodeOf({
         examples: {
           external: { externalValue: 'https://example.com/dragon.json' },
         },
@@ -330,7 +330,7 @@ describe('processRequestBodyObjet', () => {
     });
 
     it('fills the field alongside a schema, which keeps its examples', () => {
-      const node = bodyExamplesOf({
+      const node = requestNodeOf({
         schema: { type: 'object' },
         examples: { referenced: { $ref: '#/components/examples/Falcon' } },
         example: { name: 'starship' },

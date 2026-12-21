@@ -9,7 +9,7 @@ import type {
   HttpRequestSample,
 } from '../../http-request-sample.js';
 import type { ContentSourceGenerator } from '../content-source-generator.js';
-import { isJsonContentType } from '../content-type-strategies/json.content-type-strategy.js';
+import { isJsonMediaType } from '../content-type-strategies/json.content-type-strategy.js';
 import {
   isUnsupportedContentTypeError,
   schemalessBodyReason,
@@ -52,10 +52,7 @@ export class DefaultRequestGenerator {
 
         if (example === undefined) {
           requestSample.unsampledBody = schemalessBodyReason(mediaType);
-        } else if (
-          isJsonContentType(mediaType) ||
-          typeof example === 'string'
-        ) {
+        } else if (isJsonMediaType(mediaType) || typeof example === 'string') {
           requestSample.body = { $content: example };
         } else {
           requestSample.unsampledBody = unsendableExampleReason(mediaType);
