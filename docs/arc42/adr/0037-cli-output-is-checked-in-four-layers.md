@@ -15,7 +15,7 @@ places at once.
 
 The output also has rules that were decided one change at a time: the exit status is
 severity-independent ([ADR-0015](0015-cli-exit-status-is-severity-independent.md)), and under
-`--json` stdout carries one Command Document (ADR-0035). Some of those rules a machine can
+`--json` stdout carries one Command Document (ADR-0035, in review at the time of writing). Some of those rules a machine can
 check; others, such as wording, order and spacing, only a human can judge. One mechanism
 cannot do both jobs well. A snapshot that tries to enforce rules hides them in a diff, and a
 rule checker cannot tell whether a sentence reads well.
@@ -59,7 +59,8 @@ needs a new placeholder.
 Transcripts are compared through Vitest's file snapshots. One command rewrites them from the
 current build; a dedicated CI job replays every Scenario against the workspace build on each
 pull request and, with `CI` set, fails on a missing, different or obsolete Transcript without
-writing one. The end-to-end job replays the same Scenarios against the installed package.
+writing one. The end-to-end job is to replay the same Scenarios against the installed package as
+well, so that a packaging difference shows up as a Transcript difference.
 
 ## Consequences
 
@@ -96,7 +97,10 @@ writing one. The end-to-end job replays the same Scenarios against the installed
 
 - [ADR-0015](0015-cli-exit-status-is-severity-independent.md): the exit-code invariant every
   replay asserts.
-- ADR-0035: one Command Document on stdout, the `--json` invariant every replay asserts.
+- ADR-0035 (in review): one Command Document on stdout, the `--json` invariant every replay
+  asserts.
+- [ADR-0006](0006-e2e-test-infrastructure-decisions.md): the end-to-end infrastructure whose
+  installation modes the replays reuse; `local` is the workspace build.
 - [Glossary](../../../GLOSSARY.md): Scenario, Mode, Answer Script, Transcript, Command Check.
 
 ---

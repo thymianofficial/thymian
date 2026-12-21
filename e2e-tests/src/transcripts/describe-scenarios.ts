@@ -24,6 +24,9 @@ declare module 'vitest' {
 
 expect.extend({
   async toMatchTranscript(received: string, path: string) {
+    if (this.isNot) {
+      throw new Error('toMatchTranscript cannot be negated.');
+    }
     await expect(received.replace(/\r\n/g, '\n')).toMatchFileSnapshot(path);
     return { pass: true, message: () => `Transcript matches ${path}` };
   },
