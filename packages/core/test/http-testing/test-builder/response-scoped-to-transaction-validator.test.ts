@@ -7,6 +7,7 @@ import {
   constant,
   explicitlyDocumented,
   hasResponseBody,
+  method,
   not,
   or,
   responseHeader,
@@ -23,6 +24,48 @@ function transactionWithResponse(
   response: Record<string, unknown>,
 ): HttpTestCaseStepTransaction {
   return { response } as unknown as HttpTestCaseStepTransaction;
+}
+
+function response(
+  fields: Record<string, unknown> = {},
+): HttpTestCaseStepTransaction {
+  return transactionWithResponse({
+    statusCode: 200,
+    headers: {},
+    trailers: {},
+    duration: 0,
+    ...fields,
+  });
+}
+
+function validate(
+  expression: HttpFilterExpression,
+  transaction: HttpTestCaseStepTransaction = response(),
+): () => void {
+  return () =>
+    compileResponseScopedExpressionToTransactionValidationFn(expression)(
+      transaction,
+    );
+}
+
+function passes(
+  expression: HttpFilterExpression,
+  transaction?: HttpTestCaseStepTransaction,
+): void {
+  expect(validate(expression, transaction)).not.toThrow();
+}
+
+function failureOf(
+  expression: HttpFilterExpression,
+  transaction?: HttpTestCaseStepTransaction,
+): AssertionError {
+  try {
+    validate(expression, transaction)();
+  } catch (error) {
+    expect(error).toBeInstanceOf(AssertionError);
+    return error as AssertionError;
+  }
+  throw new Error('expected the validation to fail');
 }
 
 describe('compileResponseScopedExpressionToTransactionValidationFn', () => {
@@ -95,39 +138,6 @@ describe('compileResponseScopedExpressionToTransactionValidationFn', () => {
   });
 
   describe('combinators', () => {
-    const ok = transactionWithResponse({
-      statusCode: 200,
-      headers: {},
-      trailers: {},
-      duration: 0,
-    });
-
-    function failureOf(
-      expression: HttpFilterExpression,
-      transaction: HttpTestCaseStepTransaction = ok,
-    ): AssertionError {
-      try {
-        compileResponseScopedExpressionToTransactionValidationFn(expression)(
-          transaction,
-        );
-      } catch (error) {
-        expect(error).toBeInstanceOf(AssertionError);
-        return error as AssertionError;
-      }
-      throw new Error('expected the validation to fail');
-    }
-
-    function passes(
-      expression: HttpFilterExpression,
-      transaction: HttpTestCaseStepTransaction = ok,
-    ): void {
-      expect(() =>
-        compileResponseScopedExpressionToTransactionValidationFn(expression)(
-          transaction,
-        ),
-      ).not.toThrow();
-    }
-
     it('passes or() when one branch holds', () => {
       passes(or(statusCode(404), statusCode(200)));
       passes(or(statusCode(200), statusCode(404)));
@@ -139,8 +149,9 @@ describe('compileResponseScopedExpressionToTransactionValidationFn', () => {
       expect(error.message).toContain(
         'Response should satisfy at least one of: Response status code should be 404; Response status code should be 500',
       );
-      expect(error.message).toContain('Response status code should be 404');
-      expect(error.message).toContain('Response status code should be 500');
+      expect(error.message).toContain(
+        '\n  - Response status code should be 404\n  - Response status code should be 500',
+      );
       expect(error.operator).toBe('or');
       expect(error.expected).toBeUndefined();
       expect(error.actual).toBeUndefined();
@@ -208,28 +219,6 @@ describe('compileResponseScopedExpressionToTransactionValidationFn', () => {
   });
 
   describe('single checks', () => {
-    function response(
-      fields: Record<string, unknown>,
-    ): HttpTestCaseStepTransaction {
-      return transactionWithResponse({
-        statusCode: 200,
-        headers: {},
-        trailers: {},
-        duration: 0,
-        ...fields,
-      });
-    }
-
-    function validate(
-      expression: HttpFilterExpression,
-      transaction: HttpTestCaseStepTransaction,
-    ): () => void {
-      return () =>
-        compileResponseScopedExpressionToTransactionValidationFn(expression)(
-          transaction,
-        );
-    }
-
     it('fails constant(false) and passes constant(true)', () => {
       expect(validate(constant(false), response({}))).toThrow(AssertionError);
       expect(validate(constant(true), response({}))).not.toThrow();
@@ -289,16 +278,13 @@ describe('compileResponseScopedExpressionToTransactionValidationFn', () => {
     });
 
     it('keeps the expected and actual values of a content-type mismatch', () => {
-      try {
-        validate(
-          responseMediaType('application/json'),
-          response({ headers: { 'content-type': 'text/plain' } }),
-        )();
-        expect.unreachable();
-      } catch (error) {
-        expect((error as AssertionError).expected).toBe('application/json');
-        expect((error as AssertionError).actual).toBe('text/plain');
-      }
+      const error = failureOf(
+        responseMediaType('application/json'),
+        response({ headers: { 'content-type': 'text/plain' } }),
+      );
+
+      expect(error.expected).toBe('application/json');
+      expect(error.actual).toBe('text/plain');
     });
 
     it('looks responseTrailer() names up case-insensitively', () => {
@@ -314,5 +300,13 @@ describe('compileResponseScopedExpressionToTransactionValidationFn', () => {
         validate(responseTrailer('server-timing', 'y'), transaction),
       ).toThrow(/Response trailer "server-timing" should be "y"/);
     });
+  });
+
+  it('rejects a request filter nested in a combinator when compiling', () => {
+    expect(() =>
+      compileResponseScopedExpressionToTransactionValidationFn(
+        not(method('GET')),
+      ),
+    ).toThrow(/request-based HTTP filter/);
   });
 });

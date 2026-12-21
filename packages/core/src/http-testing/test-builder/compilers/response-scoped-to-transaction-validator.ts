@@ -48,40 +48,37 @@ export function compileResponseScopedExpressionToTransactionValidationFn(
   };
 }
 
+/** A single check's verdict: a failure quotes its description as the message. */
+function check(
+  holds: boolean,
+  description: string,
+  failure: { operator: string; expected: unknown; actual: unknown },
+): Verdict {
+  return holds
+    ? { holds: true, description }
+    : { holds: false, description, message: description, ...failure };
+}
+
 function strictEqual(
   actual: unknown,
   expected: unknown,
   description: string,
 ): Verdict {
-  return actual === expected
-    ? { holds: true, description }
-    : {
-        holds: false,
-        description,
-        message: description,
-        operator: 'strictEqual',
-        expected,
-        actual,
-      };
+  return check(actual === expected, description, {
+    operator: 'strictEqual',
+    expected,
+    actual,
+  });
 }
 
 /** Mirrors `assert.ok`: expected `true`, actual the value tested. */
 function ok(holds: boolean, actual: unknown, description: string): Verdict {
-  return holds
-    ? { holds: true, description }
-    : {
-        holds: false,
-        description,
-        message: description,
-        operator: '==',
-        expected: true,
-        actual,
-      };
+  return check(holds, description, { operator: '==', expected: true, actual });
 }
 
 function failed(
   description: string,
-  message: string,
+  message = description,
   operator?: string,
 ): Verdict {
   return { holds: false, description, message, operator };
@@ -104,16 +101,12 @@ function compile(expression: HttpFilterExpression): Evaluate {
           typeof contentType === 'string' &&
           contentType.includes(expression.mediaType ?? '');
 
-        return holds
-          ? { holds, description }
-          : {
-              holds,
-              description,
-              message: description,
-              operator: 'strictEqual',
-              expected: expression.mediaType,
-              actual: contentType,
-            };
+        // Labelled strictEqual, as the report has always shown it.
+        return check(holds, description, {
+          operator: 'strictEqual',
+          expected: expression.mediaType,
+          actual: contentType,
+        });
       };
     }
     case 'responseTrailer': {
@@ -146,9 +139,7 @@ function compile(expression: HttpFilterExpression): Evaluate {
       const description = `Response should satisfy constant(${String(expression.value)})`;
 
       return () =>
-        expression.value
-          ? { holds: true, description }
-          : failed(description, description);
+        expression.value ? { holds: true, description } : failed(description);
     }
     case 'explicitlyDocumented':
       // A live response really carries its status (ADR-0032).
@@ -219,7 +210,9 @@ function compile(expression: HttpFilterExpression): Evaluate {
           code >= expression.start &&
           code <= expression.end;
 
-        return ok(holds, holds, description);
+        // Like the chained `assert.ok` calls before: a missing code is
+        // reported as itself, a present one as the failed comparison.
+        return ok(holds, typeof code === 'number' ? false : code, description);
       };
     }
     case 'and': {
