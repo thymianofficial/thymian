@@ -3,6 +3,8 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     include: ['src/**/*.test.ts'],
+    // Transcripts have their own target and config: vitest.transcripts.config.ts.
+    exclude: ['src/transcripts/**'],
     globalSetup: 'src/global.setup.ts',
     teardownTimeout: 10000,
     reporters: ['verbose'],

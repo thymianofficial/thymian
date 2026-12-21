@@ -10,6 +10,20 @@ import { getCleanEnv } from './env-utils.js';
 
 export const fixturesDir = join(import.meta.dirname, '..', 'fixtures');
 
+/**
+ * The workspace build's entry script. `local` mode spawns it with Node, so a
+ * replay needs a build and nothing else: no registry, no global install.
+ */
+const localEntryScript = join(
+  import.meta.dirname,
+  '..',
+  '..',
+  'packages',
+  'thymian',
+  'bin',
+  'run.js',
+);
+
 export type InstallationMode = 'npx' | 'global' | 'local';
 const validModes: InstallationMode[] = ['npx', 'global', 'local'];
 const rawMode = process.env.THYMIAN_E2E_MODE || 'npx';
@@ -67,8 +81,25 @@ function resolveThymianCommand(args: string[]): {
         env: getCleanEnv(),
       };
     case 'local':
-      throw new Error('Local installation mode not yet implemented');
+      return {
+        cmd: process.execPath,
+        argv: [localEntryScript, ...args],
+        env: getCleanEnv(),
+      };
   }
+}
+
+/**
+ * The thymian binary for the current installation mode, as a command and the
+ * arguments that precede the user's own.
+ */
+export function resolveThymianBinary(): {
+  cmd: string;
+  args: string[];
+  env: Record<string, string>;
+} {
+  const { cmd, argv, env } = resolveThymianCommand([]);
+  return { cmd, args: argv, env };
 }
 
 /**

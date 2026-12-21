@@ -1,0 +1,20 @@
+-- command --
+test-cli files
+-- stdout --
+stdin: 0 bytes, TTY: false
+root: [ROOT]
+home: [HOME]
+version: [VERSION]
+feedback: never
+a Windows line ending
+-- stderr --
+a line on stderr
+-- exit: 1 --
+-- file: .thymian/reports/[REPORT_DIR]/report.md --
+generated [TIMESTAMP]
+-- file: changed.txt --
+an existing line
+appended by test-cli
+-- file: created.txt --
+written in [ROOT]
+-- deleted: deleted.txt --

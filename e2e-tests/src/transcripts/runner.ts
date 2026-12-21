@@ -1,0 +1,260 @@
+import { spawn } from 'node:child_process';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, relative, sep } from 'node:path';
+
+import { type Mode, projectDir, type Scenario } from './scenario.js';
+
+/**
+ * What a Scenario is replayed against: a display name for the Transcript's
+ * command line, the command to spawn, the arguments that precede the
+ * Scenario's own, and the environment to start from.
+ */
+export interface Binary {
+  name: string;
+  cmd: string;
+  args: string[];
+  env: Record<string, string>;
+}
+
+const replayTimeoutMs = 60_000;
+
+/** Values a Transcript shows as placeholders, beyond the replay's own paths. */
+const versions = [
+  '0.0.0-PLACEHOLDER',
+  JSON.parse(
+    readFileSync(
+      join(
+        import.meta.dirname,
+        '..',
+        '..',
+        '..',
+        'packages',
+        'thymian',
+        'package.json',
+      ),
+      'utf-8',
+    ),
+  ).version as string,
+  process.env.THYMIAN_E2E_VERSION,
+].filter((version): version is string => Boolean(version));
+
+/**
+ * Patterns for values that change on every replay. The Transcript shows the
+ * placeholder; a new source of variance needs a new entry here, never a
+ * wildcard in a Transcript.
+ */
+const variance: [RegExp, string][] = [
+  // Report folder names: `<createdAt>-<id8>`.
+  [/\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z-[0-9a-f]{8}/g, '[REPORT_DIR]'],
+  // The time a report was generated, to the minute.
+  [/\d{4}-\d{2}-\d{2} \d{2}:\d{2}/g, '[TIMESTAMP]'],
+];
+
+/**
+ * Replay one Scenario in one Mode against `binary` and give back its
+ * Transcript text. Each replay starts from a fresh copy of the Scenario's
+ * `project/` folder and its own home and XDG directories, so the user's own
+ * setup cannot reach a Transcript.
+ */
+export async function replay(
+  scenario: Scenario,
+  mode: Mode,
+  binary: Binary,
+): Promise<string> {
+  const base = mkdtempSync(join(tmpdir(), 'thymian-transcript-'));
+  try {
+    const root = join(base, 'root');
+    const home = join(base, 'home');
+    mkdirSync(root);
+    mkdirSync(home);
+    if (existsSync(projectDir(scenario))) {
+      cpSync(projectDir(scenario), root, { recursive: true });
+    }
+
+    const before = readTree(root);
+    const result = await spawnPiped(binary, scenario, root, home, mode);
+    const after = readTree(root);
+
+    const normalise = normaliser(root, home);
+    return normalise(
+      formatTranscript(
+        [binary.name, ...scenario.args].join(' '),
+        result,
+        before,
+        after,
+      ),
+    );
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+}
+
+interface SpawnResult {
+  stdout: string;
+  stderr: string;
+  exitCode: number;
+}
+
+function childEnv(
+  binary: Binary,
+  scenario: Scenario,
+  home: string,
+): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(binary.env)) {
+    // Colour is never forced either way, and no THYMIAN_* setting of the
+    // machine running the replay reaches the child.
+    if (
+      key === 'FORCE_COLOR' ||
+      key === 'NO_COLOR' ||
+      key === 'CI' ||
+      key.startsWith('THYMIAN_')
+    ) {
+      continue;
+    }
+    env[key] = value;
+  }
+  return {
+    ...env,
+    HOME: home,
+    USERPROFILE: home,
+    XDG_CONFIG_HOME: join(home, '.config'),
+    XDG_DATA_HOME: join(home, '.local', 'share'),
+    XDG_CACHE_HOME: join(home, '.cache'),
+    XDG_STATE_HOME: join(home, '.local', 'state'),
+    THYMIAN_FEEDBACK: 'never',
+    ...scenario.env,
+  };
+}
+
+/** The pipe Mode: stdin closed and empty, stdout and stderr kept apart. */
+function spawnPiped(
+  binary: Binary,
+  scenario: Scenario,
+  root: string,
+  home: string,
+  mode: Mode,
+): Promise<SpawnResult> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(binary.cmd, [...binary.args, ...scenario.args], {
+      cwd: root,
+      env: childEnv(binary, scenario, home),
+      stdio: ['pipe', 'pipe', 'pipe'],
+      timeout: replayTimeoutMs,
+    });
+    child.stdin.end();
+
+    const stdout: Buffer[] = [];
+    const stderr: Buffer[] = [];
+    child.stdout.on('data', (chunk: Buffer) => stdout.push(chunk));
+    child.stderr.on('data', (chunk: Buffer) => stderr.push(chunk));
+
+    child.on('error', reject);
+    child.on('close', (code, signal) => {
+      const out = Buffer.concat(stdout).toString('utf-8');
+      const err = Buffer.concat(stderr).toString('utf-8');
+      if (code === null) {
+        reject(
+          new Error(
+            `Scenario ${scenario.name} (${mode}) was ended by ${signal ?? 'a signal'}` +
+              ` after at most ${replayTimeoutMs} ms.\n\nstdout:\n${out}\nstderr:\n${err}`,
+          ),
+        );
+        return;
+      }
+      resolve({ stdout: out, stderr: err, exitCode: code });
+    });
+  });
+}
+
+/** Every file below `dir`, by slash-separated relative path. */
+function readTree(dir: string): Map<string, Buffer> {
+  const files = new Map<string, Buffer>();
+  for (const entry of readdirSync(dir, {
+    recursive: true,
+    withFileTypes: true,
+  })) {
+    if (entry.isFile()) {
+      const path = join(entry.parentPath, entry.name);
+      files.set(relative(dir, path).split(sep).join('/'), readFileSync(path));
+    }
+  }
+  return files;
+}
+
+function formatTranscript(
+  command: string,
+  result: SpawnResult,
+  before: Map<string, Buffer>,
+  after: Map<string, Buffer>,
+): string {
+  const sections = [
+    section('command', `${command}\n`),
+    section('stdout', result.stdout),
+    section('stderr', result.stderr),
+    section(`exit: ${result.exitCode}`, ''),
+  ];
+
+  for (const path of [...after.keys()].sort()) {
+    const content = after.get(path) as Buffer;
+    const previous = before.get(path);
+    if (previous === undefined || !previous.equals(content)) {
+      sections.push(section(`file: ${path}`, fileContent(content)));
+    }
+  }
+  for (const path of [...before.keys()].sort()) {
+    if (!after.has(path)) {
+      sections.push(section(`deleted: ${path}`, ''));
+    }
+  }
+
+  return sections.join('');
+}
+
+function section(header: string, content: string): string {
+  const body =
+    content === '' || content.endsWith('\n') ? content : `${content}\n`;
+  return `-- ${header} --\n${body}`;
+}
+
+function fileContent(content: Buffer): string {
+  return content.includes(0)
+    ? `[binary, ${content.length} bytes]\n`
+    : content.toString('utf-8');
+}
+
+/**
+ * Replaces everything that differs between machines and replays. Paths are
+ * replaced as given and as resolved, since macOS reports the temp folder both
+ * as `/var/…` and `/private/var/…`.
+ */
+function normaliser(root: string, home: string): (text: string) => string {
+  const literals: [string, string][] = [
+    ...[root, realpathSync(root)].map((p): [string, string] => [p, '[ROOT]']),
+    ...[home, realpathSync(home)].map((p): [string, string] => [p, '[HOME]']),
+    ...versions.map((v): [string, string] => [v, '[VERSION]']),
+  ];
+  // Longest first, so `/private/var/…` is replaced before `/var/…`.
+  literals.sort(([a], [b]) => b.length - a.length);
+
+  return (text) => {
+    let result = text.replace(/\r\n/g, '\n');
+    for (const [value, placeholder] of literals) {
+      result = result.split(value).join(placeholder);
+    }
+    for (const [pattern, placeholder] of variance) {
+      result = result.replace(pattern, placeholder);
+    }
+    return result;
+  };
+}

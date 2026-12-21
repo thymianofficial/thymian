@@ -17,6 +17,20 @@
         "watch": false,
         "config": "./vitest.config.ts"
       }
+    },
+    "transcripts": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "dependsOn": [
+        {
+          "projects": ["thymian"],
+          "target": "build"
+        }
+      ],
+      "options": {
+        "cwd": "e2e-tests",
+        "command": "vitest run --config ./vitest.transcripts.config.ts"
+      }
     }
   }
 }

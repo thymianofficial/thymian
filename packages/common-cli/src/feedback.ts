@@ -30,15 +30,23 @@ export class Feedback {
     }
   }
 
-  // print the feedback hint in 20% of the cases
+  // Print the feedback hint in 20 % of the cases. `THYMIAN_FEEDBACK`
+  // (`always` / `never`) replaces the sampling so Transcript replays are
+  // deterministic. It is test-only and deliberately undocumented to users.
   shouldPrintFeedback(): boolean {
-    return Math.random() < 0.2;
+    switch (process.env['THYMIAN_FEEDBACK']) {
+      case 'always':
+        return true;
+      case 'never':
+        return false;
+      default:
+        return Math.random() < 0.2;
+    }
   }
 
   static forCommand(
     command:
-      | ThymianBaseCommand<typeof Command>
-      | BaseCliRunCommand<typeof Command>,
+      ThymianBaseCommand<typeof Command> | BaseCliRunCommand<typeof Command>,
   ): Feedback {
     return new Feedback(
       command.jsonEnabled() || command.shouldSuppressFeedback(),

@@ -1,0 +1,6 @@
+-- command --
+test-cli feedback
+-- stdout --
+feedback: always
+-- stderr --
+-- exit: 0 --

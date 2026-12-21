@@ -1,0 +1,3 @@
+summary: Creates, changes and deletes files and prints every placeholder
+command: files
+env: {}

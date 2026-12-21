@@ -1,0 +1,3 @@
+summary: A clean OpenAPI spec with no findings
+command: lint
+env: {}

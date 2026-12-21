@@ -307,3 +307,47 @@ A rule also ships at a severity, ordered `off` < `hint` < `warn` < `error`, wher
 means more severe. A run's `ruleSeverity` floor compares it in that order to decide whether
 the rule loads at all; a `Promotion` sets a rule above it within a `Profile`.
 _Avoid_: level, priority, importance
+
+### Checked CLI output
+
+How what a `thymian` command prints is pinned and reviewed
+([ADR-0037](docs/arc42/adr/0037-cli-output-is-checked-in-four-layers.md)). None of these words
+touches `Conformance`, `Fixture` or `Run`, which keep their product meanings.
+
+**Scenario**:
+The project files a command starts from plus the command line typed after the binary's name,
+checked in as one folder: `scenario.yaml`, `project/` and `transcripts/`. A Scenario is
+_replayed_, never "run": a `Run` is what the command may itself produce against an API.
+Its starting files are its _project files_.
+_Avoid_: fixture (a `Fixture` proves a rule's validation context), test case, example, run
+
+**Mode**:
+The kind of terminal a `Scenario` is replayed in: `TTY` (a real pseudo-terminal, prompts
+answered by an `Answer Script`), `pipe` (no terminal, stdin closed and empty) or `--json`.
+Every Scenario is replayed in every Mode unless it writes down why not. Always qualified by
+the replay it belongs to; never a `Validation Context`, which the workspace glossary keeps
+from being called a mode.
+_In code_: `Mode`, `modes` in `e2e-tests/src/transcripts/`.
+_Avoid_: output mode, validation mode, context
+
+**Answer Script**:
+One named path through a command's prompts in the `TTY` `Mode`: for each prompt, a substring
+to wait for and the keys to send. One `Scenario` may hold several, each giving its own
+`Transcript`.
+_Avoid_: answers file, input script, mock input
+
+**Transcript**:
+The checked-in record of one replay of one `Scenario` in one `Mode`, with one `Answer Script`
+in `TTY`: the command line, what was written (the rendered screen, or stdout and stderr apart),
+the exit code, and every file the command created, changed or deleted, with values that differ
+between machines and replays replaced by named placeholders. The review surface for output
+changes: its diff in a pull request is the playthrough.
+_In code_: `transcripts/<mode>.txt` in the Scenario folder; `toMatchTranscript`.
+_Avoid_: snapshot (the mechanism, not the record), golden file, log, report
+
+**Command Check**:
+The suite that walks every registered command and checks its declared surface statically and
+with in-process probes, so that it also finds a command no `Scenario` covers. Shares one
+invariant function with the `Transcript` replays: under `--json` exactly one document on
+stdout, an exit code of 0, 1 or 2.
+_Avoid_: command test, lint (a `Validation Context`)

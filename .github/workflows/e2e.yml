@@ -31,6 +31,28 @@ jobs:
       - name: Run Thymian E2E tests
         run: npx nx e2e e2e-tests
 
+  transcripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: tree:0
+      - name: Setup node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: install
+        run: npm ci
+      - name: Build packages
+        run: npx nx build thymian
+      # With CI set, a missing, different or obsolete Transcript fails and
+      # nothing is written. `npm run transcripts:update` rewrites them locally.
+      - name: Replay every Scenario against its Transcript
+        run: npx nx transcripts e2e-tests
+
   accessibility:
     runs-on: ubuntu-latest
     timeout-minutes: 15

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { Feedback } from '../src/feedback.js';
 
@@ -92,6 +92,58 @@ describe('Feedback', () => {
       expect(asyncOnRun).toHaveBeenCalled();
       expect(resolved).toBe(true);
       mathRandomSpy.mockRestore();
+    });
+  });
+
+  describe('THYMIAN_FEEDBACK', () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+      vi.restoreAllMocks();
+    });
+
+    it('should always execute hook when set to always', async () => {
+      vi.stubEnv('THYMIAN_FEEDBACK', 'always');
+      vi.spyOn(Math, 'random').mockReturnValue(0.9);
+
+      const feedback = new Feedback(false, mockOnRun);
+
+      await feedback.run();
+
+      expect(mockOnRun).toHaveBeenCalledTimes(1);
+    });
+
+    it('should never execute hook when set to never', async () => {
+      vi.stubEnv('THYMIAN_FEEDBACK', 'never');
+      vi.spyOn(Math, 'random').mockReturnValue(0.1);
+
+      const feedback = new Feedback(false, mockOnRun);
+
+      await feedback.run();
+
+      expect(mockOnRun).not.toHaveBeenCalled();
+    });
+
+    it('should keep the 20 % sampling when unset', async () => {
+      vi.stubEnv('THYMIAN_FEEDBACK', undefined);
+      const random = vi.spyOn(Math, 'random');
+
+      random.mockReturnValueOnce(0.3);
+      await new Feedback(false, mockOnRun).run();
+      expect(mockOnRun).not.toHaveBeenCalled();
+
+      random.mockReturnValueOnce(0.1);
+      await new Feedback(false, mockOnRun).run();
+      expect(mockOnRun).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not override JSON output or the suppress flag when set to always', async () => {
+      vi.stubEnv('THYMIAN_FEEDBACK', 'always');
+
+      const feedback = new Feedback(true, mockOnRun);
+
+      await feedback.run();
+
+      expect(mockOnRun).not.toHaveBeenCalled();
     });
   });
 
