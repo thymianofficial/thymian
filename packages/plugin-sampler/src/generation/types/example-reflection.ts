@@ -41,7 +41,15 @@ function examplesOf(node: Record<string, unknown>): unknown[] {
   return [...fromPlural, ...fromSingular];
 }
 
-function annotate(schema: unknown, inherited: unknown[]): unknown {
+/**
+ * `inUnion` says that the node is a direct `anyOf` or `oneOf` branch, where the
+ * surrounding union already binds its own union correctly.
+ */
+function annotate(
+  schema: unknown,
+  inherited: unknown[],
+  inUnion = false,
+): unknown {
   if (!isRecord(schema)) {
     return schema;
   }
@@ -85,7 +93,9 @@ function annotate(schema: unknown, inherited: unknown[]): unknown {
     const branches = node[keyword];
 
     if (Array.isArray(branches)) {
-      node[keyword] = branches.map((branch) => annotate(branch, examples));
+      node[keyword] = branches.map((branch) =>
+        annotate(branch, examples, keyword !== 'allOf'),
+      );
     }
   }
 
@@ -114,7 +124,7 @@ function annotate(schema: unknown, inherited: unknown[]): unknown {
     const literals = openLiteralUnion(node, examples);
 
     if (literals) {
-      node['tsType'] = literals;
+      node['tsType'] = inUnion ? literals : `(${literals})`;
     }
   }
 
@@ -127,6 +137,14 @@ function annotate(schema: unknown, inherited: unknown[]): unknown {
  *
  * The `& {}` is what keeps the union open: without it TypeScript widens the
  * whole thing back to `string` and the literals stop autocompleting.
+ *
+ * {@link annotate} wraps it in parentheses as a whole, as a workaround:
+ * `json-schema-to-typescript@15.0.4` prints a `tsType` (a `CUSTOM_TYPE` node)
+ * verbatim, so an array of it or an intersection with it would bind `[]` or
+ * `&` to the last arm only. Prettier removes them where they are not needed,
+ * so a property-level union prints as before, but not inside another union,
+ * which is why a direct `anyOf` or `oneOf` branch goes without. They can go
+ * once the emitter parenthesizes a custom type itself.
  */
 function openLiteralUnion(
   node: Record<string, unknown>,

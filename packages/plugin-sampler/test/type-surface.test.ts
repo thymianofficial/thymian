@@ -1250,6 +1250,185 @@ export const seed = beforeEach(${JSON.stringify(selector)}, async (request, ctx,
     });
   });
 
+  /**
+   * `json-schema-to-typescript@15` prints two kinds of union without
+   * parentheses: a reflected example union, and the lengths of a bounded
+   * array. In element position (`T[]`) or intersection position (`A & B`) the
+   * `[]` or `&` then binds to the union's last arm only.
+   */
+  describe('unions in element and intersection position', () => {
+    /** One response whose body has a required property `value` as given. */
+    function withValue(
+      value: object,
+      defs: Record<string, object> = {},
+    ): ThymianFormat {
+      const format = new ThymianFormat();
+
+      format.addHttpTransaction(
+        createHttpRequest({ method: 'GET', path: '/x' }),
+        createHttpResponse({
+          statusCode: 200,
+          mediaType: 'application/json',
+          schema: {
+            $defs: defs,
+            type: 'object',
+            required: ['value'],
+            properties: { value },
+          } as never,
+        }),
+        'test-source',
+      );
+
+      return format;
+    }
+
+    it('types an array whose items carry examples as an array of the open union', async () => {
+      const catalog = catalogOf(
+        withValue({
+          type: 'array',
+          items: { type: 'string', examples: ['b', 'a'] },
+        }),
+      );
+      const { requestTypes } = await generateTypeSurface(catalog);
+
+      expect(requestTypes).toMatch(
+        /^\s*value: \("a" \| "b" \| \(string & \{\}\)\)\[\]$/m,
+      );
+      expect(await checkSurface(catalog)).toEqual([]);
+    });
+
+    it('intersects examples inside an allOf branch as a whole', async () => {
+      const catalog = catalogOf(
+        withValue(
+          {
+            allOf: [
+              { type: 'string', examples: ['b', 'a'] },
+              { $ref: '#/$defs/Code' },
+            ],
+          },
+          { Code: { type: 'string', minLength: 1 } },
+        ),
+      );
+      const { requestTypes } = await generateTypeSurface(catalog);
+
+      expect(requestTypes).toContain('("a" | "b" | (string & {})) &');
+      expect(await checkSurface(catalog)).toEqual([]);
+    });
+
+    it.each(['anyOf', 'oneOf'])(
+      'prints examples in an %s branch without extra parentheses',
+      async (keyword) => {
+        // Already correct before the fix, so it must not change byte for byte.
+        const catalog = catalogOf(
+          withValue({
+            [keyword]: [
+              { type: 'string', examples: ['b', 'a'] },
+              { type: 'number' },
+            ],
+          }),
+        );
+        const { requestTypes } = await generateTypeSurface(catalog);
+
+        expect(requestTypes).toMatch(
+          /^\s*value: "a" \| "b" \| \(string & \{\}\) \| number$/m,
+        );
+        expect(await checkSurface(catalog)).toEqual([]);
+      },
+    );
+
+    it('types an array of bounded arrays as an array of every allowed length', async () => {
+      const catalog = catalogOf(
+        withValue({
+          type: 'array',
+          items: { type: 'array', items: { type: 'string' }, maxItems: 2 },
+        }),
+      );
+      const { requestTypes } = await generateTypeSurface(catalog);
+
+      expect(requestTypes).toMatch(
+        /^\s*value: \(\[\] \| \[string\] \| \[string, string\]\)\[\]$/m,
+      );
+      expect(await checkSurface(catalog)).toEqual([]);
+    });
+
+    it('intersects a bounded array as an allOf member on every length', async () => {
+      const catalog = catalogOf(
+        withValue(
+          {
+            allOf: [
+              {
+                type: 'array',
+                items: { type: 'string' },
+                minItems: 1,
+                maxItems: 3,
+              },
+              { $ref: '#/$defs/Tags' },
+            ],
+          },
+          { Tags: { type: 'array', items: { type: 'string' } } },
+        ),
+      );
+      const { requestTypes } = await generateTypeSurface(catalog);
+
+      expect(requestTypes).toContain(
+        '([string] | [string, string] | [string, string, string]) &',
+      );
+      expect(await checkSurface(catalog)).toEqual([]);
+    });
+
+    it('keeps the per-length precision of a bounded array', async () => {
+      const catalog = catalogOf(
+        withValue({ type: 'array', items: { type: 'string' }, maxItems: 2 }),
+      );
+      const { requestTypes } = await generateTypeSurface(catalog);
+
+      expect(requestTypes).toMatch(
+        /^\s*value: \[\] \| \[string\] \| \[string, string\]$/m,
+      );
+      expect(await checkSurface(catalog)).toEqual([]);
+    });
+
+    it('types the elements of a bounded array without items as unknown', async () => {
+      const catalog = catalogOf(withValue({ type: 'array', maxItems: 1 }));
+      const { requestTypes } = await generateTypeSurface(catalog);
+
+      expect(requestTypes).toMatch(/^\s*value: \[\] \| \[unknown\]$/m);
+      expect(await checkSurface(catalog)).toEqual([]);
+    });
+
+    it('keeps a bounded array with a gap over 20 a plain array', async () => {
+      const catalog = catalogOf(
+        withValue({
+          type: 'array',
+          items: { type: 'array', items: { type: 'string' }, maxItems: 21 },
+        }),
+      );
+      const { requestTypes } = await generateTypeSurface(catalog);
+
+      expect(requestTypes).toMatch(/^\s*value: string\[\]\[\]$/m);
+      expect(await checkSurface(catalog)).toEqual([]);
+    });
+
+    it('adds a type member other than array as one more arm', async () => {
+      const catalog = catalogOf(
+        withValue({
+          type: 'array',
+          items: {
+            type: ['array', 'null'],
+            items: { type: 'string' },
+            maxItems: 1,
+          },
+        }),
+      );
+      const { requestTypes } = await generateTypeSurface(catalog);
+
+      expect(requestTypes).toMatch(
+        /^\s*value: \(\[\] \| \[string\] \| null\)\[\]$/m,
+      );
+      expect(await checkSurface(catalog)).toEqual([]);
+    });
+  });
+
   describe('example reflection hardening', () => {
     /** One transaction whose response body is `schema`. */
     function responding(schema: object): ThymianFormat {
