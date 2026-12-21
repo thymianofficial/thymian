@@ -9,6 +9,7 @@ import {
   runRules,
   type RunRulesResult,
   runRulesResultToViolations,
+  runsCompletedJudging,
   type SerializedThymianFormat,
   type SingleRuleConfiguration,
   ThymianFormat,
@@ -139,17 +140,19 @@ export function createHttpLinterPlugin(
             createStaticLinterAdapter(logger, thymianFormat, rulesConfig),
           );
           const violations = runRulesResultToViolations(ruleResults, rules);
+          const runs = createRuns(
+            pluginName,
+            thymianFormat,
+            ruleResults,
+            rules,
+            format.attributes.hash,
+          );
 
           ctx.reply({
-            runs: createRuns(
-              pluginName,
-              thymianFormat,
-              ruleResults,
-              rules,
-              format.attributes.hash,
-            ),
+            runs,
             violations,
-            valid: violations.length === 0,
+            // A run in which a rule broke is never valid (ADR-0034).
+            valid: violations.length === 0 && runsCompletedJudging(runs),
           });
         },
       );

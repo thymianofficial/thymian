@@ -7,6 +7,7 @@ import {
   type HttpFilterExpression,
   isNodeType,
   isRuleCriteria,
+  judgeTransaction,
   type LintContext,
   type LintRuleCriteria,
   locateOnGroup,
@@ -97,16 +98,21 @@ export class StaticApiContext implements LintContext {
         };
 
         if (typeof violatedWhen === 'function') {
-          return violatedWhen(
-            thymianToCommonHttpRequest(
-              transaction.thymianReq,
-              transaction.thymianReqId,
-            ),
-            thymianToCommonHttpResponse(
-              transaction.thymianRes,
-              transaction.thymianResId,
-            ),
+          return judgeTransaction(
             location,
+            () =>
+              violatedWhen(
+                thymianToCommonHttpRequest(
+                  transaction.thymianReq,
+                  transaction.thymianReqId,
+                ),
+                thymianToCommonHttpResponse(
+                  transaction.thymianRes,
+                  transaction.thymianResId,
+                ),
+                location,
+              ),
+            this.logger,
           );
         } else {
           const isViolated = httpFilterExpressionToFilter(violatedWhen);
@@ -221,41 +227,46 @@ export class StaticApiContext implements LintContext {
       const responsesWithIds = this.format.getHttpResponsesOf(id);
       const responses = responsesWithIds.map(([, res]) => res);
 
-      for (const [resId, res] of responsesWithIds) {
-        if (appliesTo(node, res, responses)) {
-          const result = violatedWhen(node, res, responses);
+      for (const [, res, transactionId] of responsesWithIds) {
+        const location: RuleViolationLocation = {
+          elementType: 'edge',
+          elementId: transactionId,
+        };
 
-          const transactionId = this.format.graph.findEdge(
-            id,
-            resId,
-            (_, edge) => edge.type === 'http-transaction',
-          );
+        acc.push(
+          ...judgeTransaction(
+            location,
+            (): RuleFnResult[] => {
+              if (!appliesTo(node, res, responses)) {
+                return [];
+              }
 
-          if (!transactionId) {
-            throw new Error('Invalid HTTP transaction ID.');
-          }
+              const result = violatedWhen(node, res, responses);
 
-          const location: RuleViolationLocation = {
-            elementType: 'edge',
-            elementId: transactionId,
-          };
+              if (result === true) {
+                return [{ location, violation: {}, findings: [] }];
+              }
 
-          if (result === true) {
-            acc.push({ location, violation: {}, findings: [] });
-          } else if (
-            result !== false &&
-            result !== undefined &&
-            result !== null
-          ) {
-            if (result.violation !== undefined) {
-              acc.push({
-                location,
-                violation: result.violation,
-                findings: result.findings ?? [],
-              });
-            }
-          }
-        }
+              if (
+                result !== false &&
+                result !== undefined &&
+                result !== null &&
+                result.violation !== undefined
+              ) {
+                return [
+                  {
+                    location,
+                    violation: result.violation,
+                    findings: result.findings ?? [],
+                  },
+                ];
+              }
+
+              return [];
+            },
+            this.logger,
+          ),
+        );
       }
 
       return acc;
