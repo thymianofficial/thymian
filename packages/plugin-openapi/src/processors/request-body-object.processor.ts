@@ -55,7 +55,7 @@ export function processRequestBodyObjet(
         /^application\/x-www-form-urlencoded\s*(;|$)/i.test(mediaType) ||
         isMultipart;
 
-      const { schema, encoding } = processMediaTypeObject(
+      const { schema, examples, encoding } = processMediaTypeObject(
         mediaTypeObject,
         document,
         addEncoding,
@@ -77,6 +77,7 @@ export function processRequestBodyObjet(
         description: requestBodyObject.description,
         bodyRequired: requestBodyObject.required ?? false,
         body: schema,
+        ...(examples ? { bodyExamples: examples } : {}),
         mediaType,
         ...(encoding ? { encoding } : {}),
         extensions: {

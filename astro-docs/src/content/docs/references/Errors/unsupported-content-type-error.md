@@ -19,10 +19,12 @@ Thymian supports common content types out of the box:
 
 A request body declared **without a schema** raises this error too, whatever its
 media type, `application/json` included: Thymian has nothing to sample it from.
-The message then says the body declares no schema. An `example` given without a
-schema is not used. An OpenAPI 3.0 `application/octet-stream` body described as
-`{type: string, format: binary}` is one of these, because upgrading the
-description to OpenAPI 3.1 removes that schema.
+The message then says the body declares no schema. If the description gives an
+`example` or `examples` for that body, Thymian sends the first one as written
+instead, and raises this error only when it cannot: a value other than a string,
+for a media type that is not JSON. An OpenAPI 3.0 `application/octet-stream`
+body described as `{type: string, format: binary}` is one of these, because
+upgrading the description to OpenAPI 3.1 removes that schema.
 
 For a **request body**, this is not a defect of your API and it does not end the
 run. The sampler builds the rest of the request without the body. If nothing

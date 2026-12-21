@@ -25,6 +25,12 @@ export interface ThymianHttpRequest extends ThymianBaseNode {
   description?: string;
   bodyRequired?: boolean;
   body?: ThymianSchema;
+  /**
+   * The example values the source gives for this body, resolved and in the
+   * source's order. Filled whether or not `body` holds a schema, and left out
+   * when there are none. Not a schema: nothing validates against it.
+   */
+  bodyExamples?: unknown[];
   mediaType: string;
   encoding?: Encoding;
 }

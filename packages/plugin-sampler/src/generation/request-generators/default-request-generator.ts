@@ -9,10 +9,12 @@ import type {
   HttpRequestSample,
 } from '../../http-request-sample.js';
 import type { ContentSourceGenerator } from '../content-source-generator.js';
+import { isJsonMediaType } from '../content-type-strategies/json.content-type-strategy.js';
 import {
   isUnsupportedContentTypeError,
   schemalessBodyReason,
   unsampledBodyReason,
+  unsendableExampleReason,
 } from '../unsampled-body.js';
 
 export class DefaultRequestGenerator {
@@ -39,12 +41,22 @@ export class DefaultRequestGenerator {
     };
 
     if (this.shouldGenerateBody()) {
-      const { mediaType, body } = this.transaction.thymianReq;
+      const { mediaType, body, bodyExamples } = this.transaction.thymianReq;
 
       // A declared body without a schema leaves nothing to sample from, so it
-      // is unsampled whatever its media type, rather than sent empty.
+      // is sent as the description's first example, as written, or else left
+      // unsampled whatever its media type, rather than sent empty. No
+      // content-type strategy runs: they generate from a schema (ADR-0024).
       if (!body) {
-        requestSample.unsampledBody = schemalessBodyReason(mediaType);
+        const example = bodyExamples?.[0];
+
+        if (example === undefined) {
+          requestSample.unsampledBody = schemalessBodyReason(mediaType);
+        } else if (isJsonMediaType(mediaType) || typeof example === 'string') {
+          requestSample.body = { $content: example };
+        } else {
+          requestSample.unsampledBody = unsendableExampleReason(mediaType);
+        }
 
         return requestSample;
       }

@@ -1302,6 +1302,25 @@ describe('ThymianFormat', () => {
     });
   });
 
+  describe('export and import', () => {
+    it('keeps the body examples of a request', () => {
+      const bodyExamples = [{ name: 'falcon' }, '<launch/>'];
+      const format1 = new ThymianFormat();
+      const [reqId] = format1.addHttpTransaction(
+        { ...transactions[0][0], mediaType: 'application/json', bodyExamples },
+        transactions[0][1],
+        'source1',
+      );
+
+      const format2 = ThymianFormat.import(format1.export());
+
+      expect(format2.getNode<ThymianHttpRequest>(reqId)?.bodyExamples).toEqual(
+        bodyExamples,
+      );
+      expect(format2.toHash()).toBe(format1.toHash());
+    });
+  });
+
   describe('import with sourceName', () => {
     it('should set sourceName on nodes when not present in import', () => {
       const format1 = new ThymianFormat();

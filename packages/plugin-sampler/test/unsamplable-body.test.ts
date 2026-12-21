@@ -277,14 +277,22 @@ export const setup = beforeAll(async (utils) => {
   });
 
   describe('declared without a schema', () => {
-    function schemalessFormat(method: string, bodyRequired: boolean) {
+    function schemalessFormat(
+      method: string,
+      bodyRequired: boolean,
+      {
+        mediaType = 'application/json',
+        bodyExamples,
+      }: { mediaType?: string; bodyExamples?: unknown[] } = {},
+    ) {
       return createThymianFormatWithTransactions([
         [
           createHttpRequest({
             method,
             path: '/uploads',
-            mediaType: 'application/json',
+            mediaType,
             bodyRequired,
+            ...(bodyExamples ? { bodyExamples } : {}),
           }),
           createHttpResponse({ statusCode: 201 }),
         ],
@@ -340,6 +348,102 @@ export const upload = defineSample(${JSON.stringify(SCHEMALESS)}, (draft) => {
       expect(sample.headers['content-type']).toBe('application/json');
     });
 
+    describe('with an example', () => {
+      it('sends a JSON example as the body, under its content-type', async () => {
+        const harness = await sampler();
+        const format = schemalessFormat('POST', true, {
+          bodyExamples: [{ name: 'falcon' }, { name: 'dragon' }],
+        });
+
+        await harness.loadFormat(format);
+
+        const shown = await harness.show(SCHEMALESS);
+
+        expect(shown.request.body).toEqual({ name: 'falcon' });
+        expect(shown).not.toHaveProperty('unsampledBody');
+
+        const sample = await harness.sample(uploadOf(format), format);
+
+        expect(sample.body).toEqual({ name: 'falcon' });
+        expect(sample.headers['content-type']).toBe('application/json');
+      });
+
+      it('treats a +json media type as JSON', async () => {
+        const harness = await sampler();
+        const format = schemalessFormat('POST', true, {
+          mediaType: 'application/problem+json',
+          bodyExamples: [{ title: 'Not Found' }],
+        });
+
+        await harness.loadFormat(format);
+
+        const sample = await harness.sample(uploadOf(format), format);
+
+        expect(sample.body).toEqual({ title: 'Not Found' });
+      });
+
+      it('sends a string example for an XML body byte for byte', async () => {
+        const harness = await sampler();
+        const xml = '<launch>\n  <name>falcon</name>\n</launch>';
+        const format = schemalessFormat('POST', true, {
+          mediaType: 'application/xml',
+          bodyExamples: [xml],
+        });
+
+        await harness.loadFormat(format);
+
+        const sample = await harness.sample(uploadOf(format), format);
+
+        expect(sample.body).toBe(xml);
+        expect(sample.headers['content-type']).toBe('application/xml');
+      });
+
+      it('rejects an object example for a multipart body, with the reason', async () => {
+        const harness = await sampler();
+        const format = schemalessFormat('POST', true, {
+          mediaType: 'multipart/form-data',
+          bodyExamples: [{ name: 'falcon' }],
+        });
+
+        await harness.loadFormat(format);
+
+        const error = await harness
+          .sample(uploadOf(format), format)
+          .catch((e: unknown) => e);
+
+        expect((error as ThymianBaseError).name).toBe(
+          'UnsupportedContentTypeError',
+        );
+        expect((error as ThymianBaseError).message).toBe(
+          'The request body of type multipart/form-data declares no schema, and its example is not a string, so Thymian cannot send it as written; supply one with a defineSample hook on this selector. A multipart body supplied by a hook needs its own boundary parameter in the Content-Type header.',
+        );
+        expect(isUnbuildableRequestError(error)).toBe(true);
+      });
+
+      it('lets a defineSample hook override the example', async () => {
+        const harness = await sampler();
+        const format = schemalessFormat('POST', true, {
+          bodyExamples: [{ name: 'falcon' }],
+        });
+
+        await harness.writeHook(
+          'upload.ts',
+          `import { defineSample } from '@thymian/hooks';
+
+export const upload = defineSample(${JSON.stringify(SCHEMALESS)}, (draft) => {
+  draft.body = { name: 'starship' };
+});
+`,
+        );
+
+        await harness.loadFormat(format);
+
+        const sample = await harness.sample(uploadOf(format), format);
+
+        expect(sample.body).toEqual({ name: 'starship' });
+      });
+    });
+
     it('sends a GET with an optional schemaless body without a body or an error', async () => {
       const harness = await sampler();
       const format = schemalessFormat('GET', false);
@@ -351,6 +455,29 @@ export const upload = defineSample(${JSON.stringify(SCHEMALESS)}, (draft) => {
       expect(sample.body).toBeUndefined();
       expect(sample.headers).not.toHaveProperty('content-type');
     });
+  });
+
+  it('samples a body with a schema from the schema, not from its body examples', async () => {
+    const harness = await sampler();
+    const format = createThymianFormatWithTransactions([
+      [
+        createHttpRequest({
+          method: 'POST',
+          path: '/uploads',
+          mediaType: 'application/json',
+          body: { type: 'object', examples: [{ name: 'schema' }] } as never,
+          bodyExamples: [{ name: 'media-type' }],
+          bodyRequired: true,
+        }),
+        createHttpResponse({ statusCode: 201 }),
+      ],
+    ]);
+
+    await harness.loadFormat(format);
+
+    const sample = await harness.sample(uploadOf(format), format);
+
+    expect(sample.body).toEqual({ name: 'schema' });
   });
 
   it('shows the draft without a body, and the reason', async () => {
