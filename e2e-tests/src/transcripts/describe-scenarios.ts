@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { type Binary, replay } from './runner.js';
 import {
+  activeModes,
   discoverScenarios,
   modes,
   transcriptPath,
@@ -70,9 +71,9 @@ export function describeScenarios(root: string, binary: () => Binary): void {
       it('has no obsolete Transcripts', () => {
         const dir = transcriptsDir(scenario);
         const expected = new Set(
-          modes
-            .filter((mode) => scenario.skip[mode] === undefined)
-            .map((mode) => basename(transcriptPath(scenario, mode))),
+          activeModes(scenario).map((mode) =>
+            basename(transcriptPath(scenario, mode)),
+          ),
         );
         const obsolete = existsSync(dir)
           ? readdirSync(dir).filter((file) => !expected.has(file))

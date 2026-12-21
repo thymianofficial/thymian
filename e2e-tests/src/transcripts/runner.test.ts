@@ -6,7 +6,12 @@ import { describe, expect, it } from 'vitest';
 import { getCleanEnv } from '../env-utils.js';
 import { describeScenarios } from './describe-scenarios.js';
 import { type Binary, replay } from './runner.js';
-import { discoverScenarios, type Mode, transcriptsDir } from './scenario.js';
+import {
+  activeModes,
+  discoverScenarios,
+  type Mode,
+  transcriptsDir,
+} from './scenario.js';
 
 /**
  * The runner's own tests: Scenarios replayed against a small test-only CLI
@@ -25,7 +30,7 @@ const testCliBinary = (): Binary => ({
 describeScenarios(join(testCli, 'scenarios'), testCliBinary);
 
 describe('a skipped Mode', () => {
-  it('writes no Transcript', () => {
+  it('is not replayed, so it writes no Transcript and one left over is obsolete', () => {
     const scenario = discoverScenarios(join(testCli, 'scenarios')).find(
       (s) => s.name === 'skipped-mode',
     );
@@ -33,6 +38,7 @@ describe('a skipped Mode', () => {
       throw new Error('no Scenario skipped-mode');
     }
     expect(scenario.skip.json).toBeTruthy();
+    expect(activeModes(scenario)).toEqual(['pipe']);
     expect(readdirSync(transcriptsDir(scenario))).toEqual(['pipe.txt']);
   });
 

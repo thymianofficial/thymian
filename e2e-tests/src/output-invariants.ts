@@ -1,18 +1,17 @@
+import type { Mode } from './transcripts/scenario.js';
+
 /**
  * The output invariants every `thymian` command keeps, checked on the output
- * of one run. The Transcript runner checks every replay with this function;
- * the Command Check imports it as well, so a rule is encoded once. It depends
- * on nothing but the run's output, and moves into `common-cli` once both
- * exist.
+ * of one invocation. The Transcript runner checks every replay with this
+ * function; the Command Check imports it as well, so a rule is encoded once.
+ * It reads nothing but the invocation's output, and moves into `common-cli`
+ * once both exist.
  *
  * - ADR-0015: the exit code is 0 (clean), 1 (findings) or 2 (error).
  * - ADR-0035: under `--json`, stdout holds exactly one Command Document,
  *   pretty-printed with a 2-space indent and a trailing newline, and an Error
  *   Document goes with exit code 2.
  */
-
-/** How the command was run: `json` is any run with `--json`. */
-export type OutputMode = 'pipe' | 'json' | 'tty';
 
 export interface InvariantViolation {
   /** A stable name for the invariant, to cite in a failure. */
@@ -23,15 +22,15 @@ export interface InvariantViolation {
     | 'error-document-exit-2';
   /** The decision it comes from. */
   source: string;
-  /** What this run did instead. */
+  /** What the invocation did instead. */
   message: string;
 }
 
-/** Every invariant this run's output violates; empty when it keeps them all. */
+/** Every invariant the output violates; empty when it keeps them all. */
 export function checkOutputInvariants(
-  mode: OutputMode,
+  mode: Mode,
   stdout: string,
-  // Part of the interface so a rule about stderr needs no new signature.
+  // No invariant reads stderr yet.
   _stderr: string,
   exitCode: number,
 ): InvariantViolation[] {

@@ -28,6 +28,11 @@ export type Mode = 'pipe' | 'json';
 
 export const modes: readonly Mode[] = ['pipe', 'json'];
 
+/** The Modes a Scenario is replayed in: every Mode it does not skip. */
+export function activeModes(scenario: Scenario): Mode[] {
+  return modes.filter((mode) => scenario.skip[mode] === undefined);
+}
+
 /** The arguments a Mode replays: the Scenario's own, plus what the Mode adds. */
 export function modeArgs(scenario: Scenario, mode: Mode): string[] {
   return mode === 'json' ? [...scenario.args, '--json'] : scenario.args;
