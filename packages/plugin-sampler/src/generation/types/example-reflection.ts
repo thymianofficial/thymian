@@ -122,11 +122,17 @@ function annotate(schema: unknown, inherited: unknown[]): unknown {
 }
 
 /**
- * `'A' | 'B' | (base & {})` for a primitive node with examples, or `undefined`
- * when there is nothing to reflect.
+ * `('A' | 'B' | (base & {}))` for a primitive node with examples, or
+ * `undefined` when there is nothing to reflect.
  *
  * The `& {}` is what keeps the union open: without it TypeScript widens the
  * whole thing back to `string` and the literals stop autocompleting.
+ *
+ * The outer parentheses are a workaround: `json-schema-to-typescript@15.0.4`
+ * prints a `tsType` (a `CUSTOM_TYPE` node) verbatim, so an array of it or an
+ * intersection with it would bind `[]` or `&` to the last arm only. Prettier
+ * removes them where they are not needed, so a property-level union prints as
+ * before. They can go once the emitter parenthesizes a custom type itself.
  */
 function openLiteralUnion(
   node: Record<string, unknown>,
@@ -154,7 +160,7 @@ function openLiteralUnion(
     return undefined;
   }
 
-  return `${literals.join(' | ')} | (${base} & {})`;
+  return `(${literals.join(' | ')} | (${base} & {}))`;
 }
 
 /** The TypeScript primitive a node describes, if it describes exactly one. */

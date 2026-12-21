@@ -37,7 +37,8 @@ const UNKNOWN: GeneratedType = { declarations: [], type: 'unknown' };
  * rewrite is only what lets that pointer resolve, so it does not change what
  * is printed. A `default` or `example` holding one is not printed.
  *
- * A tuple is translated too, see {@link tupleToDraft07}.
+ * A tuple is translated too, see {@link tupleToDraft07}, and so is a bounded
+ * array, see {@link boundedArrayToDraft07}.
  */
 function toDraft07(schema: unknown): unknown {
   return nodesToDraft07(refsToDefinitions(schema));
@@ -135,9 +136,7 @@ function tupleToDraft07(node: Record<string, unknown>): void {
     return;
   }
 
-  const type = node['type'];
-  const types: unknown[] | undefined =
-    type === undefined ? undefined : Array.isArray(type) ? type : [type];
+  const types = typesOf(node);
 
   if (types !== undefined && !types.includes('array')) {
     return;
@@ -181,6 +180,20 @@ function tupleToDraft07(node: Record<string, unknown>): void {
     );
   }
 
+  replaceWithArms(node, types, arms);
+}
+
+/**
+ * Replaces the array part of `node` with `anyOf` arms, in place. The arms take
+ * the array part of `type` with them; any other `type` member becomes one more
+ * arm. A sibling `allOf`, `anyOf`, `oneOf` or `$ref` is bound into an `allOf`
+ * with the arms.
+ */
+function replaceWithArms(
+  node: Record<string, unknown>,
+  types: readonly unknown[] | undefined,
+  arms: unknown[],
+): void {
   const otherTypes = types?.filter((member) => member !== 'array') ?? [];
 
   if (otherTypes.length > 0) {
@@ -219,6 +232,76 @@ function tupleToDraft07(node: Record<string, unknown>): void {
   node['allOf'] = allOf;
 }
 
+/** The members of `node`'s `type`, or `undefined` when it has none. */
+function typesOf(node: Record<string, unknown>): unknown[] | undefined {
+  const type = node['type'];
+
+  return type === undefined ? undefined : Array.isArray(type) ? type : [type];
+}
+
+/**
+ * The largest gap between `minItems` and `maxItems` the emitter spells out as
+ * one tuple per length. Past it, the emitter drops `maxItems` and prints a
+ * plain array, and so does {@link boundedArrayToDraft07}.
+ */
+const MAX_SPELLED_OUT_LENGTHS = 20;
+
+/**
+ * Spells an array with `maxItems > minItems` out as `anyOf` arms, in place:
+ * one closed tuple per allowed length, `[]` to `[T, T]` for `maxItems: 2`.
+ *
+ * `json-schema-to-typescript@15.0.4` prints such an array as a `TUPLE` node
+ * whose lengths are a bare union, so an array of it, or an intersection with
+ * it, binds `[]` or `&` to one length only. The emitter parenthesizes an
+ * `anyOf`, and a closed tuple has a single length it never expands. This can
+ * go once the emitter parenthesizes the lengths itself.
+ *
+ * Siblings are handled as for a tuple (see {@link tupleToDraft07}). Left as
+ * written, as the emitter would print them anyway: a node without `maxItems`,
+ * one with `maxItems` not above `minItems`, one with a gap past
+ * {@link MAX_SPELLED_OUT_LENGTHS}, one whose `items` is already a tuple, and
+ * one whose `type` does not include `"array"`. An absent `items` makes the
+ * elements `unknown`, like the emitter's untyped array.
+ *
+ * Known gap: `items` leaves the node, so a `$ref` into it
+ * (`#/$defs/P/items`) fails the generation with `Missing $ref pointer`, as it
+ * already does for a tuple spelled out as arms.
+ *
+ * Known gap: an inline object element prints once per element of every arm,
+ * so the output grows with the square of `maxItems`, as for a tuple.
+ */
+function boundedArrayToDraft07(node: Record<string, unknown>): void {
+  const types = typesOf(node);
+  const minLength = typeof node['minItems'] === 'number' ? node['minItems'] : 0;
+  const maxLength = node['maxItems'];
+
+  if (
+    typeof maxLength !== 'number' ||
+    maxLength <= minLength ||
+    maxLength - minLength > MAX_SPELLED_OUT_LENGTHS ||
+    Array.isArray(node['items']) ||
+    (types === undefined
+      ? node['items'] === undefined
+      : !types.includes('array'))
+  ) {
+    return;
+  }
+
+  const element = 'items' in node ? node['items'] : {};
+  const arms: unknown[] = [];
+
+  for (let armLength = minLength; armLength <= maxLength; armLength++) {
+    arms.push({
+      type: 'array',
+      items: Array.from({ length: armLength }, () => element),
+      minItems: armLength,
+      maxItems: armLength,
+    });
+  }
+
+  replaceWithArms(node, types, arms);
+}
+
 /**
  * The positional half of {@link toDraft07}: walks the 2020-12 shape first and
  * translates each node after its subschemas.
@@ -236,6 +319,7 @@ function nodesToDraft07(input: unknown): unknown {
   }
 
   tupleToDraft07(out);
+  boundedArrayToDraft07(out);
 
   // A `$ref` beside `definitions` (checked at every node, met in practice at
   // the root) is what a description produces when a body is exactly one named
