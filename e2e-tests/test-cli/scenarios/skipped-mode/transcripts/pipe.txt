@@ -1,0 +1,6 @@
+-- command --
+test-cli doc none 0
+-- stdout --
+doc: none
+-- stderr --
+-- exit: 0 --

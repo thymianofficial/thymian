@@ -1,0 +1,12 @@
+-- command --
+test-cli doc payload 1 --json
+-- stdout --
+{
+  "kind": "payload",
+  "items": [
+    1,
+    2
+  ]
+}
+-- stderr --
+-- exit: 1 --

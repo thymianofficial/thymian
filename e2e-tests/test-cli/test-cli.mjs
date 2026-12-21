@@ -52,6 +52,28 @@ switch (command) {
   case 'feedback':
     console.log(`feedback: ${process.env.THYMIAN_FEEDBACK}`);
     break;
+  case 'doc': {
+    // `doc <kind> <exit> [--json]`: without --json a human line, with it the
+    // Command Document `kind` names, well-formed or not.
+    const [, kind, exit] = process.argv.slice(2);
+    const payload = { kind, items: [1, 2] };
+    const error = { error: { name: 'TestError', message: 'it went wrong' } };
+    if (!process.argv.includes('--json')) {
+      console.log(`doc: ${kind}`);
+    } else if (kind === 'payload') {
+      process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`);
+    } else if (kind === 'error') {
+      process.stdout.write(`${JSON.stringify(error, null, 2)}\n`);
+    } else if (kind === 'compact') {
+      process.stdout.write(`${JSON.stringify(payload)}\n`);
+    } else if (kind === 'two') {
+      process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`.repeat(2));
+    } else if (kind === 'none') {
+      console.error('nothing on stdout');
+    }
+    process.exitCode = Number(exit);
+    break;
+  }
   default:
     console.error(`test-cli: unknown command '${command}'`);
     process.exitCode = 2;

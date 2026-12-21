@@ -2,3 +2,5 @@ summary: A Scenario's env overrides the runner's THYMIAN_FEEDBACK=never
 command: feedback
 env:
   THYMIAN_FEEDBACK: always
+skip:
+  json: pins the env override; test-cli feedback prints no Command Document

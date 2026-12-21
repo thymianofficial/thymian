@@ -1,3 +1,5 @@
 summary: Creates, changes and deletes files and prints every placeholder
 command: files
 env: {}
+skip:
+  json: pins file sections and placeholders; test-cli files prints no Command Document

@@ -1,0 +1,11 @@
+-- command --
+test-cli doc error 2 --json
+-- stdout --
+{
+  "error": {
+    "name": "TestError",
+    "message": "it went wrong"
+  }
+}
+-- stderr --
+-- exit: 2 --

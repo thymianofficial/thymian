@@ -1,0 +1,2 @@
+summary: A payload with exit code 2
+command: doc payload 2

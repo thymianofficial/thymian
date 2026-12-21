@@ -1,0 +1,4 @@
+summary: A Mode left out with a reason writes no Transcript
+command: doc none 0
+skip:
+  json: test-cli prints no Command Document for 'none'

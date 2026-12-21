@@ -1,0 +1,2 @@
+summary: Nothing on stdout under --json
+command: doc none 0

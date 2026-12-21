@@ -1,0 +1,6 @@
+-- command --
+test-cli doc error 2
+-- stdout --
+doc: error
+-- stderr --
+-- exit: 2 --

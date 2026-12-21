@@ -1,0 +1,6 @@
+-- command --
+test-cli doc payload 1
+-- stdout --
+doc: payload
+-- stderr --
+-- exit: 1 --

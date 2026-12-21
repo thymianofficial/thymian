@@ -12,7 +12,8 @@ import {
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 
-import { type Mode, projectDir, type Scenario } from './scenario.js';
+import { checkOutputInvariants } from '../output-invariants.js';
+import { type Mode, modeArgs, projectDir, type Scenario } from './scenario.js';
 
 /**
  * What a Scenario is replayed against: a display name for the Transcript's
@@ -64,7 +65,8 @@ const variance: [RegExp, string][] = [
  * Replay one Scenario in one Mode against `binary` and give back its
  * Transcript text. Each replay starts from a fresh copy of the Scenario's
  * `project/` folder and its own home and XDG directories, so the user's own
- * setup cannot reach a Transcript.
+ * setup cannot reach a Transcript. A replay whose output breaks an output
+ * invariant fails, so no Transcript can record a broken contract.
  */
 export async function replay(
   scenario: Scenario,
@@ -86,9 +88,10 @@ export async function replay(
     const after = readTree(root);
 
     const normalise = normaliser(root, home);
+    assertInvariants(scenario, mode, result, normalise);
     return normalise(
       formatTranscript(
-        [binary.name, ...scenario.args].join(' '),
+        [binary.name, ...modeArgs(scenario, mode)].join(' '),
         result,
         before,
         after,
@@ -146,12 +149,16 @@ function spawnPiped(
   mode: Mode,
 ): Promise<SpawnResult> {
   return new Promise((resolve, reject) => {
-    const child = spawn(binary.cmd, [...binary.args, ...scenario.args], {
-      cwd: root,
-      env: childEnv(binary, scenario, home),
-      stdio: ['pipe', 'pipe', 'pipe'],
-      timeout: replayTimeoutMs,
-    });
+    const child = spawn(
+      binary.cmd,
+      [...binary.args, ...modeArgs(scenario, mode)],
+      {
+        cwd: root,
+        env: childEnv(binary, scenario, home),
+        stdio: ['pipe', 'pipe', 'pipe'],
+        timeout: replayTimeoutMs,
+      },
+    );
     child.stdin.end();
 
     const stdout: Buffer[] = [];
@@ -175,6 +182,35 @@ function spawnPiped(
       resolve({ stdout: out, stderr: err, exitCode: code });
     });
   });
+}
+
+function assertInvariants(
+  scenario: Scenario,
+  mode: Mode,
+  result: SpawnResult,
+  normalise: (text: string) => string,
+): void {
+  const violations = checkOutputInvariants(
+    mode,
+    result.stdout,
+    result.stderr,
+    result.exitCode,
+  );
+  if (violations.length === 0) {
+    return;
+  }
+  const list = violations
+    .map(
+      ({ invariant, source, message }) =>
+        `- violates the output invariant ${invariant} (${source}): ${message}`,
+    )
+    .join('\n');
+  throw new Error(
+    normalise(
+      `Scenario ${scenario.name} (${mode}):\n${list}\n\n` +
+        `exit: ${result.exitCode}\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`,
+    ),
+  );
 }
 
 /** Every file below `dir`, by slash-separated relative path. */

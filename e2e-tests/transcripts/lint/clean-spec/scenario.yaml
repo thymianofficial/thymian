@@ -1,3 +1,5 @@
 summary: A clean OpenAPI spec with no findings
 command: lint
 env: {}
+skip:
+  json: lint has no --json flag until ADR-0035 lands (thymian#584)
