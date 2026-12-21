@@ -1,3 +1,10 @@
+export type { ErroredStatus } from './errored.js';
+export {
+  erroredReason,
+  erroredStatus,
+  errorOfExecution,
+  statusReason,
+} from './errored.js';
 export type { FindingDetail } from './finding-render.js';
 export {
   buildRuleIndex,
@@ -60,9 +67,11 @@ export {
   isAnalyzeExecution,
   isLintExecution,
   isTestCaseExecution,
+  resolveLocationOrError,
   ruleFindingsToFindingRecords,
   ruleFindingToFindingRecord,
   rulesToRuleDescriptors,
+  runsCompletedJudging,
 } from './report-builder.js';
 export * from './report-style.js';
 export type { FindingVisit } from './report-traversal.js';

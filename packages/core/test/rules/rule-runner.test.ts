@@ -9,6 +9,9 @@ import type {
   ThymianHttpResponse,
 } from '../../src/index.js';
 import {
+  ERRORED_EXECUTION_NAME,
+  errorOfExecution,
+  executionsFromRunRulesResult,
   locateOnGroup,
   NoopLogger,
   runRules,
@@ -197,7 +200,7 @@ describe('runRules', () => {
       };
     }
 
-    function run(rule: Rule) {
+    function run(rule: Rule, options?: { failFast?: boolean }) {
       return runRules<TestRuleContext>(
         new NoopLogger(),
         [rule],
@@ -209,6 +212,7 @@ describe('runRules', () => {
           getRuleFn: (rule) => withStubContext(rule.testRule),
           createContext: () => new TestRuleContext(),
         },
+        options,
       );
     }
 
@@ -234,26 +238,213 @@ describe('runRules', () => {
       expect(result['grouped-rule']?.ruleFnResult[0]?.location).toBe(group);
     });
 
-    it('rejects one the rule made itself', async () => {
+    it('reports the rule errored for one the rule made itself', async () => {
       const forged = { elementType: 'group', key: '/users', members: [member] };
 
-      const running = run(ruleReturning(forged));
+      const result = await run(ruleReturning(forged));
+
+      expect(result['grouped-rule']?.ruleFnResult).toEqual([
+        {
+          location: ERRORED_EXECUTION_NAME,
+          findings: [],
+          error: expect.objectContaining({
+            name: 'InvalidRuleViolationLocationError',
+          }),
+        },
+      ]);
+    });
+
+    it('reports the rule errored for a copy of one a validation context made', async () => {
+      const group = groupFromContext();
+
+      const result = await run(ruleReturning({ ...group }));
+
+      expect(result['grouped-rule']?.ruleFnResult).toEqual([
+        {
+          location: ERRORED_EXECUTION_NAME,
+          findings: [],
+          error: expect.objectContaining({
+            name: 'InvalidRuleViolationLocationError',
+          }),
+        },
+      ]);
+    });
+
+    it('rejects one the rule made itself when failing fast', async () => {
+      const forged = { elementType: 'group', key: '/users', members: [member] };
+
+      const running = run(ruleReturning(forged), { failFast: true });
 
       await expect(running).rejects.toMatchObject({
         name: 'TestRuleRunnerError',
         cause: { name: 'InvalidRuleViolationLocationError' },
       });
     });
+  });
+});
 
-    it('rejects a copy of one a validation context made', async () => {
-      const group = groupFromContext();
+describe('runRules with a rule that breaks', () => {
+  function lintRule(name: string, ruleFn: Rule['lintRule']): Rule {
+    return {
+      meta: {
+        name,
+        type: ['static'],
+        options: {
+          type: 'object',
+          properties: {},
+          required: [],
+          additionalProperties: false,
+        },
+        severity: 'error',
+      },
+      lintRule: ruleFn,
+    };
+  }
 
-      const running = run(ruleReturning({ ...group }));
+  const working = lintRule('working', () => [
+    { location: 'somewhere', violation: { message: 'found' }, findings: [] },
+  ]);
+  const broken = lintRule('broken', () => {
+    throw new TypeError('cannot read properties of undefined');
+  });
+  const alsoWorking = lintRule('also-working', () => [
+    { location: 'elsewhere', findings: [] },
+  ]);
 
-      await expect(running).rejects.toMatchObject({
-        name: 'TestRuleRunnerError',
-        cause: { name: 'InvalidRuleViolationLocationError' },
-      });
+  function run(
+    rules: Rule[],
+    options?: { failFast?: boolean },
+    createContext: () => TestRuleContext = () => new TestRuleContext(),
+  ) {
+    return runRules<TestRuleContext>(
+      new NoopLogger(),
+      rules,
+      new ThymianFormat(),
+      {},
+      {
+        errorName: 'StaticLinterError',
+        mode: 'static',
+        getRuleFn: (rule) => withStubContext(rule.lintRule),
+        createContext,
+      },
+      options,
+    );
+  }
+
+  async function executionsOf(
+    rules: Rule[],
+    createContext?: () => TestRuleContext,
+  ) {
+    const format = new ThymianFormat();
+    const result = await run(rules, undefined, createContext);
+    return executionsFromRunRulesResult(result, rules, format, 'lint');
+  }
+
+  it('reports the results of every other rule and the broken one errored, outside any transaction', async () => {
+    const executions = await executionsOf([working, broken, alsoWorking]);
+
+    expect(executions).toEqual([
+      expect.objectContaining({
+        ruleId: 'working',
+        status: { kind: 'failed', reason: 'found' },
+      }),
+      {
+        kind: 'lint',
+        ruleId: 'broken',
+        location: { type: 'custom', value: ERRORED_EXECUTION_NAME },
+        status: {
+          kind: 'errored',
+          name: 'TypeError',
+          message: 'cannot read properties of undefined',
+        },
+        findings: [],
+      },
+      expect.objectContaining({
+        ruleId: 'also-working',
+        status: { kind: 'passed' },
+      }),
+    ]);
+  });
+
+  it('keeps the error with its stack for the error record, out of the report', async () => {
+    const [execution] = await executionsOf([broken]);
+
+    expect(execution).toBeDefined();
+    expect(errorOfExecution(execution!)).toMatchObject({
+      name: 'TypeError',
+      stack: expect.stringContaining('cannot read properties of undefined'),
+    });
+    expect(JSON.stringify(execution)).not.toContain('stack');
+  });
+
+  it('reports a rule whose context cannot be created errored', async () => {
+    const executions = await executionsOf([working], () => {
+      throw new Error('no context for you');
+    });
+
+    expect(executions).toEqual([
+      expect.objectContaining({
+        ruleId: 'working',
+        status: {
+          kind: 'errored',
+          name: 'Error',
+          message: 'no context for you',
+        },
+      }),
+    ]);
+  });
+
+  it('reports a thrown non-error errored too', async () => {
+    const executions = await executionsOf([
+      lintRule('throws-a-string', () => {
+        throw 'plain string';
+      }),
+    ]);
+
+    expect(executions[0]?.status).toEqual({
+      kind: 'errored',
+      name: 'Error',
+      message: 'plain string',
+    });
+  });
+
+  it('still ends the run on duplicate rule names, before any rule runs', async () => {
+    let ran = false;
+    const spy = lintRule('working', () => {
+      ran = true;
+      return [];
+    });
+
+    await expect(run([working, spy])).rejects.toMatchObject({
+      name: 'DuplicateRuleNamesError',
+    });
+    expect(ran).toBe(false);
+  });
+
+  it('rejects on the first broken rule when failing fast', async () => {
+    await expect(
+      run([working, broken, alsoWorking], { failFast: true }),
+    ).rejects.toMatchObject({
+      name: 'StaticLinterError',
+      message: expect.stringContaining('Error running rule broken'),
+      cause: { name: 'TypeError' },
+    });
+  });
+
+  it('rejects on an error a context recorded for one transaction when failing fast', async () => {
+    const contextRecorded = lintRule('context-recorded', () => [
+      {
+        location: 'somewhere',
+        findings: [],
+        error: new RangeError('bad range'),
+      },
+    ]);
+
+    await expect(
+      run([contextRecorded], { failFast: true }),
+    ).rejects.toMatchObject({
+      name: 'StaticLinterError',
+      cause: { name: 'RangeError', message: 'bad range' },
     });
   });
 });

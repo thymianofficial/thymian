@@ -100,6 +100,28 @@ describe('expectForTransactions operator', () => {
     });
   });
 
+  it('ends the case as errored on a throw that is no assertion, instead of rethrowing', async () => {
+    const item = makeItem([step(transaction('tx-0'), transaction('tx-1'))]);
+    const fn = vi.fn(() => {
+      throw new TypeError('header is undefined');
+    });
+
+    const result = await lastValueFrom(
+      of(item).pipe(expectForTransactions(fn)),
+    );
+
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(result.current.status).toBe('failed');
+    expect(result.current.results).toEqual([
+      expect.objectContaining({
+        type: 'execution-error',
+        error: 'TypeError',
+        message: 'header is undefined',
+        cause: expect.any(TypeError),
+      }),
+    ]);
+  });
+
   it('does not tag or fail when every transaction passes', async () => {
     const item = makeItem([step(transaction('tx-0'))]);
     const fn = vi.fn();

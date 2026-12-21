@@ -72,10 +72,13 @@ const executionSchema = {
       properties: {
         kind: {
           type: 'string',
-          enum: ['passed', 'failed', 'skipped', 'notApplicable'],
+          enum: ['passed', 'failed', 'skipped', 'notApplicable', 'errored'],
           nullable: false,
         },
         reason: { type: 'string', nullable: true },
+        // Present on an `errored` status only.
+        name: { type: 'string', nullable: true },
+        message: { type: 'string', nullable: true },
         durationMilliseconds: { type: 'number', nullable: true },
         severity: {
           type: 'string',

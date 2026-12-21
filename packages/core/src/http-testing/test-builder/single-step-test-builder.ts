@@ -1,3 +1,5 @@
+import { AssertionError } from 'node:assert';
+
 import { filter, map, type MonoTypeOperatorFunction, tap } from 'rxjs';
 
 import type {
@@ -10,6 +12,7 @@ import {
   type RequestFilterExpression,
 } from '../../index.js';
 import {
+  errorTestCase,
   type GenerateRequestsOptions,
   type HttpTestCase,
   type HttpTestCaseStepTransaction,
@@ -263,11 +266,12 @@ export class SingleStepTestBuilder<
         try {
           fn(transactions as Transactions);
         } catch (e) {
-          if (e instanceof Error) {
+          if (e instanceof AssertionError) {
             return ctx.fail(current, e.message);
-          } else {
-            return ctx.fail(current, 'unknown error.');
           }
+
+          // Anything but an assertion is a defect in the rule (ADR-0034).
+          return errorTestCase(ctx, current, e);
         }
 
         return { current, ctx };

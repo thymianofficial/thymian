@@ -10,10 +10,15 @@ import {
   ruleRunsInMode,
 } from '../rules/rule-runner.js';
 import type { RuleSeverity } from '../rules/rule-severity.js';
-import type {
-  EvaluatedRuleViolation,
-  RuleFinding,
+import {
+  ERRORED_EXECUTION_NAME,
+  type EvaluatedRuleViolation,
+  type RuleFinding,
+  type RuleViolationGroupLocation,
+  type RuleViolationLocation,
+  toError,
 } from '../rules/rule-violation.js';
+import { erroredStatus } from './errored.js';
 import type {
   AnalyzeExecution,
   Execution,
@@ -154,6 +159,34 @@ export function createTestStep(opts: {
 }
 
 /**
+ * Where to report a result, or, for a location that names nothing in the
+ * format, the error that makes the result an `errored` execution of its rule,
+ * outside any transaction (ADR-0034). A rule's bad location must not end the
+ * run.
+ */
+export function resolveLocationOrError(
+  location: RuleViolationLocation | RuleViolationGroupLocation,
+  format: ThymianFormat,
+  ruleName: string,
+):
+  | { heading: string; location: Location }
+  | {
+      heading: string;
+      location: Location;
+      error: Error;
+    } {
+  try {
+    return resolveViolationLocation(location, format, ruleName);
+  } catch (e) {
+    return {
+      heading: ERRORED_EXECUTION_NAME,
+      location: { type: 'custom', value: ERRORED_EXECUTION_NAME },
+      error: toError(e),
+    };
+  }
+}
+
+/**
  * Build lint executions from resolved rule violations. Each violation becomes a
  * single failed {@link LintExecution} keyed by its `(rule × location)`. The
  * resolved severity is preserved via the `failed` status override.
@@ -163,20 +196,23 @@ export function executionsFromViolations(
   format: ThymianFormat,
 ): LintExecution[] {
   return violations.map((evaluatedViolation) => {
-    const { location } = resolveViolationLocation(
+    const resolved = resolveLocationOrError(
       evaluatedViolation.location,
       format,
       evaluatedViolation.ruleName,
     );
 
     return createLintExecution({
-      location,
+      location: resolved.location,
       ruleId: evaluatedViolation.ruleName,
-      status: {
-        kind: 'failed',
-        reason: evaluatedViolation.message,
-        severity: evaluatedViolation.severity,
-      },
+      status:
+        'error' in resolved
+          ? erroredStatus(resolved.error)
+          : {
+              kind: 'failed',
+              reason: evaluatedViolation.message,
+              severity: evaluatedViolation.severity,
+            },
     });
   });
 }
@@ -184,20 +220,28 @@ export function executionsFromViolations(
 /**
  * Determine the {@link ExecutionStatus} and detail findings for a single
  * {@link RuleFnResult} entry. Outcomes that used to be findings now live on the
- * status: a `violation` → `failed`; a `rule-skip` signal → `skipped`; otherwise
- * `passed`. `rule-skip` is a producer signal and is never emitted as a report
+ * status: an `error` → `errored` (ADR-0034); a `violation` → `failed`; a
+ * `rule-skip` signal → `skipped`; otherwise `passed`. `rule-skip` is a producer signal and is never emitted as a report
  * finding, but any *other* findings on the same entry still are — a rule-skip
  * alongside e.g. an `informational` finding must not be reported as `passed`.
  * The two signals are treated independently rather than gating one on the
  * other's absence.
  */
 function statusAndFindingsFromEntry(
-  entry: { violation?: { message?: string }; findings: RuleFinding[] },
+  entry: {
+    violation?: { message?: string };
+    findings: RuleFinding[];
+    error?: Error;
+  },
   rule: Rule,
 ): { status: ExecutionStatus; findings: FindingRecord[] } {
   const detailFindings = entry.findings
     .map((finding) => ruleFindingToFindingRecord(finding))
     .filter((finding): finding is FindingRecord => finding !== undefined);
+
+  if (entry.error !== undefined) {
+    return { status: erroredStatus(entry.error), findings: detailFindings };
+  }
 
   if (entry.violation !== undefined) {
     const message =
@@ -232,8 +276,9 @@ function statusAndFindingsFromEntry(
  * Build report {@link Execution}s from a full {@link RunRulesResult}. Emits one
  * flat leaf execution per `(rule × location)` entry — there is no per-rule
  * grouping wrapper. Passing entries are emitted as `passed` executions (they are
- * no longer skipped as noise); violations become `failed` status and `rule-skip`
- * becomes `skipped` status.
+ * no longer skipped as noise); violations become `failed` status, `rule-skip`
+ * becomes `skipped` status, and an error, or a location that names nothing in
+ * the format, becomes `errored` status (ADR-0034).
  */
 export function executionsFromRunRulesResult<TDiagnostics>(
   result: RunRulesResult<TDiagnostics>,
@@ -268,12 +313,12 @@ export function executionsFromRunRulesResult<TDiagnostics>(
     }
 
     for (const entry of ruleFnResult) {
-      const { location } = resolveViolationLocation(
-        entry.location,
-        format,
-        ruleName,
-      );
-      const { status, findings } = statusAndFindingsFromEntry(entry, rule);
+      const resolved = resolveLocationOrError(entry.location, format, ruleName);
+      const { location } = resolved;
+      const { status, findings } =
+        'error' in resolved
+          ? { status: erroredStatus(resolved.error), findings: [] }
+          : statusAndFindingsFromEntry(entry, rule);
 
       executions.push(
         kind === 'analyze'
@@ -450,4 +495,17 @@ export function isAnalyzeExecution(
   execution: Execution,
 ): execution is AnalyzeExecution {
   return execution.kind === 'analyze';
+}
+
+/**
+ * Whether every execution of the runs was judged: `false` when any execution
+ * is `errored`, because a rule broke (ADR-0034). A run with an errored
+ * execution is never valid.
+ */
+export function runsCompletedJudging(runs: readonly ToolRun[]): boolean {
+  return runs.every((run) =>
+    (run.executions ?? []).every(
+      (execution) => execution.status.kind !== 'errored',
+    ),
+  );
 }

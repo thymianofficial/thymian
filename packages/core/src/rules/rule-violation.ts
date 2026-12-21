@@ -1,3 +1,4 @@
+import type { Logger } from '../logger/logger.js';
 import type { RuleSeverity } from './rule-severity.js';
 
 export type RuleViolationLocation =
@@ -168,9 +169,63 @@ export type RuleViolation = { message?: string };
  * - `violation` set, `findings` filled  → violation with findings
  * - `violation` absent, `findings` filled → pass with findings
  * - `violation` absent, `findings` empty  → pure pass (`{ location, findings: [] }`)
+ * - `error` set                           → the rule broke (see {@link erroredRuleFnResult})
  */
 export type RuleFnResult<L = RuleViolationLocation> = {
   location: L;
   violation?: RuleViolation;
   findings: RuleFinding[];
+  /**
+   * Set when the rule broke while judging `location`: the report builder makes
+   * it an `errored` execution (ADR-0034). Set by a validation context or the
+   * rule runner, never by a rule.
+   */
+  error?: Error;
 };
+
+/**
+ * Where an `errored` execution is reported when the rule broke outside any
+ * one transaction it was judging (ADR-0034).
+ */
+export const ERRORED_EXECUTION_NAME = 'outside any transaction';
+
+/** What was thrown, as an `Error`; anything else is wrapped in one. */
+export function toError(thrown: unknown): Error {
+  return thrown instanceof Error ? thrown : new Error(String(thrown));
+}
+
+/**
+ * The result that records a rule breaking while judging `location`
+ * (ADR-0034). The validation contexts return it for the transaction a rule
+ * broke on, and the rule runner for a rule that broke outside one.
+ */
+export function erroredRuleFnResult<L>(
+  location: L,
+  thrown: unknown,
+): RuleFnResult<L> {
+  return { location, findings: [], error: toError(thrown) };
+}
+
+/**
+ * Judges one transaction, so that a rule breaking on it costs only that
+ * transaction: what `judge` throws becomes the {@link erroredRuleFnResult} at
+ * `location`, and the caller goes on to the next transaction (ADR-0034). The
+ * stack is logged at debug level only; a report never carries it.
+ *
+ * @internal for validation contexts.
+ */
+export function judgeTransaction<L>(
+  location: L,
+  judge: () => RuleFnResult<L>[],
+  logger?: Logger,
+): RuleFnResult<L>[] {
+  try {
+    return judge();
+  } catch (e) {
+    const errored = erroredRuleFnResult(location, e);
+    logger?.debug(
+      `A rule broke while judging ${typeof location === 'string' ? location : JSON.stringify(location)}: ${errored.error?.stack ?? errored.error?.message}`,
+    );
+    return [errored];
+  }
+}
