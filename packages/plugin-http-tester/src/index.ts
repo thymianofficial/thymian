@@ -6,6 +6,7 @@ import {
   createTestStep,
   createToolRun,
   erroredStatus,
+  errorFromNameAndMessage,
   type ExecutionStatus,
   type FindingRecord,
   type HttpTestCase,
@@ -240,12 +241,9 @@ interface TestCaseSignals {
 function errorOfTestCase(testCase: HttpTestCase): Error | undefined {
   for (const result of testCase.results) {
     if (result.type === 'execution-error') {
-      if (result.cause !== undefined) {
-        return result.cause;
-      }
-      const error = new Error(result.message);
-      error.name = result.error;
-      return error;
+      return (
+        result.cause ?? errorFromNameAndMessage(result.error, result.message)
+      );
     }
   }
   return undefined;
