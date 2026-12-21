@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 
 import {
+  createAnalyzeExecution,
   createLintExecution,
   createReport,
   createTestCaseExecution,
@@ -115,6 +116,7 @@ describe('analyze statistics', () => {
       failed: 2,
       skipped: 2,
       notApplicable: 0,
+      errored: 0,
     });
     // Each failed execution counted once at its resolved severity (host=error).
     expect(statistics.severityCounts).toEqual({
@@ -234,6 +236,7 @@ describe('notApplicable executions (ADR-0030)', () => {
       failed: 0,
       skipped: 0,
       notApplicable: 2,
+      errored: 0,
     });
     expect(statistics.severityCounts).toEqual({
       error: 0,
@@ -271,5 +274,69 @@ describe('notApplicable executions (ADR-0030)', () => {
       'The input has no transaction this rule applies to.',
     );
     expect(output).not.toContain('POST /pets ruled out');
+  });
+});
+
+describe('errored executions (ADR-0034)', () => {
+  const erroredReport = createReport([
+    createToolRun({
+      tool: { name: '@thymian/plugin-http-analyzer' },
+      runType: 'analyze',
+      rules,
+      executions: [
+        createAnalyzeExecution({
+          ruleId: 'rfc9110/host',
+          location: { type: 'custom', value: 'GET /videos' },
+          status: {
+            kind: 'errored',
+            name: 'RangeError',
+            message: 'bytes=0- is out of range',
+          },
+        }),
+        createAnalyzeExecution({
+          ruleId: 'rfc9110/host',
+          location: { type: 'custom', value: 'GET /users' },
+          status: { kind: 'passed' },
+        }),
+      ],
+    }),
+  ]);
+
+  it('counts them in the statistics, never as a severity', () => {
+    const { statistics } = analyze([erroredReport]);
+
+    expect(statistics.statusCounts).toMatchObject({ errored: 1, passed: 1 });
+    expect(statistics.severityCounts).toEqual({
+      error: 0,
+      warn: 0,
+      hint: 0,
+      info: 0,
+    });
+  });
+
+  it('gives each one a CSV row at its location, with its error as the message', () => {
+    const rows = reportToCsvLines(erroredReport).filter((line) =>
+      line.includes(',execution,errored,'),
+    );
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toContain('GET /videos');
+    expect(rows[0]).toContain('RangeError: bytes=0- is out of range');
+  });
+
+  it('renders each one in markdown at its location, as errored with its error, and counts it in the overview', async () => {
+    const formatter = new MarkdownFormatter(new NoopLogger());
+    formatter.init({ cwd: join(process.cwd(), 'tmp', 'formatters-errored') });
+    await formatter.report(erroredReport);
+
+    const output = (await formatter.flush()) ?? '';
+
+    expect(output).toContain(
+      '| @thymian/plugin-http-analyzer | analyze | ✖ 0 failed · ⏭ 0 skipped · ∅ 0 not applicable · ⊗ 1 errored · ✓ 1 passed |',
+    );
+    expect(output).toContain('GET /videos');
+    expect(output).toMatch(
+      /\| errored \|.*\| RangeError: bytes=0- is out of range \|/,
+    );
   });
 });

@@ -22,7 +22,7 @@ export type ThymianReportStatistics = {
    * resolved severity; detail findings carry no severity and are not counted.
    */
   severityCounts: Record<Severity, number>;
-  /** Number of executions per outcome (`passed`/`failed`/`skipped`/`notApplicable`). */
+  /** Number of executions per outcome (`passed`/`failed`/`skipped`/`notApplicable`/`errored`). */
   statusCounts: StatusCounts;
   /** Number of detail findings per `kind`. */
   kindCounts: Record<string, number>;
@@ -44,6 +44,7 @@ export function analyze(reports: Report[], logger?: Logger): ReportAnalysis {
     failed: 0,
     skipped: 0,
     notApplicable: 0,
+    errored: 0,
   };
   const kindCounts: Record<string, number> = {};
 

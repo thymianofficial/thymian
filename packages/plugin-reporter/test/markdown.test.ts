@@ -150,7 +150,7 @@ describe('MarkdownFormatter legend (AC2)', () => {
     const output = await render(report);
 
     expect(output).toContain(
-      '<sub>✖ error · ⚠ warning · ✎ hint · ℹ info · ✓ passed · ⏭ skipped · ∅ not applicable</sub>',
+      '<sub>✖ error · ⚠ warning · ✎ hint · ℹ info · ✓ passed · ⏭ skipped · ∅ not applicable · ⊗ errored</sub>',
     );
     expect(output.split('<sub>').length - 1).toBe(1);
   });
