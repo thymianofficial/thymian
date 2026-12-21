@@ -63,6 +63,124 @@ describe('AnalyticsApiContext', () => {
     return repository.insertHttpTransaction(defaultTransaction);
   }
 
+  describe('a rule that breaks on one recorded transaction (ADR-0034)', () => {
+    function insertThree(): void {
+      for (const recordedPath of ['/users', '/videos', '/pets']) {
+        insertTransaction({
+          request: {
+            data: {
+              method: 'get',
+              origin: 'https://api.example.com',
+              path: recordedPath,
+              headers: {},
+            },
+            meta: {},
+          },
+        });
+      }
+    }
+
+    function brokeOn(results: { location: unknown; error?: Error }[]) {
+      return results.map(({ location, error }) => ({
+        broke: error?.message,
+        on: typeof location === 'string' ? location : JSON.stringify(location),
+      }));
+    }
+
+    function context(): AnalyticsApiContext {
+      return new AnalyticsApiContext(
+        repository,
+        new NoopLogger(),
+        createThymianFormat(),
+      );
+    }
+
+    it('validateCommonHttpTransactions records the error there and judges the others', () => {
+      insertThree();
+
+      const results = context().validateCommonHttpTransactions(
+        method('get'),
+        (req, _res, location) => {
+          if (req.path === '/videos') {
+            throw new RangeError('bytes=0- is out of range');
+          }
+          return [{ location, findings: [] }];
+        },
+      );
+
+      expect(brokeOn(results)).toEqual([
+        { broke: undefined, on: expect.stringContaining('/users') },
+        {
+          broke: 'bytes=0- is out of range',
+          on: expect.stringContaining('/videos'),
+        },
+        { broke: undefined, on: expect.stringContaining('/pets') },
+      ]);
+    });
+
+    it('validateHttpTransactions records the error there and judges the others', () => {
+      insertThree();
+
+      const results = context().validateHttpTransactions(
+        method('get'),
+        (req, _res, location) => {
+          if (req.path === '/videos') {
+            throw new RangeError('bytes=0- is out of range');
+          }
+          return [{ location, findings: [] }];
+        },
+      );
+
+      expect(results.map(({ error }) => error?.name)).toEqual([
+        undefined,
+        'RangeError',
+        undefined,
+      ]);
+    });
+
+    it('validateCapturedHttpTransactions records the error there and judges the others', () => {
+      insertThree();
+
+      const results = context().validateCapturedHttpTransactions(
+        method('get'),
+        (transaction, location) => {
+          if (transaction.request.data.path === '/videos') {
+            throw new RangeError('bytes=0- is out of range');
+          }
+          return [{ location, findings: [] }];
+        },
+      ) as { location: unknown; error?: Error }[];
+
+      expect(brokeOn(results)).toEqual([
+        { broke: undefined, on: expect.stringContaining('/users') },
+        {
+          broke: 'bytes=0- is out of range',
+          on: expect.stringContaining('/videos'),
+        },
+        { broke: undefined, on: expect.stringContaining('/pets') },
+      ]);
+    });
+
+    it('validateCapturedHttpTraces records the error there and judges the others', () => {
+      insertThree();
+
+      const results = context().validateCapturedHttpTraces(
+        (trace, location) => {
+          if (location.includes('/videos')) {
+            throw new RangeError('bytes=0- is out of range');
+          }
+          return [{ location, findings: [] }];
+        },
+      );
+
+      expect(results.map(({ error }) => error?.name)).toEqual([
+        undefined,
+        'RangeError',
+        undefined,
+      ]);
+    });
+  });
+
   describe('validateCommonHttpTransactions', () => {
     it('should return violations when filter and validation match', async () => {
       insertTransaction({

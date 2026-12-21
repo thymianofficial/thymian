@@ -21,6 +21,7 @@ import {
   type HttpRuleCriteria,
   httpTransactionToLabel,
   isRuleCriteria,
+  judgeTransaction,
   locateOnGroup,
   type Logger,
   matchesOrigin,
@@ -375,17 +376,23 @@ export class AnalyticsApiContext implements AnalyzeContext<HttpAnalyzerRuleDiagn
     )) {
       readAny = true;
       const label = httpTransactionToLabel(request.data, response.data);
+      const location = this.locate(request.data, response.data, label);
       results.push(
-        ...validateFn(
-          httpRequestToCommonHttpRequest(request.data, {
-            label,
-            logger: this.logger,
-          }),
-          httpResponseToCommonHttpResponse(response.data, {
-            label,
-            logger: this.logger,
-          }),
-          this.locate(request.data, response.data, label),
+        ...judgeTransaction(
+          location,
+          () =>
+            validateFn(
+              httpRequestToCommonHttpRequest(request.data, {
+                label,
+                logger: this.logger,
+              }),
+              httpResponseToCommonHttpResponse(response.data, {
+                label,
+                logger: this.logger,
+              }),
+              location,
+            ),
+          this.logger,
         ),
       );
     }
@@ -522,7 +529,13 @@ export class AnalyticsApiContext implements AnalyzeContext<HttpAnalyzerRuleDiagn
         httpTransactionToLabel(request.data, response.data),
       );
 
-      results.push(...validateFn(request.data, response.data, location));
+      results.push(
+        ...judgeTransaction(
+          location,
+          () => validateFn(request.data, response.data, location),
+          this.logger,
+        ),
+      );
     }
 
     this.recordFiltered(appliesTo, violatedWhen, readAny);
@@ -549,7 +562,13 @@ export class AnalyticsApiContext implements AnalyzeContext<HttpAnalyzerRuleDiagn
         transaction.response.data,
       );
 
-      results.push(...validate(transaction, location));
+      results.push(
+        ...judgeTransaction(
+          location,
+          () => validate(transaction, location),
+          this.logger,
+        ),
+      );
     }
 
     this.record(filter, readAny);
@@ -568,7 +587,13 @@ export class AnalyticsApiContext implements AnalyzeContext<HttpAnalyzerRuleDiagn
     for (const trace of this.repository.readAllHttpTraces()) {
       tracedAny = true;
       const location = capturedTraceToString(trace);
-      results.push(...validate(trace, location));
+      results.push(
+        ...judgeTransaction(
+          location,
+          () => validate(trace, location),
+          this.logger,
+        ),
+      );
     }
 
     this.record(undefined, tracedAny);

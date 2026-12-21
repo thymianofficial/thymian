@@ -257,4 +257,165 @@ describe('plugin-http-analyzer integration', () => {
       ]);
     });
   });
+  describe('a rule that breaks (ADR-0034)', () => {
+    function recorded(path: string, headers = {}): CapturedTransaction {
+      return {
+        request: {
+          data: {
+            method: 'get',
+            origin: 'https://api.example.com',
+            path,
+            headers,
+          },
+          meta: { role: 'user-agent' },
+        },
+        response: {
+          data: { statusCode: 200, headers: {}, trailers: {}, duration: 1 },
+          meta: { role: 'origin server' },
+        },
+      };
+    }
+
+    const traffic = {
+      transactions: [
+        recorded('/users'),
+        recorded('/videos', { range: 'bytes=0-' }),
+        recorded('/pets'),
+      ],
+    };
+
+    const breaksOnRange = httpRule('test/breaks-on-range')
+      .severity('error')
+      .type('analytics')
+      .rule((ctx) =>
+        ctx.validateCommonHttpTransactions({
+          appliesTo: method('get'),
+          violatedWhen: (req, _res, location) => {
+            if (req.path === '/videos') {
+              throw new RangeError('bytes=0- is out of range');
+            }
+            return [
+              { location, violation: { message: 'judged' }, findings: [] },
+            ];
+          },
+        }),
+      )
+      .done();
+
+    const throwsOutright = httpRule('test/throws-outright')
+      .severity('error')
+      .type('analytics')
+      .rule(() => {
+        throw new TypeError('rule code is broken');
+      })
+      .done();
+
+    async function emit<
+      Action extends 'core.analyze' | 'http-analyzer.lint-analytics',
+    >(action: Action, rules: Rule[]) {
+      const thymian = new Thymian();
+      await thymian.register(httpAnalyzerPlugin, {}).ready();
+      try {
+        return action === 'core.analyze'
+          ? {
+              runs: await thymian.emitter.emitAction(
+                'core.analyze',
+                { rules, rulesConfig: {}, traffic },
+                { strategy: 'first' },
+              ),
+              valid: undefined,
+            }
+          : await thymian.emitter.emitAction(
+              'http-analyzer.lint-analytics',
+              { rules, rulesConfig: {}, transactions: traffic.transactions },
+              { strategy: 'first' },
+            );
+      } finally {
+        await thymian.close();
+      }
+    }
+
+    it('is reported errored at the recorded transaction it broke on, and the others are still judged', async () => {
+      const { runs } = await emit('core.analyze', [breaksOnRange]);
+
+      expect(
+        (runs[0]?.executions as AnalyzeExecution[]).map(
+          ({ status, location }) => ({ status, location }),
+        ),
+      ).toEqual([
+        {
+          status: { kind: 'failed', reason: 'judged' },
+          location: {
+            type: 'custom',
+            value: expect.stringContaining('/users'),
+          },
+        },
+        {
+          status: {
+            kind: 'errored',
+            name: 'RangeError',
+            message: 'bytes=0- is out of range',
+          },
+          location: {
+            type: 'custom',
+            value: expect.stringContaining('/videos'),
+          },
+        },
+        {
+          status: { kind: 'failed', reason: 'judged' },
+          location: { type: 'custom', value: expect.stringContaining('/pets') },
+        },
+      ]);
+    });
+
+    it('is reported errored outside any transaction when it throws outright, and not also notApplicable', async () => {
+      const { runs } = await emit('core.analyze', [throwsOutright]);
+
+      expect(runs[0]?.executions).toEqual([
+        {
+          kind: 'analyze',
+          ruleId: 'test/throws-outright',
+          status: {
+            kind: 'errored',
+            name: 'TypeError',
+            message: 'rule code is broken',
+          },
+          location: { type: 'custom', value: 'outside any transaction' },
+          findings: [],
+        },
+      ]);
+    });
+
+    it('counts as having applied when it broke on a transaction', async () => {
+      const breaksOnEveryOne = httpRule('test/breaks-on-every-one')
+        .severity('error')
+        .type('analytics')
+        .rule((ctx) =>
+          ctx.validateCommonHttpTransactions({
+            appliesTo: method('get'),
+            violatedWhen: () => {
+              throw new RangeError('broken');
+            },
+          }),
+        )
+        .done();
+
+      const { runs } = await emit('core.analyze', [breaksOnEveryOne]);
+
+      expect(runs[0]?.executions?.map(({ status }) => status.kind)).toEqual([
+        'errored',
+        'errored',
+        'errored',
+      ]);
+    });
+
+    it('makes the lint-analytics reply invalid, even without a violation', async () => {
+      const reply = await emit('http-analyzer.lint-analytics', [
+        throwsOutright,
+      ]);
+
+      expect(reply.violations).toEqual([]);
+      expect(reply.valid).toBe(false);
+    });
+  });
 });
