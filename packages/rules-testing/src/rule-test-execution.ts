@@ -248,6 +248,10 @@ export function withEngineLabel(
  * Rejects when the engine reported the rule `errored`: for a rule author, a
  * rule that broke is a bug in the code under test, so a rule test fails on it
  * rather than listing it (ADR-0034).
+ *
+ * `failFast` already rejects for what the rule runner sees. This catches what
+ * it cannot: a test case the tester reports `errored` from inside its
+ * pipeline, and a location found to name nothing while the report is built.
  */
 export function rejectBrokenRule(
   executions: readonly Execution[],
