@@ -1,7 +1,7 @@
 import { ThymianFormat } from '@thymian/core';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { renderReport } from '../src/render/cli-report.js';
+import { brokenRulesGuidance, renderReport } from '../src/render/cli-report.js';
 
 // `renderReport` colorizes via `ux.colorize`, which emits ANSI SGR codes when
 // color is enabled (e.g. Nx sets FORCE_COLOR for its tasks) and omits them for
@@ -322,6 +322,114 @@ describe('cli report renderer', () => {
     expect(output).toContain('POST /skipped');
     expect(output).toContain('⏭  skipped: not applicable');
     expect(output).toContain('› example/skip');
+  });
+
+  describe('errored executions (ADR-0034)', () => {
+    const erroredReport = (): Parameters<typeof renderReport>[0] => ({
+      reportId: 'report-1',
+      createdAt: new Date().toISOString(),
+      runs: [
+        {
+          runId: 'run-1',
+          tool: { name: '@thymian/plugin-http-analyzer' },
+          runType: 'analyze',
+          runAt: new Date().toISOString(),
+          rules: [
+            { id: 'example/broken', severity: 'error' },
+            { id: 'example/also-broken', severity: 'warn' },
+          ],
+          executions: [
+            {
+              kind: 'analyze',
+              ruleId: 'example/broken',
+              status: {
+                kind: 'errored',
+                name: 'RangeError',
+                message: 'bytes=0- is out of range',
+              },
+              location: { type: 'custom', value: 'GET /videos' },
+              findings: [],
+            },
+            {
+              kind: 'analyze',
+              ruleId: 'example/broken',
+              status: {
+                kind: 'errored',
+                name: 'RangeError',
+                message: 'bytes=0- is out of range',
+              },
+              location: { type: 'custom', value: 'GET /music' },
+              findings: [],
+            },
+            {
+              kind: 'analyze',
+              ruleId: 'example/also-broken',
+              status: {
+                kind: 'errored',
+                name: 'TypeError',
+                message: 'rule code is broken',
+              },
+              location: { type: 'custom', value: 'outside any transaction' },
+              findings: [],
+            },
+          ],
+        },
+      ],
+    });
+
+    it('renders each at its location as errored: <ErrorName>: <message>', () => {
+      for (const sortReportsBy of ['endpoint', 'rule', 'severity'] as const) {
+        const output = stripAnsi(
+          renderReport(erroredReport(), { sortReportsBy }),
+        );
+
+        expect(output).toContain('GET /videos');
+        expect(output).toContain('outside any transaction');
+        expect(output).toMatch(
+          /errored:.*RangeError: bytes=0- is out of range/s,
+        );
+        expect(output).toMatch(/errored:.*TypeError: rule code is broken/s);
+      }
+    });
+
+    it('renders the endpoint status line as errored: <ErrorName>: <message>', () => {
+      const output = stripAnsi(renderReport(erroredReport()));
+
+      expect(output).toContain(
+        '⊗  errored: RangeError: bytes=0- is out of range',
+      );
+    });
+
+    it('counts them in the summary', () => {
+      const output = stripAnsi(renderReport(erroredReport()));
+
+      expect(output).toContain(
+        'Summary: 0 errors, 0 warnings, 0 hints, 0 infos, 3 errored.',
+      );
+    });
+
+    it('leaves the summary of a run without them as it was', () => {
+      const output = stripAnsi(renderReport({ ...erroredReport(), runs: [] }));
+
+      expect(output).not.toContain('errored');
+    });
+
+    it('names every broken rule once in one guidance line, with how to turn them off and report them', () => {
+      const guidance = brokenRulesGuidance(erroredReport());
+
+      expect(guidance?.trim().split('\n')).toHaveLength(1);
+      expect(guidance).toContain('example/broken, example/also-broken');
+      expect(guidance).toContain(
+        'rules: { example/broken: off, example/also-broken: off }',
+      );
+      expect(guidance).toContain('thymian feedback');
+    });
+
+    it('gives no guidance for a report without them', () => {
+      expect(
+        brokenRulesGuidance({ ...erroredReport(), runs: [] }),
+      ).toBeUndefined();
+    });
   });
 
   describe('notApplicable executions (ADR-0033)', () => {

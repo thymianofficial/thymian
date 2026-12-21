@@ -1,5 +1,7 @@
 import { ux } from '@oclif/core';
 import {
+  erroredReason,
+  erroredSymbol,
   type ExecutionStatus,
   notApplicableSymbol,
   type Severity,
@@ -38,5 +40,7 @@ export function renderStatus(
       return `${skippedSymbol}  skipped${status.reason ? `: ${status.reason}` : ''}`;
     case 'notApplicable':
       return `${notApplicableSymbol}  not applicable${status.reason ? `: ${status.reason}` : ''}`;
+    case 'errored':
+      return `${erroredSymbol}  errored: ${erroredReason(status)}`;
   }
 }

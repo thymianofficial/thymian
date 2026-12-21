@@ -14,6 +14,7 @@ import {
   SEVERITY_SYMBOLS,
   severityGroupKey,
   type SortReportsBy,
+  statusReason,
   type TestCaseExecution,
   type ToolRun,
   UNNAMED_CHECK_LABEL,
@@ -211,8 +212,8 @@ const ruleHeading: RenderGroupHeadingFn<Groupable> = (
 /** `severity`: the severity symbol, then the pluralized severity word. */
 const severityHeading: RenderGroupHeadingFn<Groupable> = (key) => {
   const label = ux.colorize('underline', pluralizeSeverity(key).toUpperCase());
-  // Keys here are always severity words or the `skipped` bucket (the
-  // `notApplicable` one never gets a heading, ADR-0033); those have a symbol
+  // Keys here are always severity words or the `skipped` and `errored` buckets
+  // (the `notApplicable` one never gets a heading, ADR-0033); those have a symbol
   // but no severity color, so they are rendered uncolored.
   return isStatusWithoutSeverity(key)
     ? `${SEVERITY_SYMBOLS[key]} ${label}`
@@ -227,6 +228,13 @@ function colorizedSeveritySymbol(severity: Severity): string {
 }
 
 // --- Entry renderers -------------------------------------------------------
+
+/** The word a grouped entry marks a status without a severity with. */
+const STATUS_WORDS = {
+  skipped: 'skipped',
+  notApplicable: 'not applicable',
+  errored: 'errored',
+} as const;
 
 /**
  * `endpoint` entry: the historical layout — a status line, the rule id, then
@@ -277,8 +285,8 @@ function endpointEntryRenderer<T extends Groupable>(
  * `rule`/`severity` entry: the group heading already carries the rule or
  * severity, so each violation leads with its location (the identity endpoint
  * grouping used to supply) and the reason. Under severity grouping it also
- * names the violated rule. Skipped executions are marked with their own glyph;
- * `notApplicable` ones never reach here (ADR-0033).
+ * names the violated rule. Skipped and errored executions are marked with their
+ * own glyph; `notApplicable` ones never reach here (ADR-0033).
  */
 function groupedEntryRenderer<T extends Groupable>(
   renderDetails: RenderExecutionDetailsFn<T>,
@@ -300,11 +308,10 @@ function groupedEntryRenderer<T extends Groupable>(
     const rule = execution.ruleId ? ruleIndex.get(execution.ruleId) : undefined;
     const { kind } = execution.status;
     const symbol = isStatusWithoutSeverity(kind)
-      ? `${SEVERITY_SYMBOLS[kind]}  ${kind === 'skipped' ? 'skipped' : 'not applicable'}:`
+      ? `${SEVERITY_SYMBOLS[kind]}  ${STATUS_WORDS[kind]}:`
       : '•';
 
-    const reason =
-      'reason' in execution.status ? execution.status.reason : undefined;
+    const reason = statusReason(execution.status);
     const message = reason ?? rule?.summary?.text ?? rule?.description?.text;
 
     // Derive the rule ref from `execution.ruleId`, not the resolved descriptor:
