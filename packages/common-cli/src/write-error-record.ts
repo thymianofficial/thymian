@@ -1,6 +1,11 @@
 import type { Command } from '@oclif/core';
 import type { CommandError } from '@oclif/core/interfaces';
-import { errorOfExecution, type Report, walkExecutions } from '@thymian/core';
+import {
+  errorFromNameAndMessage,
+  errorOfExecution,
+  type Report,
+  walkExecutions,
+} from '@thymian/core';
 
 import {
   type CachedError,
@@ -127,17 +132,10 @@ export function errorOfFirstErroredExecution(
         continue;
       }
 
-      const error = errorOfExecution(execution);
-      if (error !== undefined) {
-        return error;
-      }
-
-      const { name, message } = execution.status;
-      const fromReport = new Error(message);
-      fromReport.name = name;
-      // A stack made here would point into the CLI, not into the rule.
-      fromReport.stack = undefined;
-      return fromReport;
+      return (
+        errorOfExecution(execution) ??
+        errorFromNameAndMessage(execution.status.name, execution.status.message)
+      );
     }
   }
 
