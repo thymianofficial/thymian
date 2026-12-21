@@ -1,0 +1,4 @@
+summary: Leaves the json Mode out without saying why
+command: doc none 0
+skip:
+  json: ' '

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { type Binary, replay } from './runner.js';
 import {
+  activeModes,
   discoverScenarios,
   modes,
   transcriptPath,
@@ -41,7 +42,9 @@ const updating = process.env.THYMIAN_TRANSCRIPTS_UPDATE === '1';
 /**
  * One test per Scenario and Mode for every Scenario folder below `root`,
  * replayed against `binary`, plus one check per Scenario that its
- * `transcripts/` folder holds no Transcript that no replay produces.
+ * `transcripts/` folder holds no Transcript that no replay produces. A Mode
+ * the Scenario skips shows as a skipped test with its reason, and its
+ * Transcript counts as obsolete.
  */
 export function describeScenarios(root: string, binary: () => Binary): void {
   const scenarios = discoverScenarios(root);
@@ -52,6 +55,11 @@ export function describeScenarios(root: string, binary: () => Binary): void {
   for (const scenario of scenarios) {
     describe(`${scenario.name}: ${scenario.summary}`, () => {
       for (const mode of modes) {
+        const reason = scenario.skip[mode];
+        if (reason !== undefined) {
+          it.skip(`${mode}: skipped, ${reason}`, () => undefined);
+          continue;
+        }
         it(mode, async () => {
           const transcript = await replay(scenario, mode, binary());
           await expect(transcript).toMatchTranscript(
@@ -63,7 +71,9 @@ export function describeScenarios(root: string, binary: () => Binary): void {
       it('has no obsolete Transcripts', () => {
         const dir = transcriptsDir(scenario);
         const expected = new Set(
-          modes.map((mode) => basename(transcriptPath(scenario, mode))),
+          activeModes(scenario).map((mode) =>
+            basename(transcriptPath(scenario, mode)),
+          ),
         );
         const obsolete = existsSync(dir)
           ? readdirSync(dir).filter((file) => !expected.has(file))

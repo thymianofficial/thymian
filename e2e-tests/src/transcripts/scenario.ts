@@ -16,11 +16,27 @@ export interface Scenario {
   /** The arguments typed after the binary's name. */
   args: string[];
   env: Record<string, string>;
+  /** The Modes this Scenario is not replayed in, each with the reason why. */
+  skip: Partial<Record<Mode, string>>;
 }
 
-export type Mode = 'pipe';
+/**
+ * How a Scenario is replayed. `pipe`: no terminal, stdin closed. `json`: as
+ * `pipe`, with `--json` appended to the command line.
+ */
+export type Mode = 'pipe' | 'json';
 
-export const modes: readonly Mode[] = ['pipe'];
+export const modes: readonly Mode[] = ['pipe', 'json'];
+
+/** The Modes a Scenario is replayed in: every Mode it does not skip. */
+export function activeModes(scenario: Scenario): Mode[] {
+  return modes.filter((mode) => scenario.skip[mode] === undefined);
+}
+
+/** The arguments a Mode replays: the Scenario's own, plus what the Mode adds. */
+export function modeArgs(scenario: Scenario, mode: Mode): string[] {
+  return mode === 'json' ? [...scenario.args, '--json'] : scenario.args;
+}
 
 export function projectDir(scenario: Scenario): string {
   return join(scenario.dir, 'project');
@@ -35,7 +51,7 @@ export function transcriptPath(scenario: Scenario, mode: Mode): string {
 }
 
 const scenarioFile = 'scenario.yaml';
-const knownKeys = new Set(['summary', 'command', 'env']);
+const knownKeys = new Set(['summary', 'command', 'env', 'skip']);
 
 /** Every Scenario folder below `root`, sorted by name. */
 export function discoverScenarios(root: string): Scenario[] {
@@ -73,7 +89,7 @@ function loadScenario(root: string, dir: string): Scenario {
     }
   }
 
-  const { summary, command, env = {} } = data;
+  const { summary, command, env = {}, skip = {} } = data;
   if (typeof summary !== 'string' || summary.trim() === '') {
     fail("'summary' must be a non-empty string");
   }
@@ -88,6 +104,17 @@ function loadScenario(root: string, dir: string): Scenario {
   ) {
     fail("'env' must map names to strings");
   }
+  if (typeof skip !== 'object' || skip === null || Array.isArray(skip)) {
+    fail("'skip' must map Modes to reasons");
+  }
+  for (const [mode, reason] of Object.entries(skip as object)) {
+    if (!(modes as readonly string[]).includes(mode)) {
+      fail(`'skip.${mode}' names no Mode; the Modes are ${modes.join(', ')}`);
+    }
+    if (typeof reason !== 'string' || reason.trim() === '') {
+      fail(`'skip.${mode}' needs a non-empty reason`);
+    }
+  }
 
   return {
     name,
@@ -96,5 +123,6 @@ function loadScenario(root: string, dir: string): Scenario {
     // Plain whitespace splitting: no quoting until a Scenario needs it.
     args: (command as string).trim().split(/\s+/),
     env: env as Record<string, string>,
+    skip: skip as Partial<Record<Mode, string>>,
   };
 }

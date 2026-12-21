@@ -1,0 +1,2 @@
+summary: A compact document under --json
+command: doc compact 0
