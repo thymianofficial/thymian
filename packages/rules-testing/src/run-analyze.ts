@@ -299,7 +299,17 @@ async function analyze(
       },
     };
 
-    const result = await runRules(logger, [rule], format, rulesConfig, adapter);
+    // A rule that breaks is the bug under test: it rejects (ADR-0034).
+    const result = await runRules(
+      logger,
+      [rule],
+      format,
+      rulesConfig,
+      adapter,
+      {
+        failFast: true,
+      },
+    );
     const applicable = applicableTransactions(stated(), analyzerContext());
 
     return {
