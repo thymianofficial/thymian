@@ -260,6 +260,93 @@ describe('processRequestBodyObjet', () => {
     });
   });
 
+  describe('body examples', () => {
+    const documentWithExamples: OpenAPIV3_1.Document = {
+      ...emptyDocument,
+      components: {
+        examples: {
+          Falcon: { value: { name: 'falcon' } },
+        },
+      },
+    };
+
+    function bodyExamplesOf(
+      mediaTypeObject: OpenAPIV3_1.MediaTypeObject,
+      document = documentWithExamples,
+    ) {
+      const [node] = processRequestBodyObjet(
+        { content: { 'application/json': mediaTypeObject } },
+        mockParameters,
+        mockLocMapper,
+        baseContext,
+        document,
+      );
+
+      return node;
+    }
+
+    it('resolves the examples in key order and drops one with only an externalValue', () => {
+      const node = bodyExamplesOf({
+        examples: {
+          referenced: { $ref: '#/components/examples/Falcon' },
+          external: { externalValue: 'https://example.com/dragon.json' },
+          inline: { value: { name: 'dragon' } },
+        },
+      });
+
+      expect(node?.body).toBeUndefined();
+      expect(node?.bodyExamples).toEqual([
+        { name: 'falcon' },
+        { name: 'dragon' },
+      ]);
+    });
+
+    it('takes an example alone', () => {
+      expect(bodyExamplesOf({ example: '<launch/>' })?.bodyExamples).toEqual([
+        '<launch/>',
+      ]);
+    });
+
+    it('puts the examples entries before the example', () => {
+      const node = bodyExamplesOf({
+        example: { name: 'starship' },
+        examples: { inline: { value: { name: 'dragon' } } },
+      });
+
+      expect(node?.bodyExamples).toEqual([
+        { name: 'dragon' },
+        { name: 'starship' },
+      ]);
+    });
+
+    it('leaves the field out when there is no usable example', () => {
+      const node = bodyExamplesOf({
+        examples: {
+          external: { externalValue: 'https://example.com/dragon.json' },
+        },
+      });
+
+      expect(node).not.toHaveProperty('bodyExamples');
+    });
+
+    it('fills the field alongside a schema, which keeps its examples', () => {
+      const node = bodyExamplesOf({
+        schema: { type: 'object' },
+        examples: { referenced: { $ref: '#/components/examples/Falcon' } },
+        example: { name: 'starship' },
+      });
+
+      expect(node?.bodyExamples).toEqual([
+        { name: 'falcon' },
+        { name: 'starship' },
+      ]);
+      expect(node?.body).toMatchObject({
+        type: 'object',
+        examples: [{ name: 'falcon' }, { name: 'starship' }],
+      });
+    });
+  });
+
   it('returns an empty array when requestBodyObject.content is empty', () => {
     const mockRequestBodyObject: OpenAPIV3_1.RequestBodyObject = {
       content: {},

@@ -34,6 +34,7 @@ export function processMediaTypeObject(
   isMultipart = false,
 ): {
   schema?: ThymianSchema;
+  examples?: unknown[];
   headers: Record<string, Parameter>;
   encoding?: Encoding;
 } {
@@ -43,17 +44,10 @@ export function processMediaTypeObject(
       })
     : undefined;
 
+  const examples = collectExamples(mediaTypeObject, document);
+
   if (schema) {
-    Object.values(mediaTypeObject.examples ?? {}).forEach((example) => {
-      addExampleToSchema(
-        schema,
-        resolveOpenApiReference<OpenApiV31.ExampleObject>(
-          example,
-          document,
-          'example',
-        ).value,
-      );
-    });
+    examples.forEach((example) => addExampleToSchema(schema, example));
   }
 
   let headers: Record<string, Parameter> = {};
@@ -69,17 +63,15 @@ export function processMediaTypeObject(
     });
   }
 
-  if (schema) {
-    addExampleToSchema(schema, mediaTypeObject.example);
-  }
-
   const result: {
     schema?: ThymianSchema;
+    examples?: unknown[];
     headers: Record<string, Parameter>;
     encoding?: Encoding;
   } = {
     headers,
     schema,
+    ...(examples.length > 0 ? { examples } : {}),
   };
 
   if (addEncodings) {
@@ -103,4 +95,26 @@ export function processMediaTypeObject(
   }
 
   return result;
+}
+
+/**
+ * The example values a media type gives, in order: the `examples` entries in
+ * key order, then `example`. A `$ref` is resolved; an entry without a `value`
+ * (one that has only an `externalValue`) is dropped, since nothing is fetched.
+ */
+function collectExamples(
+  mediaTypeObject: OpenApiV31.MediaTypeObject,
+  document: OpenApiV31.Document,
+): unknown[] {
+  return [
+    ...Object.values(mediaTypeObject.examples ?? {}).map(
+      (example) =>
+        resolveOpenApiReference<OpenApiV31.ExampleObject>(
+          example,
+          document,
+          'example',
+        ).value as unknown,
+    ),
+    mediaTypeObject.example as unknown,
+  ].filter((example) => typeof example !== 'undefined');
 }
