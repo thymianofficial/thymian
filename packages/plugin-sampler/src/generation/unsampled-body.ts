@@ -18,12 +18,25 @@ export function unsampledBodyReason(mediaType: string): string {
 
 /**
  * Why the sampler left a request body out: the body is declared without a
- * schema, so there is nothing to sample it from, whatever its media type.
+ * schema and without an example, so there is nothing to sample it from,
+ * whatever its media type.
  */
 export function schemalessBodyReason(mediaType: string): string {
   return withMultipartHint(
     mediaType,
     `The request body of type ${mediaType} declares no schema, so Thymian has nothing to sample it from; supply one with a defineSample hook on this selector.`,
+  );
+}
+
+/**
+ * Why the sampler left a request body out: the body is declared without a
+ * schema, and the example the description gives cannot be sent as written — a
+ * value other than a string, for a media type that is not JSON.
+ */
+export function unsendableExampleReason(mediaType: string): string {
+  return withMultipartHint(
+    mediaType,
+    `The request body of type ${mediaType} declares no schema, and its example is not a string, so Thymian cannot send it as written; supply one with a defineSample hook on this selector.`,
   );
 }
 

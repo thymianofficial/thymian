@@ -234,6 +234,43 @@ ignorant, but lost the specific name and the reference page users are pointed
 to. A further sampler error that also means "cannot be built as described" has
 to be added to that predicate, or it will end the run again.
 
+## Amendment (2026-12-21): a media-type example stands in for a missing schema
+
+Issue #897. The 2026-11-30 amendment left a request body declared without a
+schema unsampled even when the description gives an `example` for it, so the
+Transaction was skipped although the description says what could be sent. The
+last sentence of its "declared body without a schema" bullet — that such an
+example is not sampled from either — is superseded:
+
+- **The example is the body, as written.** When the request node has no schema
+  but carries an example, the sampler sends the first one. For a JSON media type
+  (the one the JSON strategy matches) any value is sent as JSON; for any other
+  media type a string is sent unchanged. No content-type strategy and no
+  `sampler.unknown-type` action is involved: the strategies generate from a
+  schema, and there is none. An example that cannot be sent as written — a value
+  other than a string for a media type that is not JSON — leaves the body
+  unsampled, with a reason that says so, and the Transaction is skipped as
+  before. A body without a schema and without a usable example keeps the
+  schemaless reason. A body with a schema samples exactly as it did.
+- **The example travels in the Thymian Format, not in a synthesized schema.**
+  `ThymianHttpRequest` gains an optional `bodyExamples`: the examples the
+  description gives for that media type, resolved, in order (`examples` entries,
+  then `example`), whether or not a schema exists, and left out when there are
+  none. Externally referenced values are not fetched. The alternative — the
+  OpenAPI plugin giving a schemaless body an `{ examples: [...] }` schema — needed
+  no core change, but every reader of `body` would see a schema the description
+  never declared. Request-body validation would pass any recorded body against
+  it instead of reporting that no schema is provided, the generated hook types
+  would change, and the sampler could no longer tell a missing schema from a
+  present one, which the skip above depends on. Carrying the example in the
+  Format also keeps a Sample a projection of the Format alone.
+
+This is a format addition, not a fourth containment change: the count of core
+changes above is about stopping one Transaction from ending the run, and the
+field changes no pipeline semantics. The cost is a field on a core node type that
+one plugin fills and one plugin reads; a later source of request nodes has to
+fill it too, or its schemaless bodies with examples stay unsampled.
+
 ## Related
 
 - [ADR-0019](0019-virtual-samples-and-selector-anchored-hooks.md): the design
@@ -265,3 +302,4 @@ to be added to that predicate, or it will end the run again.
 | 2026-09-04 | Accepted | The honest response union and the four-outcome check model; two further core changes, both to stop a run ending early                                                                                                                                                                                                                                                                                                                                                                         |
 | 2026-09-16 | Accepted | Recorded the classification rule the four instances share; the request dispatcher's transport errors now raise at `severity: 'warn'` (a third instance of the pattern, in `@thymian/plugin-request-dispatcher`); declared 3xx/5xx Transactions surface as `skipped` instead of being dropped from `sampler check`'s totals.                                                                                                                                                                   |
 | 2026-11-30 | Accepted | A request body the sampler cannot generate skips its Transaction instead of ending the run (#826); a third core change: `generateRequests` and `runRequests` skip a request that cannot be built as described, a Seed's from a hook included, through one helper over a predicate that knows the sampler's `UnsupportedContentTypeError`. A declared body without a schema is unsampled too, JSON included; a request a `beforeAll` hook cannot build aborts the run as `BeforeAllHookError`. |
+| 2026-12-21 | Accepted | A media-type `example` given without a schema is sampled from, sent as written (#897); it travels in the Thymian Format as `bodyExamples` on the request node rather than as a synthesized schema, a format addition and not a fourth containment change.                                                                                                                                                                                                                                     |
