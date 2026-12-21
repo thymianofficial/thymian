@@ -1315,6 +1315,27 @@ export const seed = beforeEach(${JSON.stringify(selector)}, async (request, ctx,
       expect(await checkSurface(catalog)).toEqual([]);
     });
 
+    it.each(['anyOf', 'oneOf'])(
+      'prints examples in an %s branch without extra parentheses',
+      async (keyword) => {
+        // Already correct before the fix, so it must not change byte for byte.
+        const catalog = catalogOf(
+          withValue({
+            [keyword]: [
+              { type: 'string', examples: ['b', 'a'] },
+              { type: 'number' },
+            ],
+          }),
+        );
+        const { requestTypes } = await generateTypeSurface(catalog);
+
+        expect(requestTypes).toMatch(
+          /^\s*value: "a" \| "b" \| \(string & \{\}\) \| number$/m,
+        );
+        expect(await checkSurface(catalog)).toEqual([]);
+      },
+    );
+
     it('types an array of bounded arrays as an array of every allowed length', async () => {
       const catalog = catalogOf(
         withValue({
