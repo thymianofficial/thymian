@@ -8,6 +8,18 @@ export type ErroredStatus = Extract<ExecutionStatus, { kind: 'errored' }>;
 // so it never reaches a serialized report.
 const errorsByStatus = new WeakMap<ErroredStatus, Error>();
 
+/**
+ * An error rebuilt from the name and message an `errored` status or test case
+ * result carries, when the original is out of reach. It has no stack: one made
+ * here would point at the caller, not at the rule that broke.
+ */
+export function errorFromNameAndMessage(name: string, message: string): Error {
+  const error = new Error(message);
+  error.name = name;
+  error.stack = undefined;
+  return error;
+}
+
 /** The `errored` status of an execution whose rule broke with `error`. */
 export function erroredStatus(error: Error): ErroredStatus {
   const status: ErroredStatus = {

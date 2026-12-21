@@ -35,7 +35,7 @@ function makeItem(steps: HttpTestCaseStep[]): PipelineItem<HttpTestCase> {
   } as unknown as HttpTestCase;
 
   const ctx = {
-    logger: { warn: vi.fn() },
+    logger: { warn: vi.fn(), debug: vi.fn() },
     fail: (failed: HttpTestCase) => {
       (failed as { status: string }).status = 'failed';
       return { current: failed, ctx };

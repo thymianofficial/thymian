@@ -51,6 +51,9 @@ export function errorTestCase<Steps extends HttpTestCaseStep[]>(
   thrown: unknown,
 ): PipelineItem<HttpTestCase<Steps>> {
   const error = toError(thrown);
+  ctx.logger.debug(
+    `A rule broke in test case "${testCase.name}": ${error.stack ?? error.message}`,
+  );
 
   testCase.results.push({
     type: 'execution-error',
@@ -61,12 +64,4 @@ export function errorTestCase<Steps extends HttpTestCaseStep[]>(
   });
 
   return ctx.fail(testCase, error.message);
-}
-
-/** Whether the rule or the framework broke while running a test case. */
-export function isErroredTestCase(testCase: HttpTestCase): boolean {
-  return (
-    testCase.status === 'failed' &&
-    testCase.results.some((result) => result.type === 'execution-error')
-  );
 }

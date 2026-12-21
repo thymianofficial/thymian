@@ -235,17 +235,6 @@ export type RunRulesOptions = {
   failFast?: boolean;
 };
 
-/**
- * Runs every rule that runs in the adapter's mode, in order.
- *
- * A rule that breaks does not end the run (ADR-0034): whatever it throws —
- * from its function, its context's creation, or a location it may not make —
- * becomes one result carrying the error, at {@link ERRORED_EXECUTION_NAME},
- * and the next rule runs. The validation contexts catch what breaks while
- * judging one transaction themselves, at that transaction. Only duplicate rule
- * names end the run, before any rule runs. With `failFast`, the first error,
- * thrown or recorded by a context, rejects the run instead.
- */
 // What the context of a rule that broke recorded before it broke, if it can
 // still say. Asking must not break the run in turn.
 function diagnosticsOf<TDiagnostics>(
@@ -258,6 +247,17 @@ function diagnosticsOf<TDiagnostics>(
   }
 }
 
+/**
+ * Runs every rule that runs in the adapter's mode, in order.
+ *
+ * A rule that breaks does not end the run (ADR-0034): whatever it throws —
+ * from its function, its context's creation, or a location it may not make —
+ * becomes one result carrying the error, at {@link ERRORED_EXECUTION_NAME},
+ * and the next rule runs. The validation contexts catch what breaks while
+ * judging one transaction themselves, at that transaction. Only duplicate rule
+ * names end the run, before any rule runs. With `failFast`, the first error,
+ * thrown or recorded by a context, rejects the run instead.
+ */
 export async function runRules<
   Context extends RuleExecutionDiagnosticsProvider<TDiagnostics>,
   TDiagnostics = unknown,

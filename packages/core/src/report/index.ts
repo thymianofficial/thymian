@@ -2,6 +2,7 @@ export type { ErroredStatus } from './errored.js';
 export {
   erroredReason,
   erroredStatus,
+  errorFromNameAndMessage,
   errorOfExecution,
   statusReason,
 } from './errored.js';
