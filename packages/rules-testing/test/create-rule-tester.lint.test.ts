@@ -451,3 +451,31 @@ describe('createRuleTester(rule).runLint(format)', () => {
     );
   });
 });
+
+describe('runLint with a rule that breaks on one transaction (ADR-0034)', () => {
+  it('rejects, though the linter would report it errored and go on', async () => {
+    const rule = httpRule('test/breaks')
+      .severity('error')
+      .type('static')
+      .rule((ctx) =>
+        ctx.validateCommonHttpTransactions({
+          appliesTo: statusCode(200),
+          violatedWhen: () => {
+            throw new RangeError('bytes=0- is out of range');
+          },
+        }),
+      )
+      .done();
+    const format = createThymianFormat();
+    addTransaction(
+      format,
+      createGetRequest({ path: '/launches' }),
+      createOkResponse(),
+    );
+
+    await expect(createRuleTester(rule).runLint(format)).rejects.toMatchObject({
+      name: 'StaticLinterError',
+      cause: { name: 'RangeError', message: 'bytes=0- is out of range' },
+    });
+  });
+});

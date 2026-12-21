@@ -6,7 +6,9 @@ import {
   type ThymianHttpRequest,
   type ThymianHttpResponse,
 } from '../../index.js';
+import { ThymianBaseError } from '../../thymian.error.js';
 import {
+  errorTestCase,
   type HttpTestCase,
   type HttpTestCaseStep,
   isFailedTestCase,
@@ -43,47 +45,26 @@ export function singleStepForTransaction<
       });
     }
 
-    const prevStep = current.steps.at(-1) as CurrentStep | undefined;
+    type Next = PipelineItem<
+      HttpTestCase<[...Steps, CurrentStep, SingleHttpTestCaseStep]>
+    >;
 
-    if (typeof prevStep === 'undefined') {
-      return of(
-        ctx.fail(
-          current,
-          'Previous step must be defined.',
-        ) as unknown as PipelineItem<
-          HttpTestCase<[...Steps, CurrentStep, SingleHttpTestCaseStep]>
-        >,
+    // A step or transaction the rule names that cannot be resolved is a defect
+    // in the rule: it ends this case as errored (ADR-0034).
+    let source: SingleHttpTestCaseStep['source'];
+    try {
+      source = resolveTransaction(
+        current.steps.at(-1) as CurrentStep | undefined,
+        findTransaction,
+        ctx.format,
       );
-    }
-
-    const transactionId = findTransaction(prevStep, ctx.format);
-    const transaction = ctx.format.getEdge<HttpTransaction>(transactionId);
-    const [thymianReqId, thymianResId] =
-      ctx.format.graph.extremities(transactionId);
-    const thymianReq = ctx.format.getNode<ThymianHttpRequest>(thymianReqId);
-    const thymianRes = ctx.format.getNode<ThymianHttpResponse>(thymianResId);
-
-    if (!thymianReq || !thymianRes || !transaction) {
-      return of(
-        ctx.fail(
-          current,
-          'Invalid HTTP transaction ID.',
-        ) as unknown as PipelineItem<
-          HttpTestCase<[...Steps, CurrentStep, SingleHttpTestCaseStep]>
-        >,
-      );
+    } catch (e) {
+      return of(errorTestCase(ctx, current, e) as unknown as Next);
     }
 
     const newStep: SingleHttpTestCaseStep = {
       type: 'single',
-      source: {
-        thymianReq,
-        thymianReqId,
-        thymianRes,
-        thymianResId,
-        transactionId,
-        transaction,
-      },
+      source,
       transactions: [],
     };
 
@@ -98,4 +79,44 @@ export function singleStepForTransaction<
       }),
     );
   });
+}
+
+function unresolvable(message: string): ThymianBaseError {
+  return new ThymianBaseError(message, {
+    name: 'UnresolvableTransactionError',
+  });
+}
+
+function resolveTransaction<CurrentStep extends HttpTestCaseStep>(
+  prevStep: CurrentStep | undefined,
+  findTransaction: (previous: CurrentStep, format: ThymianFormat) => string,
+  format: ThymianFormat,
+): SingleHttpTestCaseStep['source'] {
+  if (typeof prevStep === 'undefined') {
+    throw unresolvable('Previous step must be defined.');
+  }
+
+  const transactionId = findTransaction(prevStep, format);
+
+  if (!format.graph.hasEdge(transactionId)) {
+    throw unresolvable(`Invalid HTTP transaction ID "${transactionId}".`);
+  }
+
+  const transaction = format.getEdge<HttpTransaction>(transactionId);
+  const [thymianReqId, thymianResId] = format.graph.extremities(transactionId);
+  const thymianReq = format.getNode<ThymianHttpRequest>(thymianReqId);
+  const thymianRes = format.getNode<ThymianHttpResponse>(thymianResId);
+
+  if (!thymianReq || !thymianRes || !transaction) {
+    throw unresolvable(`Invalid HTTP transaction ID "${transactionId}".`);
+  }
+
+  return {
+    thymianReq,
+    thymianReqId,
+    thymianRes,
+    thymianResId,
+    transactionId,
+    transaction,
+  };
 }

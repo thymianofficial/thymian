@@ -274,8 +274,8 @@ The concrete shape of a Thymian report — this project's implementation of the 
 `Unified Report Format`, and the contract another tool's output is converted into.
 
 **Execution**:
-One rule evaluated at one location, carrying a status — `passed`, `failed`, `skipped` or
-`notApplicable` — and its findings. A `Run` is a flat list of executions.
+One rule evaluated at one location, carrying a status — `passed`, `failed`, `skipped`,
+`notApplicable` or `errored` — and its findings. A `Run` is a flat list of executions.
 _Avoid_: result, check, test run
 
 **Not Applicable**:
@@ -289,10 +289,19 @@ _Avoid_: n/a, inapplicable, vacuous pass, ignored
 
 **Skipped**:
 The status of an `Execution` whose rule had something to judge and could not: a precondition
-never held, the request could not be built as described, a hook skipped it, or the rule itself
-broke. Never a failure. A hook that declares the response wrong produces a failed execution,
-never a skipped one.
-_Avoid_: ignored, errored, could not run
+never held, the request could not be built as described, or a hook skipped it. Never a
+failure. A hook that declares the response wrong produces a failed execution, never a skipped
+one, and a rule that broke produces an `Errored` one.
+_Avoid_: ignored, could not run
+
+**Errored**:
+The status of an `Execution` whose rule broke while judging: the fault lies with the rule, not
+with the API, so it is never a violation. Scoped to the `Transaction` the rule was judging when
+it broke, or to the whole rule when it broke outside any one transaction. Every other rule, and
+the rest of the broken rule's transactions, are still judged and reported. A run with an
+errored execution does not pass, and is told apart from one that found violations.
+_In code_: `errored`, in `ExecutionStatus`.
+_Avoid_: crashed, tool error, skipped
 
 **Finding**:
 This project's concrete `Governance Signal`: what a rule attaches to an `Execution`. Carried

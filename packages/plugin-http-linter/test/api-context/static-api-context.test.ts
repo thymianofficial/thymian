@@ -22,8 +22,64 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { StaticApiContext } from '../../src/static-api-context.js';
 
+/** Three GET transactions; a rule breaks on the one to `/orders` (ADR-0034). */
+function formatWithOrders() {
+  const format = createThymianFormatWithTransactions([
+    [
+      createHttpRequest({ method: 'get', path: '/users' }),
+      createHttpResponse({ statusCode: 200 }),
+    ],
+    [
+      createHttpRequest({ method: 'get', path: '/orders' }),
+      createHttpResponse({ statusCode: 200 }),
+    ],
+    [
+      createHttpRequest({ method: 'get', path: '/pets' }),
+      createHttpResponse({ statusCode: 200 }),
+    ],
+  ]);
+  const [users, orders, pets] = format
+    .getHttpTransactions()
+    .map(([, , transactionId]) => transactionId);
+  return { format, users, orders, pets };
+}
+
 describe('StaticApiContext', () => {
   describe('validateCommonHttpTransactions', () => {
+    it('records a transaction the rule breaks on as an error, and judges the others', () => {
+      const { format, users, orders, pets } = formatWithOrders();
+      const context = new StaticApiContext(format, new NoopLogger());
+
+      const result = context.validateCommonHttpTransactions(
+        method('get'),
+        (req, _res, location) => {
+          if (req.path === '/orders') {
+            throw new RangeError('bytes=0- is out of range');
+          }
+          return [{ location, violation: {}, findings: [] }];
+        },
+      );
+
+      expect(result).toEqual([
+        expect.objectContaining({
+          location: expect.objectContaining({ elementId: users }),
+          violation: {},
+        }),
+        {
+          location: { elementType: 'edge', elementId: orders },
+          findings: [],
+          error: expect.objectContaining({
+            name: 'RangeError',
+            message: 'bytes=0- is out of range',
+          }),
+        },
+        expect.objectContaining({
+          location: expect.objectContaining({ elementId: pets }),
+          violation: {},
+        }),
+      ]);
+    });
+
     it('should return violations when filter expression matches', () => {
       const format = createThymianFormatWithTransaction(
         createHttpRequest({ method: 'get', path: '/users' }),
@@ -637,6 +693,37 @@ describe('StaticApiContext', () => {
   });
 
   describe('validateHttpTransactions', () => {
+    it('records a transaction the rule breaks on as an error, and judges the others', () => {
+      const { format, users, orders, pets } = formatWithOrders();
+      const context = new StaticApiContext(format, new NoopLogger());
+
+      const result = context.validateHttpTransactions(
+        (req) => req.method === 'get',
+        (req) => {
+          if (req.path === '/orders') {
+            throw new RangeError('bytes=0- is out of range');
+          }
+          return true;
+        },
+      );
+
+      expect(
+        result.map(({ location, violation, error }) => ({
+          elementId:
+            typeof location === 'string' ? location : location.elementId,
+          violated: violation !== undefined,
+          error: error?.name,
+        })),
+      ).toEqual(
+        expect.arrayContaining([
+          { elementId: users, violated: true, error: undefined },
+          { elementId: orders, violated: false, error: 'RangeError' },
+          { elementId: pets, violated: true, error: undefined },
+        ]),
+      );
+      expect(result).toHaveLength(3);
+    });
+
     it('should validate transactions using filter function', () => {
       const format = createThymianFormatWithTransaction(
         createHttpRequest({ method: 'get', path: '/users' }),

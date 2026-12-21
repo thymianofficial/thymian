@@ -3,6 +3,7 @@ import { AssertionError } from 'node:assert';
 import { map, type MonoTypeOperatorFunction } from 'rxjs';
 
 import {
+  errorTestCase,
   type HttpTestCase,
   type HttpTestCaseStep,
   type HttpTestCaseStepTransaction,
@@ -55,9 +56,11 @@ export function expectForTransactions<Steps extends HttpTestCaseStep[]>(
           });
 
           return ctx.fail(current, e.message);
-        } else {
-          throw e;
         }
+
+        // Anything else is a defect in the rule, not a verdict on the API: it
+        // ends this case as errored, and the rule's other cases still run.
+        return errorTestCase(ctx, current, e);
       }
     }
 

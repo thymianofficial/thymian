@@ -4,11 +4,19 @@ import { join } from 'node:path';
 
 import type { Command } from '@oclif/core';
 import type { CommandError } from '@oclif/core/interfaces';
+import {
+  erroredStatus,
+  type ExecutionStatus,
+  type Report,
+} from '@thymian/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { ERROR_RECORD_VERSION, ErrorCache } from '../src/error-cache.js';
 import { REDACTED } from '../src/redact-argv.js';
-import { writeErrorRecord } from '../src/write-error-record.js';
+import {
+  errorOfFirstErroredExecution,
+  writeErrorRecord,
+} from '../src/write-error-record.js';
 
 const SECRET = 'ghp_s3cr3tT0ken';
 
@@ -200,4 +208,88 @@ describe('writeErrorRecord', () => {
       expect(record).not.toHaveProperty('cause');
     },
   );
+  describe('the first errored execution of a report (ADR-0034)', () => {
+    const reportWith = (
+      ...statuses: Array<Report['runs'][number]['executions']>
+    ): Report => ({
+      reportId: 'report-1',
+      createdAt: new Date().toISOString(),
+      runs: statuses.map((executions, index) => ({
+        runId: `run-${index}`,
+        tool: { name: 'tool' },
+        runType: 'analyze',
+        runAt: new Date().toISOString(),
+        executions,
+      })) as Report['runs'],
+    });
+
+    const executionWith = (status: ExecutionStatus) => ({
+      kind: 'analyze' as const,
+      ruleId: 'rule/broken',
+      status,
+      location: { type: 'custom' as const, value: 'GET /videos' },
+      findings: [],
+    });
+
+    it('is written to the error record, stack and all, redacted', async () => {
+      process.argv = [
+        '/usr/bin/node',
+        '/usr/local/bin/thymian',
+        'analyze',
+        '--token',
+        SECRET,
+      ];
+      const broken = new RangeError(`bytes=0- is out of range for ${SECRET}`);
+      const report = reportWith(
+        [executionWith({ kind: 'passed' })],
+        [
+          executionWith(erroredStatus(broken)),
+          executionWith(erroredStatus(new TypeError('second'))),
+        ],
+      );
+
+      const error = errorOfFirstErroredExecution(report);
+      expect(error).toBe(broken);
+
+      await writeErrorRecord(
+        command('analyze'),
+        error as CommandError,
+        undefined,
+        new ErrorCache(dir),
+      );
+
+      const raw = await readFile(join(dir, 'last_error.json'), 'utf-8');
+      expect(raw).not.toContain(SECRET);
+      const record = JSON.parse(raw);
+      expect(record.name).toBe('RangeError');
+      expect(record.message).toBe(`bytes=0- is out of range for ${REDACTED}`);
+      expect(record.stack).toContain('write-error-record.test');
+    });
+
+    it('is rebuilt from its name and message when read from a report file', () => {
+      const error = errorOfFirstErroredExecution(
+        reportWith([
+          executionWith({
+            kind: 'errored',
+            name: 'RangeError',
+            message: 'bytes=0- is out of range',
+          }),
+        ]),
+      );
+
+      expect(error).toMatchObject({
+        name: 'RangeError',
+        message: 'bytes=0- is out of range',
+      });
+      expect(error?.stack).toBeUndefined();
+    });
+
+    it('is absent when no rule broke', () => {
+      expect(
+        errorOfFirstErroredExecution(
+          reportWith([executionWith({ kind: 'passed' })]),
+        ),
+      ).toBeUndefined();
+    });
+  });
 });

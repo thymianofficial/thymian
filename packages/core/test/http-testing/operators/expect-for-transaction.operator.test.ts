@@ -35,7 +35,7 @@ function makeItem(steps: HttpTestCaseStep[]): PipelineItem<HttpTestCase> {
   } as unknown as HttpTestCase;
 
   const ctx = {
-    logger: { warn: vi.fn() },
+    logger: { warn: vi.fn(), debug: vi.fn() },
     fail: (failed: HttpTestCase) => {
       (failed as { status: string }).status = 'failed';
       return { current: failed, ctx };
@@ -98,6 +98,28 @@ describe('expectForTransactions operator', () => {
       type: 'assertion-failure',
       location: { stepIdx: 0, transactionIdx: 1 },
     });
+  });
+
+  it('ends the case as errored on a throw that is no assertion, instead of rethrowing', async () => {
+    const item = makeItem([step(transaction('tx-0'), transaction('tx-1'))]);
+    const fn = vi.fn(() => {
+      throw new TypeError('header is undefined');
+    });
+
+    const result = await lastValueFrom(
+      of(item).pipe(expectForTransactions(fn)),
+    );
+
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(result.current.status).toBe('failed');
+    expect(result.current.results).toEqual([
+      expect.objectContaining({
+        type: 'execution-error',
+        error: 'TypeError',
+        message: 'header is undefined',
+        cause: expect.any(TypeError),
+      }),
+    ]);
   });
 
   it('does not tag or fail when every transaction passes', async () => {

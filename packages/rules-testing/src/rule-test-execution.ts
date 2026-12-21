@@ -1,4 +1,6 @@
 import {
+  errorOfExecution,
+  type Execution,
   executionsFromRunRulesResult,
   type ExecutionStatus,
   type FindingRecord,
@@ -8,6 +10,7 @@ import {
   type RuleSeverity,
   type RuleViolationLocation,
   type RunRulesResult,
+  ThymianBaseError,
   type ThymianFormat,
   type ThymianHttpTransaction,
   thymianHttpTransactionToString,
@@ -183,6 +186,8 @@ export function reportedExecutions(
       ? executionsFromRunRulesResult(result, [rule], format, 'lint')
       : executionsFromRunRulesResult(result, [rule], format, 'analyze');
 
+  rejectBrokenRule(executions, rule, runType);
+
   return executions.flatMap(({ status, findings }, index) => {
     // The report builder emits one execution per entry, in entry order.
     // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
@@ -238,3 +243,40 @@ export function withEngineLabel(
 
   return heading === '' ? location : { ...location, label: heading };
 }
+
+/**
+ * Rejects when the engine reported the rule `errored`: for a rule author, a
+ * rule that broke is a bug in the code under test, so a rule test fails on it
+ * rather than listing it (ADR-0034).
+ *
+ * `failFast` already rejects for what the rule runner sees. This catches what
+ * it cannot: a test case the tester reports `errored` from inside its
+ * pipeline, and a location found to name nothing while the report is built.
+ */
+export function rejectBrokenRule(
+  executions: readonly Execution[],
+  rule: Rule,
+  runType: 'lint' | 'analyze' | 'test',
+): void {
+  const broken = executions.find(
+    (execution) => execution.status.kind === 'errored',
+  );
+
+  if (broken === undefined || broken.status.kind !== 'errored') {
+    return;
+  }
+
+  throw new ThymianBaseError(
+    `Error running rule ${rule.meta.name}: ${broken.status.name}: ${broken.status.message}`,
+    {
+      name: ERROR_NAMES[runType],
+      cause: errorOfExecution(broken),
+    },
+  );
+}
+
+const ERROR_NAMES = {
+  lint: 'StaticLinterError',
+  analyze: 'AnalyzeLinterError',
+  test: 'TestLinterError',
+} as const;

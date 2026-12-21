@@ -28,9 +28,16 @@ export type AssertionFailure = {
   transaction?: ThymianHttpTransaction;
 };
 
+/**
+ * The rule or the framework broke while running a test case: a defect, never
+ * a violation. The case is reported `errored` (ADR-0034).
+ */
 export type ExecutionError = {
   type: 'execution-error';
+  /** The name of the error, e.g. `TypeError`. */
   error: string;
+  /** The error itself, stack and all, for the error record. */
+  cause?: Error;
 };
 
 export type Timeout = {

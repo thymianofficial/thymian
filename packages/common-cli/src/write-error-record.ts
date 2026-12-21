@@ -1,5 +1,11 @@
 import type { Command } from '@oclif/core';
 import type { CommandError } from '@oclif/core/interfaces';
+import {
+  errorFromNameAndMessage,
+  errorOfExecution,
+  type Report,
+  walkExecutions,
+} from '@thymian/core';
 
 import {
   type CachedError,
@@ -108,4 +114,30 @@ function scrubCause(
   } catch {
     return undefined;
   }
+}
+
+/**
+ * The error of the first `errored` execution of a report, for the error
+ * record: a rule that broke no longer escapes the command, so this is what
+ * `thymian feedback` files (ADR-0034). It is the error the rule broke with,
+ * stack and all, when the report was made in this process, and one with only
+ * its name and message otherwise. `undefined` when no rule broke.
+ */
+export function errorOfFirstErroredExecution(
+  report: Report,
+): Error | undefined {
+  for (const run of report.runs) {
+    for (const execution of walkExecutions(run.executions)) {
+      if (execution.status.kind !== 'errored') {
+        continue;
+      }
+
+      return (
+        errorOfExecution(execution) ??
+        errorFromNameAndMessage(execution.status.name, execution.status.message)
+      );
+    }
+  }
+
+  return undefined;
 }

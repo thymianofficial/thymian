@@ -2,10 +2,14 @@ import { Socket } from 'node:net';
 
 import {
   and,
+  expectForTransactions,
+  generateRequests,
   type HttpRequest,
   type HttpResponse,
   httpRule,
+  mapToTestCase,
   responseHeader,
+  runRequests,
   statusCode,
   statusCodeRange,
 } from '@thymian/core';
@@ -560,6 +564,38 @@ describe('createRuleTester(rule).runTest(format)', () => {
           findings: [],
         },
       ]);
+    });
+  });
+});
+
+describe('runTest with a rule that breaks (ADR-0034)', () => {
+  it('rejects for a check that throws something other than an assertion, rather than listing it errored', async () => {
+    const rule = httpRule('test/breaks')
+      .severity('error')
+      .type('test')
+      .rule((ctx) =>
+        ctx.httpTest((transactions) =>
+          transactions.pipe(
+            mapToTestCase(),
+            generateRequests(),
+            runRequests({ checkStatusCode: false }),
+            expectForTransactions(() => {
+              throw new TypeError('the check is broken');
+            }),
+          ),
+        ),
+      )
+      .done();
+    const format = createThymianFormat();
+    addTransaction(
+      format,
+      createGetRequest({ path: '/launches' }),
+      createOkResponse(),
+    );
+
+    await expect(createRuleTester(rule).runTest(format)).rejects.toMatchObject({
+      name: 'TestLinterError',
+      message: expect.stringContaining('TypeError: the check is broken'),
     });
   });
 });

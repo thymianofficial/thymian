@@ -4,6 +4,7 @@ import {
   and,
   createHttpTestContext,
   expect as expectCase,
+  expectForTransactions,
   generateRequests,
   type HttpRequestTemplate,
   type HttpResponse,
@@ -24,6 +25,7 @@ import {
   type RuleViolationLocation,
   runRequests,
   runRules,
+  singleStepForTransaction,
   singleTestCase,
   statusCode,
   type TestCaseExecution,
@@ -1263,8 +1265,8 @@ describe('createRuns: a rule that applies to nothing (ADR-0030)', () => {
 
 /**
  * A test case the pipeline failed is a violation only when an assertion
- * failed: a hook's fail verdict records one, a defect in the rule does not and
- * stays skipped (ADR-0031).
+ * failed: a hook's fail verdict records one (ADR-0031). A defect in the rule
+ * records none, and is errored (ADR-0034).
  */
 describe("createRuns: a hook's fail verdict and a rule defect", () => {
   const sendingGetRule = httpRule('test/sending')
@@ -1367,7 +1369,7 @@ describe("createRuns: a hook's fail verdict and a rule defect", () => {
     ]);
   });
 
-  it('reports a .transactions() callback that throws a TypeError as skipped with its reason', async () => {
+  it('reports a .transactions() callback that throws a TypeError as errored, with its name and message', async () => {
     const executions = await executionsOf(
       httpRule('test/defect')
         .severity('error')
@@ -1387,7 +1389,179 @@ describe("createRuns: a hook's fail verdict and a rule defect", () => {
     );
 
     expect(executions.map(({ status }) => status)).toEqual([
-      { kind: 'skipped', reason: 'cannot read properties of undefined' },
+      {
+        kind: 'errored',
+        name: 'TypeError',
+        message: 'cannot read properties of undefined',
+      },
+    ]);
+  });
+
+  it('keeps a .transactions() callback whose assertion fails off errored', async () => {
+    const executions = await executionsOf(
+      httpRule('test/assertion')
+        .severity('error')
+        .type('test')
+        .rule(async (ctx) =>
+          ctx.httpTest(
+            singleTestCase()
+              .forTransactionsWith(method('GET'))
+              .run({ checkStatusCode: false })
+              .transactions(() => {
+                assert.fail('the body should name the user');
+              })
+              .done(),
+          ),
+        )
+        .done(),
+    );
+
+    expect(executions.map(({ status }) => status.kind)).not.toContain(
+      'errored',
+    );
+  });
+
+  it('reports a step singleStepForTransaction cannot resolve as errored', async () => {
+    const executions = await executionsOf(
+      httpRule('test/unresolvable')
+        .severity('error')
+        .type('test')
+        .rule(async (ctx) =>
+          ctx.httpTest((transactions) =>
+            transactions.pipe(
+              mapToTestCase(),
+              generateRequests(),
+              runRequests({ checkStatusCode: false }),
+              singleStepForTransaction(
+                () => 'no-such-transaction',
+                (step) => step,
+              ),
+            ),
+          ),
+        )
+        .done(),
+    );
+
+    expect(executions.map(({ status }) => status)).toEqual([
+      {
+        kind: 'errored',
+        name: 'UnresolvableTransactionError',
+        message: 'Invalid HTTP transaction ID "no-such-transaction".',
+      },
+    ]);
+  });
+});
+
+/**
+ * A rule that breaks is reported `errored`, never `skipped` or `failed`, and
+ * only what it broke on is lost (ADR-0034).
+ */
+describe('createRuns: a rule that breaks', () => {
+  const format = () =>
+    createThymianFormatWithTransactions([
+      [
+        createHttpRequest({ method: 'GET', path: '/users' }),
+        createHttpResponse({ statusCode: 200 }),
+      ],
+      [
+        createHttpRequest({ method: 'GET', path: '/orders' }),
+        createHttpResponse({ statusCode: 200 }),
+      ],
+    ]);
+
+  async function executionsOf(rule: Rule): Promise<TestCaseExecution[]> {
+    return await runTestRule(rule, format(), {
+      origin: 'https://api.example.com',
+      authorize: false,
+      runRequest: async () => ({
+        statusCode: 200,
+        headers: {},
+        trailers: {},
+        duration: 0,
+      }),
+    });
+  }
+
+  it('reports a case whose expectForTransactions throws something other than an assertion errored, and still runs the other cases', async () => {
+    const executions = await executionsOf(
+      httpRule('test/breaks-on-orders')
+        .severity('error')
+        .type('test')
+        .rule(async (ctx) =>
+          ctx.httpTest((transactions) =>
+            transactions.pipe(
+              mapToTestCase(),
+              generateRequests(),
+              runRequests({ checkStatusCode: false }),
+              expectForTransactions((transaction) => {
+                if (transaction.source?.thymianReq.path === '/orders') {
+                  throw new RangeError('bytes=0- is out of range');
+                }
+              }),
+            ),
+          ),
+        )
+        .done(),
+    );
+
+    expect(
+      executions.map(({ name, status }) => ({ name, kind: status.kind })),
+    ).toEqual([
+      { name: expect.stringContaining('/users'), kind: 'passed' },
+      { name: expect.stringContaining('/orders'), kind: 'errored' },
+    ]);
+    expect(executions[1]?.status).toEqual({
+      kind: 'errored',
+      name: 'RangeError',
+      message: 'bytes=0- is out of range',
+    });
+  });
+
+  it('reports a rule that throws outside any case errored once, outside any transaction, and not also not applicable', async () => {
+    const executions = await executionsOf(
+      httpRule('test/throws')
+        .severity('error')
+        .type('test')
+        .rule(() => {
+          throw new TypeError('rule code is broken');
+        })
+        .done(),
+    );
+
+    expect(executions).toEqual([
+      expect.objectContaining({
+        name: 'outside any transaction',
+        ruleId: 'test/throws',
+        status: {
+          kind: 'errored',
+          name: 'TypeError',
+          message: 'rule code is broken',
+        },
+      }),
+    ]);
+  });
+
+  it('still reports the cases a rule ran before it threw', async () => {
+    const executions = await executionsOf(
+      httpRule('test/throws-after-running')
+        .severity('error')
+        .type('test')
+        .rule(async (ctx) => {
+          await ctx.httpTest(
+            singleTestCase()
+              .forTransactionsWith(method('GET'))
+              .run({ checkStatusCode: false })
+              .done(),
+          );
+          throw new TypeError('broke after the cases ran');
+        })
+        .done(),
+    );
+
+    expect(executions.map(({ status }) => status.kind)).toEqual([
+      'passed',
+      'passed',
+      'errored',
     ]);
   });
 });

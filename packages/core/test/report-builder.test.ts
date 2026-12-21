@@ -277,6 +277,72 @@ describe('report builders', () => {
         reason: 'Example summary',
       });
     });
+
+    it('reports a result a rule broke on errored, at its location', () => {
+      const executions = executionsFromRunRulesResult(
+        {
+          'rfc9110/example': {
+            diagnostics: undefined,
+            ruleFnResult: [
+              {
+                location: 'GET /users → 200',
+                findings: [],
+                error: new TypeError('x is undefined'),
+              },
+            ],
+          },
+        },
+        [rule],
+        format,
+      );
+
+      expect(executions).toEqual([
+        {
+          kind: 'lint',
+          ruleId: 'rfc9110/example',
+          location: { type: 'custom', value: 'GET /users → 200' },
+          status: {
+            kind: 'errored',
+            name: 'TypeError',
+            message: 'x is undefined',
+          },
+          findings: [],
+        },
+      ]);
+    });
+
+    it('reports a result at a location that names nothing in the format errored, outside any transaction', () => {
+      const executions = executionsFromRunRulesResult(
+        {
+          'rfc9110/example': {
+            diagnostics: undefined,
+            ruleFnResult: [
+              {
+                location: { elementType: 'edge', elementId: 'no-such-edge' },
+                violation: {},
+                findings: [],
+              },
+              { location: 'custom/loc', findings: [] },
+            ],
+          },
+        },
+        [rule],
+        format,
+      );
+
+      expect(executions).toEqual([
+        expect.objectContaining({
+          location: { type: 'custom', value: 'outside any transaction' },
+          status: {
+            kind: 'errored',
+            name: 'InvalidRuleViolationLocationError',
+            message:
+              'Invalid rule violation location for rule rfc9110/example.',
+          },
+        }),
+        expect.objectContaining({ status: { kind: 'passed' } }),
+      ]);
+    });
   });
 
   describe('rulesToRuleDescriptors', () => {

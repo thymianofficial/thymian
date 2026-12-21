@@ -2,7 +2,8 @@ import type { Command } from '@oclif/core';
 import { ux } from '@oclif/core';
 import type { Execution, Report, SortReportsBy } from '@thymian/core';
 
-import { renderReport } from './render/cli-report.js';
+import { brokenRulesGuidance, renderReport } from './render/cli-report.js';
+import { errorOfFirstErroredExecution } from './write-error-record.js';
 
 export const HIGH_COUNT_THRESHOLD = 20;
 
@@ -40,10 +41,11 @@ export function classifyReport(
   options: ReportClassificationOptions = {},
 ): CliReportClassification {
   const executions = collectExecutions(report);
-  // Technical "couldn't run" now maps to a `failed` status (there is no distinct
-  // tool-error signal in the model), so by default nothing is a tool error;
-  // callers may still opt in via a custom predicate.
-  const isToolError = options.isToolError ?? (() => false);
+  // A rule that broke makes its execution `errored`: Thymian could not finish
+  // judging, which outranks any finding (ADR-0015, amended by ADR-0034).
+  const isToolError =
+    options.isToolError ??
+    ((execution: Execution) => execution.status.kind === 'errored');
   const isFinding =
     options.isFinding ??
     ((execution: Execution) => execution.status.kind === 'failed');
@@ -64,6 +66,11 @@ function emitGuidance(
   report: Report,
   classification: CliReportClassification,
 ): void {
+  const brokenRules = brokenRulesGuidance(report);
+  if (brokenRules !== undefined) {
+    command.guidance(brokenRules);
+  }
+
   if (classification !== 'findings') {
     return;
   }
@@ -79,8 +86,18 @@ function emitGuidance(
   }
 }
 
+/**
+ * Renders the report, then exits with the code its executions call for. The
+ * report is always rendered first, so a run that exits `2` because a rule
+ * broke still leaves it (ADR-0034). The error of the first rule that broke is
+ * handed to `recordBrokenRule`, so the command can write it to the error
+ * record that `thymian feedback` files.
+ */
 export function handleWorkflowOutcome(
-  command: Pick<Command, 'exit'> & { guidance(message: string): void },
+  command: Pick<Command, 'exit'> & {
+    guidance(message: string): void;
+    recordBrokenRule?(error: Error): void;
+  },
   report: Report,
   options: ReportClassificationOptions = {},
   renderOptions: { sortReportsBy?: SortReportsBy } = {},
@@ -90,6 +107,11 @@ export function handleWorkflowOutcome(
   const classification = classifyReport(report, options);
 
   emitGuidance(command, report, classification);
+
+  const brokenRule = errorOfFirstErroredExecution(report);
+  if (brokenRule !== undefined) {
+    command.recordBrokenRule?.(brokenRule);
+  }
 
   const exitCode = classificationToExitCode(classification);
 

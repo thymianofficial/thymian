@@ -23,9 +23,10 @@ export type SortReportsBy = (typeof SORT_REPORTS_BY_VALUES)[number];
 export const UNNAMED_CHECK_LABEL = 'unnamed check';
 
 /**
- * Group key for an execution under `severity` grouping. Skipped and
- * not-applicable executions have no severity, so each gets a dedicated bucket
- * (`skipped`, `notApplicable`) rather than being mislabelled as errors.
+ * Group key for an execution under `severity` grouping. Skipped,
+ * not-applicable and errored executions have no severity, so each gets a
+ * dedicated bucket (`skipped`, `notApplicable`, `errored`) rather than being
+ * mislabelled as errors.
  */
 export function severityGroupKey(
   execution: Execution,
@@ -61,11 +62,12 @@ export function resolveGroupSeverity(
 
 /**
  * Orders `severity` group keys by `SEVERITY_GROUP_ORDER` (error→warn→hint→info),
- * then the `skipped` and `notApplicable` buckets, then any other key.
+ * then the `errored`, `skipped` and `notApplicable` buckets, then any other key.
  */
 export function compareSeverityGroupKeys(a: string, b: string): number {
   const order: readonly string[] = [
     ...SEVERITY_GROUP_ORDER,
+    'errored',
     'skipped',
     'notApplicable',
   ];
@@ -102,8 +104,8 @@ export function isListedExecution(execution: Execution): boolean {
 /** Statuses that carry no severity, so they get a bucket of their own and no severity colour. */
 export function isStatusWithoutSeverity(
   kind: string,
-): kind is 'skipped' | 'notApplicable' {
-  return kind === 'skipped' || kind === 'notApplicable';
+): kind is 'skipped' | 'notApplicable' | 'errored' {
+  return kind === 'skipped' || kind === 'notApplicable' || kind === 'errored';
 }
 
 /**

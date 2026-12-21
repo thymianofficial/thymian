@@ -62,6 +62,9 @@ false`): there is no distinct "the tool itself couldn't run" signal in the
   execution today", which was never true of `Test`. There, a technical failure surfaces as a
   `skipped` execution, or ends the rule when it throws. A hook's fail verdict is a `failed`
   execution ([ADR-0031](0031-a-hook-fail-verdict-is-a-violation-in-test.md))._
+  _Amended 2026-12-21: `isToolError` now defaults to `execution.status.kind === 'errored'`, so a
+  rule that broke makes the run exit `2`, ahead of any finding
+  ([ADR-0034](0034-a-rule-that-breaks-is-reported-errored-and-the-run-goes-on.md))._
   Callers may still opt in to a custom `isToolError`/`isFinding` predicate via
   `ReportClassificationOptions` (e.g. to restore severity-gating for a
   specific workflow) — the default is what's being decided here, not the only
@@ -100,6 +103,7 @@ false`): there is no distinct "the tool itself couldn't run" signal in the
 
 - `tool-error` (exit `2`) is unreachable through the default predicates today;
   it exists as an extension point for callers, not a currently-firing path.
+  _Amended 2026-12-21: an `errored` execution now reaches it (ADR-0034)._
 
 ## Related
 
@@ -121,3 +125,4 @@ false`): there is no distinct "the tool itself couldn't run" signal in the
 | 2026-07-07 | Accepted | Document severity-independent exit-code classification (Story 5, #334)          |
 | 2026-11-24 | Amended  | Note: ADR-0030 adds the notApplicable status kind; the v4 list stays as written |
 | 2026-11-27 | Amended  | Correct the technical-failure claim; hook fail verdicts are failed (ADR-0031)   |
+| 2026-12-21 | Amended  | `isToolError` defaults to the `errored` status kind (ADR-0034)                  |

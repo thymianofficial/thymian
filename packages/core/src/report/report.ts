@@ -116,7 +116,7 @@ export interface Invocation {
  * Common shape shared by all report findings.
  *
  * Findings represent *detail* collected during an execution. Rule/test outcomes
- * ("violation"/"passed"/"skipped"/"notApplicable") are no longer findings — they live on the
+ * ("violation"/"passed"/"skipped"/"notApplicable"/"errored") are no longer findings — they live on the
  * owning {@link Execution}'s {@link ExecutionStatus}. Findings therefore carry
  * neither a `severity` (a violation's severity is derived from its execution's
  * `ruleId`/`status`) nor a `ruleId` (a finding inherits its execution's rule).
@@ -233,8 +233,10 @@ export type Location =
  * separate from severity (which, per SARIF, only applies to `failed`). `failed`
  * ≡ a rule violation; `skipped` ≡ an execution that had something to judge but
  * did not run (e.g. its rule opted out); `notApplicable` ≡ the rule's
- * applicability accepted nothing the context observed (ADR-0030). Only `failed`
- * fails a run (ADR-0015).
+ * applicability accepted nothing the context observed (ADR-0030); `errored` ≡
+ * the rule broke while judging, so the fault lies with the rule, not the API
+ * (ADR-0034). `failed` makes a run report findings, and `errored` makes it
+ * exit as one Thymian could not finish judging (ADR-0015).
  */
 export type ExecutionStatus =
   | {
@@ -264,6 +266,13 @@ export type ExecutionStatus =
       kind: 'notApplicable';
       /** Why the rule's applicability accepted nothing. */
       reason?: string;
+    }
+  | {
+      kind: 'errored';
+      /** The name of the error the rule broke with, e.g. `TypeError`. */
+      name: string;
+      /** The error's message. The stack trace is never part of a report. */
+      message: string;
     };
 
 /**

@@ -205,6 +205,7 @@ export abstract class BaseCliRunCommand<
   protected thymian!: Thymian;
   protected feedback?: Feedback;
   protected errorCache?: ErrorCache;
+  private brokenRule?: Error;
 
   /**
    * Whether guidance output is enabled for this command run.
@@ -362,8 +363,21 @@ export abstract class BaseCliRunCommand<
     await this.feedback?.run();
   }
 
+  /**
+   * Keeps the error of a rule that broke during the run, so the error record
+   * holds it rather than the exit the run ends with (ADR-0034).
+   */
+  public recordBrokenRule(error: Error): void {
+    this.brokenRule = error;
+  }
+
   protected override async catch(err: CommandError): Promise<void> {
-    await writeErrorRecord(this, err, this.feedback, this.errorCache);
+    await writeErrorRecord(
+      this,
+      this.brokenRule ?? err,
+      this.feedback,
+      this.errorCache,
+    );
 
     if (err instanceof ThymianBaseError) {
       const cliError = new CLIError(err.message, {

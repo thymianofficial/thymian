@@ -35,6 +35,7 @@ import {
   executionsElsewhere,
   executionsOn,
   listExecutions,
+  rejectBrokenRule,
   reportedExecutions,
   type RuleTestExecution,
   withEngineLabel,
@@ -91,13 +92,21 @@ export async function runTest(
     createContext: (rule) => new HttpTestApiContext(rule.meta.name, context),
   };
 
-  const result = await runRules(logger, [rule], format, rulesConfig, adapter);
+  // A rule that breaks is the bug under test: it rejects (ADR-0034).
+  const result = await runRules(logger, [rule], format, rulesConfig, adapter, {
+    failFast: true,
+  });
   const [run] = createRuns(
     '@thymian/rules-testing',
     result,
     [rule],
     format,
     logger,
+  );
+  rejectBrokenRule(
+    run?.runType === 'test' ? (run.executions ?? []) : [],
+    rule,
+    'test',
   );
 
   // An execution the tester could tie to no request it sent carries only the

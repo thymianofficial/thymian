@@ -20,6 +20,8 @@ import type { ExecutableRuleType } from './rule-execution-invariant.js';
 import type { RuleSeverity } from './rule-severity.js';
 import { isRuleSeverityLevel } from './rule-severity.js';
 import {
+  ERRORED_EXECUTION_NAME,
+  erroredRuleFnResult,
   type EvaluatedRuleViolation,
   isGroupLocationMadeByContext,
   isRuleViolationGroupLocation,
@@ -223,6 +225,39 @@ export function runRulesResultToViolations<TDiagnostics>(
   return violations;
 }
 
+export type RunRulesOptions = {
+  /**
+   * End the run on the first rule that breaks, by rejecting with the
+   * adapter's `errorName`, instead of reporting it `errored` and going on
+   * (ADR-0034). For a caller to whom a broken rule is the bug under test,
+   * such as `@thymian/rules-testing`. Defaults to `false`.
+   */
+  failFast?: boolean;
+};
+
+// What the context of a rule that broke recorded before it broke, if it can
+// still say. Asking must not break the run in turn.
+function diagnosticsOf<TDiagnostics>(
+  context: RuleExecutionDiagnosticsProvider<TDiagnostics> | undefined,
+): TDiagnostics | undefined {
+  try {
+    return context?.getRuleExecutionDiagnostics();
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Runs every rule that runs in the adapter's mode, in order.
+ *
+ * A rule that breaks does not end the run (ADR-0034): whatever it throws —
+ * from its function, its context's creation, or a location it may not make —
+ * becomes one result carrying the error, at {@link ERRORED_EXECUTION_NAME},
+ * and the next rule runs. The validation contexts catch what breaks while
+ * judging one transaction themselves, at that transaction. Only duplicate rule
+ * names end the run, before any rule runs. With `failFast`, the first error,
+ * thrown or recorded by a context, rejects the run instead.
+ */
 export async function runRules<
   Context extends RuleExecutionDiagnosticsProvider<TDiagnostics>,
   TDiagnostics = unknown,
@@ -232,6 +267,7 @@ export async function runRules<
   format: ThymianFormat,
   rulesConfig: RulesConfiguration,
   adapter: RuleRunnerAdapter<Context, TDiagnostics>,
+  { failFast = false }: RunRulesOptions = {},
 ): Promise<RunRulesResult<TDiagnostics>> {
   const duplicateRuleNames = findDuplicates(rules.map((r) => r.meta.name));
 
@@ -255,6 +291,8 @@ export async function runRules<
       ? {}
       : (rulesConfig[rule.meta.name] as SingleRuleConfiguration | undefined);
 
+    let context: Context | undefined;
+
     try {
       const ruleFn = adapter.getRuleFn(rule);
 
@@ -262,7 +300,7 @@ export async function runRules<
         continue;
       }
 
-      const context = adapter.createContext(rule, options);
+      context = adapter.createContext(rule, options);
 
       const ruleFnResult = await ruleFn(
         context,
@@ -290,27 +328,36 @@ export async function runRules<
         }
       }
 
+      if (failFast) {
+        const recorded = ruleFnResult.find(({ error }) => error !== undefined);
+        if (recorded?.error) {
+          throw recorded.error;
+        }
+      }
+
       const diagnostics = context.getRuleExecutionDiagnostics();
 
       result[rule.meta.name] = { diagnostics, ruleFnResult };
     } catch (e) {
-      if (e instanceof ThymianBaseError) {
+      if (failFast) {
         throw new ThymianBaseError(
-          `Error running rule ${rule.meta.name}: ${e.message}`,
-          {
-            name: adapter.errorName,
-            cause: e,
-          },
-        );
-      } else {
-        throw new ThymianBaseError(
-          `Error running rule ${rule.meta.name}: ${e}`,
+          `Error running rule ${rule.meta.name}: ${e instanceof ThymianBaseError ? e.message : e}`,
           {
             name: adapter.errorName,
             cause: e,
           },
         );
       }
+
+      const errored = erroredRuleFnResult(ERRORED_EXECUTION_NAME, e);
+      logger.debug(
+        `Rule ${rule.meta.name} broke: ${errored.error?.stack ?? errored.error?.message}`,
+      );
+
+      result[rule.meta.name] = {
+        diagnostics: diagnosticsOf(context),
+        ruleFnResult: [errored],
+      };
     }
   }
 

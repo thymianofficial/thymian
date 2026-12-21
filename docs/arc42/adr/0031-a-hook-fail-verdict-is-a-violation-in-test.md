@@ -49,6 +49,9 @@ the framework stays `skipped`, with its reason.
 - **A defect is not a violation.** Calling a bug in a rule `failed` would blame the API for it,
   and throwing would end the rule and hide its other test cases, which ADR-0024 rejected. It
   stays `skipped` until the report model has a status for "the tool broke".
+  _Amended 2026-12-21: that status now exists. A defect in the rule or the framework is
+  `errored` on its own test case, and `expectForTransaction` no longer rethrows
+  ([ADR-0034](0034-a-rule-that-breaks-is-reported-errored-and-the-run-goes-on.md))._
 
 ### Considered Options
 
@@ -86,6 +89,7 @@ the framework stays `skipped`, with its reason.
   `failed` and does not print a detail that repeats the case's reason, but an `authorize`
   hook's `fail` now reaches it at all.
 - A defect stays `skipped`. The report tells it apart from a deliberate skip only by its reason.
+  _Amended 2026-12-21: superseded by ADR-0034; a defect is `errored`._
 
 ## Related
 
@@ -103,6 +107,7 @@ the framework stays `skipped`, with its reason.
 
 ## Status History
 
-| Date       | Status   | Notes                       |
-| ---------- | -------- | --------------------------- |
-| 2026-11-27 | Accepted | Initial draft (ticket #781) |
+| Date       | Status   | Notes                                                 |
+| ---------- | -------- | ----------------------------------------------------- |
+| 2026-11-27 | Accepted | Initial draft (ticket #781)                           |
+| 2026-12-21 | Amended  | Defects are `errored`, no longer `skipped` (ADR-0034) |

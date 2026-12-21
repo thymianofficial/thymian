@@ -10,6 +10,7 @@ import {
   createReport,
   createTestCaseExecution,
   createToolRun,
+  erroredStatus,
   loadThymianReports,
   ThymianBaseError,
 } from '../src/index.js';
@@ -97,6 +98,36 @@ describe('loadThymianReports', () => {
     expect(reports[0]?.runs[0]?.executions?.[0]?.status).toEqual({
       kind: 'notApplicable',
       reason: 'The input has no transaction this rule applies to.',
+    });
+  });
+
+  it('accepts a report whose executions are errored, with the error name and message (ADR-0034)', async () => {
+    const source = createReport([
+      createToolRun({
+        tool: { name: 'test-tool' },
+        runType: 'test',
+        executions: [
+          createTestCaseExecution({
+            name: 'GET /videos',
+            ruleId: 'example/rule',
+            status: erroredStatus(new RangeError('bytes=0- is out of range')),
+            steps: [],
+          }),
+        ],
+      }),
+    ]);
+    const reportFile = await writeReportFile('errored.json', source);
+
+    const reports = await loadThymianReports(
+      reportFile,
+      `thymian:${reportFile}`,
+      tmpDir,
+    );
+
+    expect(reports[0]?.runs[0]?.executions?.[0]?.status).toEqual({
+      kind: 'errored',
+      name: 'RangeError',
+      message: 'bytes=0- is out of range',
     });
   });
 

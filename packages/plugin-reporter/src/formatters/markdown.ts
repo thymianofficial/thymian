@@ -24,6 +24,7 @@ import {
   resolveGroupSeverity,
   SEVERITY_SYMBOLS,
   severityGroupKey,
+  statusReason,
   UNNAMED_CHECK_LABEL,
   walkExecutions,
 } from '@thymian/core';
@@ -38,6 +39,7 @@ import {
 import { resolveReportPath } from '../report-file-name.js';
 import {
   colorSpan,
+  erroredSymbol,
   errorSymbol,
   hintSymbol,
   infoSymbol,
@@ -331,7 +333,13 @@ function buildRollupLine(
 function countOutcomes(
   executions: Execution[] | undefined,
 ): Record<Execution['status']['kind'], number> {
-  const counts = { failed: 0, skipped: 0, notApplicable: 0, passed: 0 };
+  const counts = {
+    failed: 0,
+    skipped: 0,
+    notApplicable: 0,
+    errored: 0,
+    passed: 0,
+  };
 
   for (const execution of walkExecutions(executions)) {
     counts[execution.status.kind] += 1;
@@ -341,10 +349,14 @@ function countOutcomes(
 }
 
 function buildOverviewRow(run: ToolRun): string {
-  const { failed, skipped, notApplicable, passed } = countOutcomes(
+  const { failed, skipped, notApplicable, errored, passed } = countOutcomes(
     run.executions,
   );
-  const outcome = `${errorSymbol} ${failed} failed · ${skippedSymbol} ${skipped} skipped · ${notApplicableSymbol} ${notApplicable} not applicable · ${successSymbol} ${passed} passed`;
+  // Errored executions are only counted where a rule broke, so a run in which
+  // none did reads as it always has.
+  const erroredCount =
+    errored > 0 ? ` · ${erroredSymbol} ${errored} errored` : '';
+  const outcome = `${errorSymbol} ${failed} failed · ${skippedSymbol} ${skipped} skipped · ${notApplicableSymbol} ${notApplicable} not applicable${erroredCount} · ${successSymbol} ${passed} passed`;
   const duration =
     run.duration !== undefined ? `${(run.duration / 1000).toFixed(2)}s` : '';
 
@@ -445,10 +457,7 @@ function buildLintAnalyzeSection(
         rule?.description?.text ??
         '';
     } else if (isStatusWithoutSeverity(execution.status.kind)) {
-      message =
-        ('reason' in execution.status ? execution.status.reason : undefined) ??
-        rule?.summary?.text ??
-        '';
+      message = statusReason(execution.status) ?? rule?.summary?.text ?? '';
     } else {
       message = rule?.summary?.text ?? '';
     }
@@ -570,11 +579,7 @@ function renderTestCase(
         rule?.description?.text ??
         '')
       : isStatusWithoutSeverity(execution.status.kind)
-        ? (('reason' in execution.status
-            ? execution.status.reason
-            : undefined) ??
-          rule?.summary?.text ??
-          '')
+        ? (statusReason(execution.status) ?? rule?.summary?.text ?? '')
         : '';
 
   // The summary omits whatever the group heading already carries: the severity
@@ -858,7 +863,7 @@ export class MarkdownFormatter implements Formatter<MarkdownFormatterOptions> {
     );
     lines.push('');
     lines.push(
-      `<sub>${errorSymbol} error · ${warnSymbol} warning · ${hintSymbol} hint · ${infoSymbol} info · ${successSymbol} passed · ${skippedSymbol} skipped · ${notApplicableSymbol} not applicable</sub>`,
+      `<sub>${errorSymbol} error · ${warnSymbol} warning · ${hintSymbol} hint · ${infoSymbol} info · ${successSymbol} passed · ${skippedSymbol} skipped · ${notApplicableSymbol} not applicable · ${erroredSymbol} errored</sub>`,
     );
     lines.push('');
     lines.push('| Run | Type | Outcome | Duration |');
