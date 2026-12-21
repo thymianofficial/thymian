@@ -11,6 +11,7 @@
     "lint": "nx affected:lint",
     "prepare": "husky",
     "local-registry": "nx local-registry",
+    "transcripts:update": "THYMIAN_TRANSCRIPTS_UPDATE=1 nx transcripts e2e-tests --args=--update",
     "local-publish": "node ./scripts/release.ts --local --no-dry-run",
     "bootstrap-npm-packages": "node ./scripts/bootstrap-npm-packages.ts",
     "check:licenses": "node scripts/check-licenses.js",

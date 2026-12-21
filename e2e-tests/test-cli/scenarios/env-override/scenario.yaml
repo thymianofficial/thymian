@@ -1,0 +1,4 @@
+summary: A Scenario's env overrides the runner's THYMIAN_FEEDBACK=never
+command: feedback
+env:
+  THYMIAN_FEEDBACK: always

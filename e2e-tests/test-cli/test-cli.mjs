@@ -1,0 +1,58 @@
+#!/usr/bin/env node
+// A test-only CLI with controlled output, replayed by the Transcript runner's
+// own Scenarios. Every behaviour of the runner shows in what it prints and
+// writes here. Not shipped; not a thymian command.
+import { randomBytes } from 'node:crypto';
+import {
+  appendFileSync,
+  mkdirSync,
+  readFileSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+const [command] = process.argv.slice(2);
+
+switch (command) {
+  case 'files': {
+    const cwd = process.cwd();
+    const stdin = readFileSync(0);
+
+    console.log(
+      `stdin: ${stdin.length} bytes, TTY: ${Boolean(process.stdin.isTTY)}`,
+    );
+    console.log(`root: ${cwd}`);
+    console.log(`home: ${homedir()}`);
+    console.log('version: 0.0.0-PLACEHOLDER');
+    console.log(`feedback: ${process.env.THYMIAN_FEEDBACK}`);
+    process.stdout.write('a Windows line ending\r\n');
+    console.error('a line on stderr');
+
+    writeFileSync('created.txt', `written in ${cwd}\n`);
+    appendFileSync('changed.txt', 'appended by test-cli\n');
+    unlinkSync('deleted.txt');
+
+    const now = new Date();
+    const reportDir = join(
+      '.thymian',
+      'reports',
+      `${now.toISOString().replace(/[:.]/g, '-')}-${randomBytes(4).toString('hex')}`,
+    );
+    mkdirSync(reportDir, { recursive: true });
+    writeFileSync(
+      join(reportDir, 'report.md'),
+      `generated ${now.toISOString().slice(0, 16).replace('T', ' ')}\n`,
+    );
+
+    process.exitCode = 1;
+    break;
+  }
+  case 'feedback':
+    console.log(`feedback: ${process.env.THYMIAN_FEEDBACK}`);
+    break;
+  default:
+    console.error(`test-cli: unknown command '${command}'`);
+    process.exitCode = 2;
+}
