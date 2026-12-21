@@ -5,6 +5,7 @@ import {
   createTestCaseExecution,
   createTestStep,
   createToolRun,
+  erroredStatus,
   type ExecutionStatus,
   type FindingRecord,
   type HttpTestCase,
@@ -19,7 +20,7 @@ import {
   type Logger,
   NOT_APPLICABLE_EXECUTION_NAME,
   type ReportHttpTransaction,
-  resolveViolationLocation,
+  resolveLocationOrError,
   type Rule,
   ruleFindingToFindingRecord,
   type RuleFnResult,
@@ -228,6 +229,26 @@ interface TestCaseSignals {
    * pair sent in it: why (ADR-0030).
    */
   notApplicableReason?: string;
+  /** The error a result placed in this case carries: the rule broke (ADR-0034). */
+  error?: Error;
+}
+
+/**
+ * The error that ended a test case because the rule or the framework broke
+ * while running it (ADR-0034), or `undefined` when nothing broke.
+ */
+function errorOfTestCase(testCase: HttpTestCase): Error | undefined {
+  for (const result of testCase.results) {
+    if (result.type === 'execution-error') {
+      if (result.cause !== undefined) {
+        return result.cause;
+      }
+      const error = new Error(result.message);
+      error.name = result.error;
+      return error;
+    }
+  }
+  return undefined;
 }
 
 /**
@@ -236,10 +257,13 @@ interface TestCaseSignals {
  * - a rule violation ⇒ `failed` (the only path to `failed`). An assertion
  *   failure is one, and so is a hook's fail verdict, which core records as an
  *   assertion failure (ADR-0031);
+ * - otherwise a case the rule or the framework broke in ⇒ `errored`, with the
+ *   error's name and message (ADR-0034): a `.transactions()` callback or an
+ *   `expectForTransaction` that threw something other than an assertion, or a
+ *   step `singleStepForTransaction` could not resolve. It must not blame the
+ *   API under test;
  * - otherwise a `rule-skip` signal, a skipped case, or a case the pipeline
- *   failed without an assertion failure ⇒ `skipped`. The latter is a defect in
- *   the rule or the framework (e.g. a `.transactions()` callback that threw),
- *   which must not blame the API under test;
+ *   failed without an assertion failure ⇒ `skipped`;
  * - otherwise a case whose every pair the live re-check of `appliesTo`
  *   rejected ⇒ `notApplicable`, with the reason it recorded (ADR-0030);
  * - otherwise ⇒ `passed`.
@@ -262,6 +286,11 @@ function computeTestCaseStatus(
       ...(reason ? { reason } : {}),
       ...(durationMilliseconds !== undefined ? { durationMilliseconds } : {}),
     };
+  }
+
+  const error = signals.error ?? errorOfTestCase(testCase);
+  if (error !== undefined) {
+    return erroredStatus(error);
   }
 
   if (signals.hasRuleSkip) {
@@ -428,6 +457,9 @@ export function createRuns(
           };
           for (const { result } of casePlacements) {
             consumedResults.add(result);
+            if (result.error !== undefined) {
+              signals.error ??= result.error;
+            }
             if (result.violation !== undefined) {
               signals.hasViolation = true;
               if (signals.violationReason === undefined) {
@@ -508,11 +540,13 @@ export function createRuns(
         continue;
       }
 
-      const resolvedLocation = resolveViolationLocation(
+      const resolvedLocation = resolveLocationOrError(
         result.location,
         thymianFormat,
         ruleName,
       );
+      const error =
+        'error' in resolvedLocation ? resolvedLocation.error : result.error;
 
       const reasonParts: string[] = [];
       if (result.violation?.message) {
@@ -525,15 +559,22 @@ export function createRuns(
       }
       const reason = reasonParts.join('; ') || undefined;
 
-      // A violation ⇒ failed; anything else couldn't be placed/executed ⇒ skipped.
+      // A rule that broke ⇒ errored; a violation ⇒ failed; anything else
+      // couldn't be placed/executed ⇒ skipped.
       const status: ExecutionStatus =
-        result.violation !== undefined
-          ? { kind: 'failed', ...(reason ? { reason } : {}) }
-          : { kind: 'skipped', ...(reason ? { reason } : {}) };
+        error !== undefined
+          ? erroredStatus(error)
+          : result.violation !== undefined
+            ? { kind: 'failed', ...(reason ? { reason } : {}) }
+            : { kind: 'skipped', ...(reason ? { reason } : {}) };
 
-      logger.warn(
-        `${pluginName}: rule "${ruleName}" produced an unplaced result at ${resolvedLocation.heading}; emitting a ${status.kind} test case.`,
-      );
+      // A rule that broke outside any test case is expected here, not a
+      // result that lost its place.
+      if (status.kind !== 'errored') {
+        logger.warn(
+          `${pluginName}: rule "${ruleName}" produced an unplaced result at ${resolvedLocation.heading}; emitting a ${status.kind} test case.`,
+        );
+      }
 
       executions.push(
         createTestCaseExecution({

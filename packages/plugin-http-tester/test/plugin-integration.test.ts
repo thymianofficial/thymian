@@ -137,4 +137,53 @@ describe('plugin-http-tester integration', () => {
       ]);
     });
   });
+  describe('a rule that breaks (ADR-0034)', () => {
+    it('is reported errored next to the results of every other rule, and a rule that applies to nothing is not also not applicable', async () => {
+      const thymian = new Thymian();
+      await thymian.register(httpTesterPlugin, {}).ready();
+
+      const broken = httpRule('test/broken')
+        .severity('error')
+        .type('test')
+        .rule(() => {
+          throw new TypeError('rule code is broken');
+        })
+        .done();
+      const working = httpRule('test/working')
+        .severity('warn')
+        .type('test')
+        .rule(() => [
+          {
+            location: 'example',
+            violation: { message: 'violation' },
+            findings: [],
+          },
+        ])
+        .done();
+
+      try {
+        const [run] = await thymian.emitter.emitAction(
+          'core.test',
+          {
+            format: new ThymianFormat().export(),
+            rules: [broken, working],
+            rulesConfig: {},
+          },
+          { strategy: 'first' },
+        );
+
+        expect(
+          run?.executions?.map(({ ruleId, status }) => ({
+            ruleId,
+            kind: status.kind,
+          })),
+        ).toEqual([
+          { ruleId: 'test/broken', kind: 'errored' },
+          { ruleId: 'test/working', kind: 'failed' },
+        ]);
+      } finally {
+        await thymian.close();
+      }
+    });
+  });
 });
