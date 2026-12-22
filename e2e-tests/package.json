@@ -3,7 +3,9 @@
   "description": "End-to-end tests for the Thymian CLI and plugins",
   "type": "module",
   "devDependencies": {
+    "@homebridge/node-pty-prebuilt-multiarch": "^0.15.0",
     "@types/ws": "^8.18.1",
+    "@xterm/headless": "^6.0.0",
     "cli-testing-library": "^3.0.1",
     "fastify": "^5.12.5",
     "rxjs": "^7.8.2",

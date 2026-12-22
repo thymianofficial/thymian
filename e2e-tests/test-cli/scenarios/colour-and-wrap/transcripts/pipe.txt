@@ -1,0 +1,13 @@
+-- command --
+test-cli colour
+-- stdout --
+[red]red[/] [bright-green]bright green[/] [bold]bold[/] [dim]dim[/] [italic]italic[/] [underline]underline[/] [bold blue]bold blue[/] [fg:208]256[/] [fg:#ff8000]rgb[/] [bg:red]on red[/]
+a literal [[bracket] and [cyan][[cyan bracket][/]
+[magenta]magenta to the end[/]
+long: 0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789 end
+exactly 80 columns, then a line break: .........................................
+hard wrap, first line
+hard wrap, second line
+-- stderr --
+[yellow]a yellow line on stderr[/]
+-- exit: 0 --

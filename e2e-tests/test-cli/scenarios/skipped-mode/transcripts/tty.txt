@@ -1,0 +1,5 @@
+-- command --
+test-cli doc none 0
+-- screen --
+doc: none
+-- exit: 0 --

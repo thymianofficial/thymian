@@ -6,6 +6,7 @@ root: [ROOT]
 home: [HOME]
 version: [VERSION]
 feedback: never
+colour: FORCE_COLOR=(unset) NO_COLOR=(unset) CI=(unset), TERM=(unset)
 a Windows line ending
 -- stderr --
 a line on stderr

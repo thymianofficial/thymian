@@ -1,0 +1,5 @@
+-- command --
+test-cli doc payload 1
+-- screen --
+doc: payload
+-- exit: 1 --

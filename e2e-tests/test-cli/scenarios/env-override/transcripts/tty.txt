@@ -1,0 +1,5 @@
+-- command --
+test-cli feedback
+-- screen --
+feedback: always
+-- exit: 0 --

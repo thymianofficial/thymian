@@ -3,7 +3,7 @@ test-cli doc payload 1 --json
 -- stdout --
 {
   "kind": "payload",
-  "items": [
+  "items": [[
     1,
     2
   ]

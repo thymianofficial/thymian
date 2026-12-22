@@ -1,0 +1,20 @@
+-- command --
+test-cli files
+-- screen --
+stdin: a terminal, TTY: true
+root: [ROOT]
+home: [HOME]
+version: [VERSION]
+feedback: never
+colour: FORCE_COLOR=(unset) NO_COLOR=(unset) CI=(unset), TERM=xterm-256color
+a Windows line ending
+a line on stderr
+-- exit: 1 --
+-- file: .thymian/reports/[REPORT_DIR]/report.md --
+generated [TIMESTAMP]
+-- file: changed.txt --
+an existing line
+appended by test-cli
+-- file: created.txt --
+written in [ROOT]
+-- deleted: deleted.txt --
