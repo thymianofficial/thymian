@@ -17,6 +17,7 @@ import {
   or,
   port,
   protocol,
+  queryParameter,
   requestHeader,
   responseHeader,
   responseMediaType,
@@ -470,6 +471,37 @@ describe('HttpTestApiContext', () => {
       expect(
         context.getRuleExecutionDiagnostics().calls[0]?.placements,
       ).toEqual([{ result: result[0], testCaseIndex: 0, stepIndex: 0 }]);
+    });
+
+    // Test groups the specification's transactions before it generates any
+    // request, so there is no header or query value to group by yet.
+    it.each([
+      ['requestHeader', requestHeader('x-api-version')],
+      ['responseHeader', responseHeader('etag')],
+      ['queryParam', queryParameter('page')],
+      [
+        'requestHeader nested in and()',
+        and(method(), requestHeader('x-api-version')),
+      ],
+    ])('refuses grouping by %s', async (_, groupBy) => {
+      const format = createThymianFormatWithTransaction(
+        createHttpRequest({ method: 'get', path: '/users' }),
+        createHttpResponse({ statusCode: 200, headers: {} }),
+      );
+      const context = new HttpTestApiContext(
+        'test-rule',
+        createMockHttpTestContext({ format }),
+      );
+
+      await expect(
+        context.validateGroupedCommonHttpTransactions({
+          appliesTo: statusCode(200),
+          groupBy,
+          violatedWhen: () => [],
+        }),
+      ).rejects.toThrow(
+        expect.objectContaining({ name: 'UnsupportedGroupByExpression' }),
+      );
     });
   });
 
