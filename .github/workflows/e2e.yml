@@ -30,6 +30,13 @@ jobs:
         run: npx nx build thymian
       - name: Run Thymian E2E tests
         run: npx nx e2e e2e-tests
+      # The same Scenarios as the transcripts job, against the package as
+      # Verdaccio installs it, so a packaging difference shows as a Transcript
+      # difference. With CI set, any difference fails and nothing is written.
+      - name: Replay every Scenario against the installed package
+        run: npx nx transcripts e2e-tests
+        env:
+          THYMIAN_E2E_MODE: global
 
   transcripts:
     runs-on: ubuntu-latest

@@ -142,6 +142,27 @@ to the `tsconfig.spec.json` pattern.
 To check one by hand, run `nx run <package>:typecheck`. Never use a flat `tsc -p` over `src` and
 `test` together: it reads source instead of declarations and can pass where the real check fails.
 
+## CLI output Transcripts
+
+What a `thymian` command prints is pinned by Transcripts: each Scenario under
+`e2e-tests/transcripts/<command>/<case>/` is replayed in every Mode, and the output is
+compared with its checked-in `transcripts/*.txt`
+([ADR-0037](docs/arc42/adr/0037-cli-output-is-checked-in-four-layers.md); the terms are in
+`GLOSSARY.md`). Three rules:
+
+- A change to a command's output updates its Transcripts **in the same PR**, with
+  `npm run transcripts:update`. Never edit a Transcript by hand, and never add a wildcard to
+  one: a new source of variance gets a placeholder in `e2e-tests/src/transcripts/runner.ts`.
+- A new command, or a new case a user can see (a prompt path, an error, a flag that changes
+  what is printed), adds a Scenario.
+- A Transcript diff is reviewed as the change's playthrough: read it as what the user now
+  sees, not as a snapshot to accept.
+
+CI replays them twice: the `transcripts` job against the workspace build, and the `e2e` job
+against the package Verdaccio installs (`THYMIAN_E2E_MODE=global`). With `CI` set a missing,
+different or obsolete Transcript fails and nothing is written, so a difference that shows
+only in `e2e` is a packaging difference.
+
 ## Test timeouts
 
 `vitest.preset.ts` at the repo root sets `testTimeout` to 20 s on Windows and keeps vitest's 5 s

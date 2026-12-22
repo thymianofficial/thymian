@@ -27,6 +27,8 @@ switch (command) {
     console.log(`root: ${cwd}`);
     console.log(`home: ${homedir()}`);
     console.log('version: 0.0.0-PLACEHOLDER');
+    // The version the replay's Binary says it installed, as a release stamps it.
+    console.log('installed: 1.2.3-installed');
     console.log(`feedback: ${process.env.THYMIAN_FEEDBACK}`);
     console.log(
       `colour: ${['FORCE_COLOR', 'NO_COLOR', 'CI', 'COLORTERM']
