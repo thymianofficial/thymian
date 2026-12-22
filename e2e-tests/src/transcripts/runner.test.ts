@@ -33,6 +33,8 @@ const testCliBinary = (): Binary => ({
     CI: 'true',
     COLORTERM: 'truecolor',
   },
+  // What test-cli's `files` command prints as `installed:`.
+  version: '1.2.3-installed',
 });
 
 describeScenarios(join(testCli, 'scenarios'), testCliBinary);

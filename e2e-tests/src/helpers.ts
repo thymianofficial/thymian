@@ -1,5 +1,12 @@
 import { spawn, spawnSync, type SpawnSyncReturns } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -66,7 +73,7 @@ function resolveThymianCommand(args: string[]): {
   argv: string[];
   env: Record<string, string>;
 } {
-  const version = process.env.THYMIAN_E2E_VERSION ?? '';
+  const version = thymianVersion();
   switch (installationMode) {
     case 'npx':
       return {
@@ -90,16 +97,40 @@ function resolveThymianCommand(args: string[]): {
 }
 
 /**
- * The thymian binary for the current installation mode, as a command and the
- * arguments that precede the user's own.
+ * The version the thymian binary reports: the one the global setup installed,
+ * else the workspace build's own.
+ */
+function thymianVersion(): string {
+  return (
+    process.env.THYMIAN_E2E_VERSION ||
+    (JSON.parse(
+      readFileSync(
+        join(
+          import.meta.dirname,
+          '..',
+          '..',
+          'packages',
+          'thymian',
+          'package.json',
+        ),
+        'utf-8',
+      ),
+    ).version as string)
+  );
+}
+
+/**
+ * The thymian binary for the current installation mode, as a command, the
+ * arguments that precede the user's own, and the version it reports.
  */
 export function resolveThymianBinary(): {
   cmd: string;
   args: string[];
   env: Record<string, string>;
+  version: string;
 } {
   const { cmd, argv, env } = resolveThymianCommand([]);
-  return { cmd, args: argv, env };
+  return { cmd, args: argv, env, version: thymianVersion() };
 }
 
 /**

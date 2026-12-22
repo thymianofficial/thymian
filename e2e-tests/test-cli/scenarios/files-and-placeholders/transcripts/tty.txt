@@ -5,6 +5,7 @@ stdin: a terminal, TTY: true
 root: [ROOT]
 home: [HOME]
 version: [VERSION]
+installed: [VERSION]
 feedback: never
 colour: FORCE_COLOR=(unset) NO_COLOR=(unset) CI=(unset) COLORTERM=(unset), TERM=xterm-256color
 a Windows line ending

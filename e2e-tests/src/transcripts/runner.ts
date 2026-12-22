@@ -36,36 +36,22 @@ import {
 /**
  * What a Scenario is replayed against: a display name for the Transcript's
  * command line, the command to spawn, the arguments that precede the
- * Scenario's own, and the environment to start from.
+ * Scenario's own, the environment to start from, and the version it reports.
+ * The version shows as `[VERSION]`, like the committed placeholder, so a
+ * release that stamps one replays against the same Transcripts.
  */
 export interface Binary {
   name: string;
   cmd: string;
   args: string[];
   env: Record<string, string>;
+  version: string;
 }
 
 const replayTimeoutMs = 60_000;
 
-/** Values a Transcript shows as placeholders, beyond the replay's own paths. */
-const versions = [
-  '0.0.0-PLACEHOLDER',
-  JSON.parse(
-    readFileSync(
-      join(
-        import.meta.dirname,
-        '..',
-        '..',
-        '..',
-        'packages',
-        'thymian',
-        'package.json',
-      ),
-      'utf-8',
-    ),
-  ).version as string,
-  process.env.THYMIAN_E2E_VERSION,
-].filter((version): version is string => Boolean(version));
+/** The version every package is committed with, published as-is. */
+const placeholderVersion = '0.0.0-PLACEHOLDER';
 
 /**
  * Patterns for values that change on every replay. The Transcript shows the
@@ -102,7 +88,7 @@ export async function replay(
       cpSync(projectDir(scenario), root, { recursive: true });
     }
 
-    const normalise = normaliser(root, home);
+    const normalise = normaliser(root, home, binary.version);
     const before = readTree(root);
     const result = await (
       mode === 'tty'
@@ -474,11 +460,18 @@ function fileContent(content: Buffer): string {
  * replaced as given and as resolved, since macOS reports the temp folder both
  * as `/var/…` and `/private/var/…`.
  */
-function normaliser(root: string, home: string): (text: string) => string {
+function normaliser(
+  root: string,
+  home: string,
+  version: string,
+): (text: string) => string {
   const literals: [string, string][] = [
     ...[root, realpathSync(root)].map((p): [string, string] => [p, '[ROOT]']),
     ...[home, realpathSync(home)].map((p): [string, string] => [p, '[HOME]']),
-    ...versions.map((v): [string, string] => [v, '[VERSION]']),
+    ...[placeholderVersion, version]
+      // An empty value would match between every two characters.
+      .filter((v) => v !== '')
+      .map((v): [string, string] => [v, '[VERSION]']),
   ];
   // Longest first, so `/private/var/…` is replaced before `/var/…`.
   literals.sort(([a], [b]) => b.length - a.length);
