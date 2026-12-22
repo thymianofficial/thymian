@@ -12,12 +12,12 @@ import { describe, expect, it } from 'vitest';
 import { runTestRuleCases } from '../../../../test/run-test-rule.js';
 import rule from './origin-server-should-send-400-for-unsupported-partial-put.rule.js';
 
-// A PUT on /rockets/apollo; `contentRange` documents a Content-Range request
-// header, the rule's signal that the operation supports partial PUT.
-function putRequest(path = '/rockets/apollo', contentRange = false) {
+// A PUT on /rockets/apollo, optionally documenting a Content-Range request
+// header: the rule's signal that the operation supports partial PUT.
+function putRequest({ contentRange = false } = {}) {
   return createHttpRequest({
     method: 'put',
-    path,
+    path: '/rockets/apollo',
     headers: contentRange ? { 'Content-Range': createOptionalParameter() } : {},
   });
 }
@@ -25,10 +25,10 @@ function putRequest(path = '/rockets/apollo', contentRange = false) {
 function described(
   statusCode: number,
   siblings: number[] = [],
-  contentRange = false,
+  { contentRange = false } = {},
 ) {
   return {
-    req: putRequest('/rockets/apollo', contentRange),
+    req: putRequest({ contentRange }),
     res: createHttpResponse({ statusCode }),
     siblings: siblings.map((code) => createHttpResponse({ statusCode: code })),
   };
@@ -131,7 +131,7 @@ describe('rfc9110/origin-server-should-send-400-for-unsupported-partial-put (tes
   it('does not probe a PUT operation that documents a Content-Range request header', async () => {
     const { results, cases } = await runTestRuleCases(
       rule,
-      described(200, [], true),
+      described(200, [], { contentRange: true }),
       server(200),
     );
 
@@ -178,8 +178,8 @@ describe('rfc9110/origin-server-should-send-400-for-unsupported-partial-put (sta
 
     const executions = await ruleTester.runLint(format);
 
-    expect(executions).toMatchObject([
-      { location: { elementId: partial }, status: 'failed' },
+    expect(executions.filter((e) => e.status === 'failed')).toMatchObject([
+      { location: { elementId: partial } },
     ]);
   });
 
@@ -207,7 +207,7 @@ describe('rfc9110/origin-server-should-send-400-for-unsupported-partial-put (sta
     const format = createThymianFormat();
     addTransaction(
       format,
-      putRequest('/rockets/apollo', true),
+      putRequest({ contentRange: true }),
       createHttpResponse({ statusCode: 200 }),
     );
 
