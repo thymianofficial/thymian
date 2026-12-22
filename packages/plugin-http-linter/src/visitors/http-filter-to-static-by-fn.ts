@@ -1,5 +1,4 @@
 import {
-  equalsIgnoreCase,
   type HttpFilterExpression,
   type HttpFilterVisitor,
   type LogicalExpression,
@@ -13,6 +12,23 @@ export type GroupByFn = (
   transaction: ThymianHttpTransaction,
   format: ThymianFormat,
 ) => string;
+
+// A specification describes the values a header or query parameter may take,
+// but holds no value to group by.
+function refuseValueTheSpecificationOnlyDescribes(
+  type: 'queryParam' | 'requestHeader' | 'responseHeader',
+): never {
+  throw new ThymianBaseError(
+    `Unsupported group by expression "${type}" for grouping common HTTP transactions.`,
+    {
+      name: 'UnsupportedGroupByExpression',
+      ref: 'https://thymian.dev/references/errors/unsupported-group-by-expression/',
+      suggestions: [
+        "A specification describes a header's or query parameter's allowed values, not a value to group by. Group by url(), method(), path() or statusCode() instead.",
+      ],
+    },
+  );
+}
 
 const visitor: HttpFilterVisitor<GroupByFn> = {
   visitOrigin() {
@@ -38,16 +54,8 @@ const visitor: HttpFilterVisitor<GroupByFn> = {
   visitResponseMediaType() {
     return (transaction) => transaction.thymianRes.mediaType;
   },
-  visitQueryParam({ param }) {
-    return (transaction) => {
-      if (!param) {
-        return '';
-      }
-
-      const keys = Object.keys(transaction.thymianReq.queryParameters);
-      const found = keys.find((k) => equalsIgnoreCase(k, param));
-      return found ? String(transaction.thymianReq.queryParameters[found]) : '';
-    };
+  visitQueryParam() {
+    return refuseValueTheSpecificationOnlyDescribes('queryParam');
   },
   visitIsAuthorized() {
     return (transaction, format) =>
@@ -56,15 +64,8 @@ const visitor: HttpFilterVisitor<GroupByFn> = {
   visitMethod() {
     return (transaction) => transaction.thymianReq.method.toUpperCase();
   },
-  visitRequestHeader({ header }) {
-    return (transaction) => {
-      if (!header) {
-        return '';
-      }
-      const keys = Object.keys(transaction.thymianReq.headers);
-      const found = keys.find((k) => equalsIgnoreCase(k, header));
-      return found ? String(transaction.thymianReq.headers[found]) : '';
-    };
+  visitRequestHeader() {
+    return refuseValueTheSpecificationOnlyDescribes('requestHeader');
   },
   visitPath() {
     return (transaction) => transaction.thymianReq.path;
@@ -72,15 +73,8 @@ const visitor: HttpFilterVisitor<GroupByFn> = {
   visitStatusCode() {
     return (transaction) => String(transaction.thymianRes.statusCode);
   },
-  visitResponseHeader({ header }) {
-    return (transaction) => {
-      if (!header) {
-        return '';
-      }
-      const keys = Object.keys(transaction.thymianRes.headers);
-      const found = keys.find((k) => equalsIgnoreCase(k, header));
-      return found ? String(transaction.thymianRes.headers[found]) : '';
-    };
+  visitResponseHeader() {
+    return refuseValueTheSpecificationOnlyDescribes('responseHeader');
   },
   visitHasResponse() {
     throw new ThymianBaseError(
@@ -146,10 +140,11 @@ const visitor: HttpFilterVisitor<GroupByFn> = {
     );
   },
   visitAnd(expr: Extract<LogicalExpression, { type: 'and' }>): GroupByFn {
+    // Built once, here, so a refused child throws when the rule runs and not
+    // only once a transaction is keyed.
+    const children = expr.filters.map(httpFilterToGroupByFn);
     return (transaction, format) =>
-      expr.filters
-        .map((filter) => httpFilterToGroupByFn(filter)(transaction, format))
-        .join(' ');
+      children.map((child) => child(transaction, format)).join(' ');
   },
 };
 

@@ -4,6 +4,9 @@ import {
   method,
   not,
   path,
+  queryParameter,
+  requestHeader,
+  responseHeader,
   responseMediaType,
   responseWith,
   statusCode,
@@ -573,6 +576,35 @@ describe('StaticApiContext', () => {
       );
 
       expect(groupKeys).toStrictEqual(['GET']);
+    });
+
+    // A specification describes the values a header or query parameter may
+    // take but holds no value to group by, so these groupings are refused.
+    // The format holds no transaction, so the error must come from building
+    // the grouping, not from keying a transaction.
+    it.each([
+      ['requestHeader', requestHeader('x-api-version')],
+      ['responseHeader', responseHeader('etag')],
+      ['queryParam', queryParameter('page')],
+      [
+        'requestHeader nested in and()',
+        and(method(), requestHeader('x-api-version')),
+      ],
+    ])('refuses grouping by %s', (_, groupBy) => {
+      const context = new StaticApiContext(
+        createThymianFormat(),
+        new NoopLogger(),
+      );
+
+      expect(() =>
+        context.validateGroupedCommonHttpTransactions({
+          appliesTo: method('get'),
+          groupBy,
+          violatedWhen: () => [],
+        }),
+      ).toThrow(
+        expect.objectContaining({ name: 'UnsupportedGroupByExpression' }),
+      );
     });
   });
 

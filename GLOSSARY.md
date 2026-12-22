@@ -175,6 +175,15 @@ applicability it would also be asked of a specification, which cannot answer it.
 _In code_: `violatedWhen`.
 _Avoid_: check, assertion, validation
 
+**Grouping**:
+How a rule splits the `Transaction`s inside its `Applicability` into groups, so that the
+`Violation Condition` judges each group as a whole, for example "all operations on one URL". A
+grouping can only use facts that the current `Validation Context` actually observes. In `Lint`,
+a specification describes the values a header or query parameter may take, but holds no value
+to group by.
+_In code_: `groupBy`.
+_Avoid_: partition, bucket, group key
+
 **Status Drift**:
 A live response in `Test` whose status code differs from the one the specification declares
 for the `Transaction` it was sent for, while the pair stays inside the rule's `Applicability`
