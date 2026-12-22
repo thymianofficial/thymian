@@ -21,12 +21,13 @@ export interface Scenario {
 }
 
 /**
- * How a Scenario is replayed. `pipe`: no terminal, stdin closed. `json`: as
- * `pipe`, with `--json` appended to the command line.
+ * How a Scenario is replayed. `tty`: a real pseudo-terminal, recorded as the
+ * screen a user sees. `pipe`: no terminal, stdin closed. `json`: as `pipe`,
+ * with `--json` appended to the command line.
  */
-export type Mode = 'pipe' | 'json';
+export type Mode = 'tty' | 'pipe' | 'json';
 
-export const modes: readonly Mode[] = ['pipe', 'json'];
+export const modes: readonly Mode[] = ['tty', 'pipe', 'json'];
 
 /** The Modes a Scenario is replayed in: every Mode it does not skip. */
 export function activeModes(scenario: Scenario): Mode[] {

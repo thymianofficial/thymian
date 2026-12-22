@@ -340,8 +340,9 @@ _Avoid_: answers file, input script, mock input
 The checked-in record of one replay of one `Scenario` in one `Mode`, with one `Answer Script`
 in `TTY`: the command line, what was written (the rendered screen, or stdout and stderr apart),
 the exit code, and every file the command created, changed or deleted, with values that differ
-between machines and replays replaced by named placeholders. The review surface for output
-changes: its diff in a pull request is the playthrough.
+between machines and replays replaced by named placeholders. Colour shows as tokens such as
+`[bold red]…[/]`, and a literal `[` as `[[` (stdout under `--json` stays raw JSON). The review
+surface for output changes: its diff in a pull request is the playthrough.
 _In code_: `transcripts/<mode>.txt` in the Scenario folder; `toMatchTranscript`.
 _Avoid_: snapshot (the mechanism, not the record), golden file, log, report
 

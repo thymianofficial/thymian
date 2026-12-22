@@ -1,0 +1,5 @@
+-- command --
+test-cli doc error 2
+-- screen --
+doc: error
+-- exit: 2 --

@@ -12,8 +12,12 @@ import {
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 
+import pty from '@homebridge/node-pty-prebuilt-multiarch';
+
 import { checkOutputInvariants } from '../output-invariants.js';
+import { parseSgr, tokenise } from './colour.js';
 import { type Mode, modeArgs, projectDir, type Scenario } from './scenario.js';
+import { createTerminal, renderScreen, screenSize } from './screen.js';
 
 /**
  * What a Scenario is replayed against: a display name for the Transcript's
@@ -84,7 +88,10 @@ export async function replay(
     }
 
     const before = readTree(root);
-    const result = await spawnPiped(binary, scenario, root, home, mode);
+    const result =
+      mode === 'tty'
+        ? await spawnTty(binary, scenario, root, home)
+        : await spawnPiped(binary, scenario, root, home, mode);
     const after = readTree(root);
 
     const normalise = normaliser(root, home);
@@ -92,6 +99,7 @@ export async function replay(
     return normalise(
       formatTranscript(
         [binary.name, ...modeArgs(scenario, mode)].join(' '),
+        mode,
         result,
         before,
         after,
@@ -102,11 +110,21 @@ export async function replay(
   }
 }
 
-interface SpawnResult {
-  stdout: string;
-  stderr: string;
-  exitCode: number;
-}
+/** What a replay wrote: the rendered screen in a terminal, else both streams. */
+type SpawnResult =
+  | { screen: string; exitCode: number }
+  | { stdout: string; stderr: string; exitCode: number };
+
+/** Variables of the replaying machine that change how a command colours. */
+const inheritedVariance = new Set([
+  'FORCE_COLOR',
+  'NO_COLOR',
+  'CI',
+  'TERM',
+  'COLORTERM',
+  'TERM_PROGRAM',
+  'TERM_PROGRAM_VERSION',
+]);
 
 function childEnv(
   binary: Binary,
@@ -116,13 +134,10 @@ function childEnv(
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(binary.env)) {
     // Colour is never forced either way, and no THYMIAN_* setting of the
-    // machine running the replay reaches the child.
-    if (
-      key === 'FORCE_COLOR' ||
-      key === 'NO_COLOR' ||
-      key === 'CI' ||
-      key.startsWith('THYMIAN_')
-    ) {
+    // machine running the replay reaches the child. What the terminal is and
+    // how many colours it has is the Mode's alone: the pseudo-terminal's in
+    // TTY, none in a pipe, so the developer's own terminal cannot leak in.
+    if (inheritedVariance.has(key) || key.startsWith('THYMIAN_')) {
       continue;
     }
     env[key] = value;
@@ -138,6 +153,59 @@ function childEnv(
     THYMIAN_FEEDBACK: 'never',
     ...scenario.env,
   };
+}
+
+/**
+ * The TTY Mode: a real pseudo-terminal of a fixed size, its output rendered
+ * the way a terminal shows it. Interactivity stays decided by the command's
+ * own `isTTY`; nothing tells it that it is being replayed.
+ */
+function spawnTty(
+  binary: Binary,
+  scenario: Scenario,
+  root: string,
+  home: string,
+): Promise<SpawnResult> {
+  return new Promise((resolve, reject) => {
+    const terminal = createTerminal();
+    const child = pty.spawn(
+      binary.cmd,
+      [...binary.args, ...modeArgs(scenario, 'tty')],
+      {
+        name: 'xterm-256color',
+        ...screenSize,
+        cwd: root,
+        env: { ...childEnv(binary, scenario, home), TERM: 'xterm-256color' },
+      },
+    );
+    // Rendered once everything written so far is parsed.
+    const screen = () =>
+      new Promise<string>((done) =>
+        terminal.write('', () => done(renderScreen(terminal))),
+      );
+
+    const timeout = setTimeout(() => {
+      child.kill();
+      void screen().then((soFar) =>
+        reject(
+          new Error(
+            `Scenario ${scenario.name} (tty) did not end within ${replayTimeoutMs} ms.` +
+              `\n\nscreen so far:\n${soFar}`,
+          ),
+        ),
+      );
+    }, replayTimeoutMs);
+
+    child.onData((data) => terminal.write(data));
+    // node-pty reports the exit only once the terminal's output is drained.
+    child.onExit(({ exitCode }) => {
+      clearTimeout(timeout);
+      void screen().then((rendered) => {
+        terminal.dispose();
+        resolve({ screen: rendered, exitCode });
+      });
+    });
+  });
 }
 
 /** The pipe Mode: stdin closed and empty, stdout and stderr kept apart. */
@@ -190,10 +258,12 @@ function assertInvariants(
   result: SpawnResult,
   normalise: (text: string) => string,
 ): void {
+  const [stdout, stderr] =
+    'screen' in result ? [result.screen, ''] : [result.stdout, result.stderr];
   const violations = checkOutputInvariants(
     mode,
-    result.stdout,
-    result.stderr,
+    stdout,
+    stderr,
     result.exitCode,
   );
   if (violations.length === 0) {
@@ -208,7 +278,7 @@ function assertInvariants(
   throw new Error(
     normalise(
       `Scenario ${scenario.name} (${mode}):\n${list}\n\n` +
-        `exit: ${result.exitCode}\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`,
+        `exit: ${result.exitCode}\nstdout:\n${stdout}\nstderr:\n${stderr}`,
     ),
   );
 }
@@ -230,16 +300,28 @@ function readTree(dir: string): Map<string, Buffer> {
 
 function formatTranscript(
   command: string,
+  mode: Mode,
   result: SpawnResult,
   before: Map<string, Buffer>,
   after: Map<string, Buffer>,
 ): string {
-  const sections = [
-    section('command', `${command}\n`),
-    section('stdout', result.stdout),
-    section('stderr', result.stderr),
-    section(`exit: ${result.exitCode}`, ''),
-  ];
+  const sections = [section('command', `${command}\n`)];
+  if ('screen' in result) {
+    sections.push(section('screen', result.screen));
+  } else {
+    sections.push(
+      // Under --json stdout is one JSON document, which the invariants
+      // already hold free of escape codes: it stays raw, so it reads as JSON.
+      section(
+        'stdout',
+        mode === 'json'
+          ? result.stdout.replace(/\r\n/g, '\n')
+          : withTokens(result.stdout),
+      ),
+      section('stderr', withTokens(result.stderr)),
+    );
+  }
+  sections.push(section(`exit: ${result.exitCode}`, ''));
 
   for (const path of [...after.keys()].sort()) {
     const content = after.get(path) as Buffer;
@@ -255,6 +337,11 @@ function formatTranscript(
   }
 
   return sections.join('');
+}
+
+/** A stream's SGR sequences as colour tokens, as the TTY Mode shows them. */
+function withTokens(stream: string): string {
+  return tokenise(parseSgr(stream.replace(/\r\n/g, '\n')));
 }
 
 function section(header: string, content: string): string {

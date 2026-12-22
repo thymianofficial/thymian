@@ -18,15 +18,21 @@ const [command] = process.argv.slice(2);
 switch (command) {
   case 'files': {
     const cwd = process.cwd();
-    const stdin = readFileSync(0);
+    // In a pseudo-terminal stdin never ends, so it is only read from a pipe.
+    const stdin = process.stdin.isTTY
+      ? 'a terminal'
+      : `${readFileSync(0).length} bytes`;
 
-    console.log(
-      `stdin: ${stdin.length} bytes, TTY: ${Boolean(process.stdin.isTTY)}`,
-    );
+    console.log(`stdin: ${stdin}, TTY: ${Boolean(process.stdin.isTTY)}`);
     console.log(`root: ${cwd}`);
     console.log(`home: ${homedir()}`);
     console.log('version: 0.0.0-PLACEHOLDER');
     console.log(`feedback: ${process.env.THYMIAN_FEEDBACK}`);
+    console.log(
+      `colour: ${['FORCE_COLOR', 'NO_COLOR', 'CI', 'COLORTERM']
+        .map((name) => `${name}=${process.env[name] ?? '(unset)'}`)
+        .join(' ')}, TERM=${process.env.TERM ?? '(unset)'}`,
+    );
     process.stdout.write('a Windows line ending\r\n');
     console.error('a line on stderr');
 
@@ -47,6 +53,35 @@ switch (command) {
     );
 
     process.exitCode = 1;
+    break;
+  }
+  case 'colour': {
+    // Raw SGR sequences whether or not stdout is a terminal, so both
+    // renderings of colour show in the Transcripts.
+    const sgr = (codes, text) => `\x1b[${codes}m${text}\x1b[0m`;
+    console.log(
+      [
+        sgr('31', 'red'),
+        sgr('92', 'bright green'),
+        sgr('1', 'bold'),
+        sgr('2', 'dim'),
+        sgr('3', 'italic'),
+        sgr('4', 'underline'),
+        sgr('1;34', 'bold blue'),
+        sgr('38;5;208', '256'),
+        sgr('38;2;255;128;0', 'rgb'),
+        sgr('41', 'on red'),
+      ].join(' '),
+    );
+    console.log(`a literal [bracket] and ${sgr('36', '[cyan bracket]')}`);
+    // Unreset colour reaches to the end of the line.
+    console.log(`\x1b[35mmagenta to the end`);
+    process.stdout.write('\x1b[0m');
+    console.log(`long: ${'0123456789'.repeat(10)} end`);
+    console.log('exactly 80 columns, then a line break: '.padEnd(80, '.'));
+    console.log('hard wrap, first line');
+    console.log('hard wrap, second line');
+    console.error(sgr('33', 'a yellow line on stderr'));
     break;
   }
   case 'feedback':

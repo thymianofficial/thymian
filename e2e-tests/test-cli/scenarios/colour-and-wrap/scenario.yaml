@@ -1,0 +1,4 @@
+summary: SGR colours and attributes, a literal bracket, a soft-wrapped long line and a hard wrap
+command: colour
+skip:
+  json: colour has no --json; the json Modes are covered by json-payload and json-error

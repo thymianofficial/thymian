@@ -24,7 +24,15 @@ const testCliBinary = (): Binary => ({
   name: 'test-cli',
   cmd: process.execPath,
   args: [join(testCli, 'test-cli.mjs')],
-  env: getCleanEnv(),
+  // Each forces colour one way or names the replaying machine's own terminal;
+  // the runner must hand none of them on.
+  env: {
+    ...getCleanEnv(),
+    FORCE_COLOR: '1',
+    NO_COLOR: '1',
+    CI: 'true',
+    COLORTERM: 'truecolor',
+  },
 });
 
 describeScenarios(join(testCli, 'scenarios'), testCliBinary);
@@ -38,8 +46,11 @@ describe('a skipped Mode', () => {
       throw new Error('no Scenario skipped-mode');
     }
     expect(scenario.skip.json).toBeTruthy();
-    expect(activeModes(scenario)).toEqual(['pipe']);
-    expect(readdirSync(transcriptsDir(scenario))).toEqual(['pipe.txt']);
+    expect(activeModes(scenario)).toEqual(['tty', 'pipe']);
+    expect(readdirSync(transcriptsDir(scenario))).toEqual([
+      'pipe.txt',
+      'tty.txt',
+    ]);
   });
 
   it('fails discovery without a reason', () => {
@@ -54,6 +65,7 @@ describe('an output invariant violation fails the replay', () => {
     discoverScenarios(join(testCli, 'violations')).map((s) => [s.name, s]),
   );
   const cases: [name: string, mode: Mode, invariant: string][] = [
+    ['exit-code-3', 'tty', 'exit-code'],
     ['exit-code-3', 'pipe', 'exit-code'],
     ['exit-code-3', 'json', 'exit-code'],
     ['json-none', 'json', 'one-json-document'],
