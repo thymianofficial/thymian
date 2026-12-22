@@ -29,7 +29,7 @@ export type DescribedTransaction = {
 
 /**
  * Runs a rule's `test` function through the real `HttpTestApiContext` against
- * one described transaction, answering every request with `live` (or with what
+ * one described transaction (plus any `siblings` it declares), answering every request with `live` (or with what
  * `live` returns for it), and returns the test cases it ran next to its results,
  * with the cases in which the live re-check of `appliesTo` rejected pairs
  * (ADR-0030).

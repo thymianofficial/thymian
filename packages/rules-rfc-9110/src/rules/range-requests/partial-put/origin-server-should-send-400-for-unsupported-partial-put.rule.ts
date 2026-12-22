@@ -53,9 +53,9 @@ export default httpRule(
   // Test: probe only PUT transactions with a declared 2xx status on operations
   // that do NOT declare a 206 response — i.e. requests the server would
   // otherwise carry out, on resources that do not advertise partial-PUT
-  // support — by replaying with an added Content-Range request header. A
-  // declared 401/403/404/409 is refused before Content-Range matters, so it is
-  // not probed. Such a resource SHOULD answer 400; a 206 means it does support
+  // support — by replaying with an added Content-Range request header. Any
+  // non-2xx declared status (e.g. a 401 or 403 refused before Content-Range
+  // matters) is not probed. Such a resource SHOULD answer 400; a 206 means it does support
   // partial PUT after all (also conformant). Any other status is a violation.
   .overrideTest(async (ctx) => {
     const results: RuleFnResult[] = [];

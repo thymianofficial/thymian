@@ -28,7 +28,7 @@ function server(replayStatus: number, seedStatus = 200) {
 }
 
 describe('rfc9110/origin-server-should-send-400-for-unsupported-partial-put (test)', () => {
-  it.each([401, 403, 404, 409])(
+  it.each([401, 403, 404, 409, 302, 500])(
     'does not probe a PUT declared %i',
     async (statusCode) => {
       const { results, cases } = await runTestRuleCases(
