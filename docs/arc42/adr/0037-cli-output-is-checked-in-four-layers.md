@@ -56,6 +56,18 @@ differ between machines and replays are replaced by named placeholders such as `
 `[HOME]` and `[VERSION]`. A Transcript never contains a wildcard; a new source of variance
 needs a new placeholder.
 
+Colour is recorded, never forced. The runner removes every variable of the replaying machine
+that changes how a command colours — `FORCE_COLOR`, `NO_COLOR`, `CI`, `COLORTERM`,
+`TERM_PROGRAM`, `TERM_PROGRAM_VERSION` and `TERM` — so the terminal is the Mode's alone: the
+pseudo-terminal's `xterm-256color` in `TTY`, none in a pipe. Colour shows as tokens, read from
+the rendered cells in `TTY` and from the SGR sequences in the pipe Modes. A span in one style
+opens with one token naming all its attributes and closes with `[/]`, as in `[bold red]…[/]`:
+the 16 named colours (`red`, `bright-red`, …), `bold`, `dim`, `italic`, `underline` and the
+other SGR attributes, `fg:<n>` and `fg:#rrggbb`, and the same with `bg:`. A literal `[` is
+written `[[`, so a token or placeholder is never mistaken for output; stdout under `--json` is
+the exception and stays raw JSON, since it holds one document and no escape codes. An SGR code
+without a token fails the replay rather than being dropped.
+
 Transcripts are compared through Vitest's file snapshots. One command rewrites them from the
 current build; a dedicated CI job replays every Scenario against the workspace build on each
 pull request and, with `CI` set, fails on a missing, different or obsolete Transcript without

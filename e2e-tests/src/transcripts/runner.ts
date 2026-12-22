@@ -99,6 +99,7 @@ export async function replay(
     return normalise(
       formatTranscript(
         [binary.name, ...modeArgs(scenario, mode)].join(' '),
+        mode,
         result,
         before,
         after,
@@ -299,6 +300,7 @@ function readTree(dir: string): Map<string, Buffer> {
 
 function formatTranscript(
   command: string,
+  mode: Mode,
   result: SpawnResult,
   before: Map<string, Buffer>,
   after: Map<string, Buffer>,
@@ -308,7 +310,14 @@ function formatTranscript(
     sections.push(section('screen', result.screen));
   } else {
     sections.push(
-      section('stdout', withTokens(result.stdout)),
+      // Under --json stdout is one JSON document, which the invariants
+      // already hold free of escape codes: it stays raw, so it reads as JSON.
+      section(
+        'stdout',
+        mode === 'json'
+          ? result.stdout.replace(/\r\n/g, '\n')
+          : withTokens(result.stdout),
+      ),
       section('stderr', withTokens(result.stderr)),
     );
   }

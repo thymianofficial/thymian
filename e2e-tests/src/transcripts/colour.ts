@@ -11,7 +11,8 @@
  * - the same with `bg:` for the background, `bg:red` for a named one.
  *
  * A literal `[` is written as `[[`, so a token and a placeholder such as
- * `[ROOT]` can never be mistaken for output. A span never crosses a line
+ * `[ROOT]` can never be mistaken for output. The one exception is stdout under
+ * `--json`: it is one JSON document and stays raw. A span never crosses a line
  * break: it closes at the end of a line and opens again on the next.
  */
 
