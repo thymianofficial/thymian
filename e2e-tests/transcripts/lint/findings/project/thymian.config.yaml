@@ -1,0 +1,15 @@
+specifications:
+  - type: openapi
+    location: test.openapi.yaml
+# Pinned to the `strict` profile: the default `recommended` profile reports
+# nothing for this spec, and `strict` takes it past the guidance threshold.
+ruleSets:
+  - name: '@thymian/rules-rfc-9110'
+    profile: strict
+plugins:
+  '@thymian/plugin-http-linter': {}
+  '@thymian/plugin-openapi': {}
+  '@thymian/plugin-reporter':
+    options:
+      formatters:
+        markdown: {}

@@ -1,0 +1,6 @@
+openapi: 3.1.0
+info:
+  title: Detected API
+  description: Not configured anywhere; lint only detects it and prints the --spec hint.
+  version: 1.0.0
+paths: {}

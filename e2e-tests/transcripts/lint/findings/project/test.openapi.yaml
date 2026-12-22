@@ -1,0 +1,55 @@
+openapi: 3.1.0
+info:
+  title: Pet Store
+  description: An API with many findings, past the threshold for guidance.
+  version: 1.0.0
+paths:
+  /pets:
+    get:
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: Unauthorized
+    post:
+      responses:
+        '201':
+          description: Created
+        '401':
+          description: Unauthorized
+        '405':
+          description: Method not allowed
+  /pets/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      responses:
+        '200':
+          description: OK
+        '301':
+          description: Moved
+        '401':
+          description: Unauthorized
+        '404':
+          description: Not found
+    delete:
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          description: Unauthorized
+        '405':
+          description: Method not allowed
+        '416':
+          description: Range not satisfiable
+  /owners:
+    get:
+      responses:
+        '200':
+          description: OK
+        '401':
+          description: Unauthorized

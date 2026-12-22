@@ -1,0 +1,5 @@
+summary: No specification configured, one detected in the project (the --spec hint)
+command: lint
+env: {}
+skip:
+  json: lint has no --json flag until ADR-0035 lands (thymian#584)

@@ -1,0 +1,5 @@
+summary: A spec with more findings than the guidance threshold (exit 1)
+command: lint
+env: {}
+skip:
+  json: lint has no --json flag until ADR-0035 lands (thymian#584)

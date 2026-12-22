@@ -1,0 +1,12 @@
+specifications:
+  - type: openapi
+    location: test.openapi.yaml
+ruleSets:
+  - '@thymian/rules-rfc-9110'
+plugins:
+  '@thymian/plugin-http-linter': {}
+  '@thymian/plugin-openapi': {}
+  '@thymian/plugin-reporter':
+    options:
+      formatters:
+        markdown: {}

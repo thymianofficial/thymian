@@ -1,0 +1,5 @@
+summary: The findings of lint/findings, with guidance turned off
+command: lint --no-guidance
+env: {}
+skip:
+  json: lint has no --json flag until ADR-0035 lands (thymian#584)

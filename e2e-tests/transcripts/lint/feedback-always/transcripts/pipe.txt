@@ -1,0 +1,25 @@
+-- command --
+thymian lint
+-- stdout --
+🚀  Tip: Found a bug or wanna give feedback? Run thymian feedback.
+
+
+@thymian/plugin-http-linter · lint · ───────────────────────────────────────────
+
+
+
+Summary: 0 errors, 0 warnings, 0 hints, 0 infos.
+-- stderr --
+-- exit: 0 --
+-- file: .thymian/reports/[REPORT_DIR]/report.md --
+# Thymian Report
+
+<span style="color:#d1242f">✖ 0 errors</span> · <span style="color:#9a6700">⚠ 0 warnings</span> · <span style="color:#0969da">✎ 0 hints</span> · <span style="color:#57606a">ℹ 0 info</span> — across 1 runs · generated [TIMESTAMP]
+
+<sub>✖ error · ⚠ warning · ✎ hint · ℹ info · ✓ passed · ⏭ skipped · ∅ not applicable</sub>
+
+| Run | Type | Outcome | Duration |
+| --- | --- | --- | --- |
+| @thymian/plugin-http-linter | lint | ✖ 0 failed · ⏭ 0 skipped · ∅ 0 not applicable · ✓ 0 passed |  |
+
+## @thymian/plugin-http-linter · lint

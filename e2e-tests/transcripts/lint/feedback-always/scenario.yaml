@@ -1,0 +1,6 @@
+summary: A clean spec with the feedback tip pinned on (an error exit prints it regardless)
+command: lint
+env:
+  THYMIAN_FEEDBACK: always
+skip:
+  json: lint has no --json flag until ADR-0035 lands (thymian#584)
