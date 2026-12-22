@@ -22,6 +22,7 @@ import {
   modeArgs,
   noAnswers,
   projectDir,
+  replayLabel,
   type Scenario,
 } from './scenario.js';
 import {
@@ -256,7 +257,7 @@ async function spawnTty(
   const fail = async (problem: string): Promise<never> => {
     const soFar = renderLines(await lines());
     throw new Error(
-      `Scenario ${scenario.name} (${ttyLabel(script)}): ${problem}` +
+      `Scenario ${scenario.name} (${replayLabel('tty', script)}): ${problem}` +
         `\n\nscreen so far:\n${soFar}`,
     );
   };
@@ -278,14 +279,14 @@ async function spawnTty(
     }
 
     let timer: NodeJS.Timeout | undefined;
-    const exitCode = await Promise.race([
+    const code = await Promise.race([
       exited,
       new Promise<void>((timedOut) => {
         timer = setTimeout(timedOut, replayTimeoutMs);
       }).then(() => fail(`did not end within ${replayTimeoutMs} ms.`)),
     ]).finally(() => clearTimeout(timer));
     recorded.push(renderLines((await lines()).slice(mark)));
-    return { screen: recorded.join(''), exitCode };
+    return { screen: recorded.join(''), exitCode: code };
   } finally {
     if (exitCode === undefined) {
       child.kill();
@@ -318,10 +319,6 @@ async function spawnTty(
       await sleep(20);
     }
   }
-}
-
-function ttyLabel(script: AnswerScript): string {
-  return script.name ? `tty.${script.name}` : 'tty';
 }
 
 /** The pipe Mode: stdin closed and empty, stdout and stderr kept apart. */

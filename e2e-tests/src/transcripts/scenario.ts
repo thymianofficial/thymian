@@ -85,8 +85,12 @@ export function transcriptPath(
   mode: Mode,
   script?: AnswerScript,
 ): string {
-  const suffix = mode === 'tty' && script?.name ? `.${script.name}` : '';
-  return join(transcriptsDir(scenario), `${mode}${suffix}.txt`);
+  return join(transcriptsDir(scenario), `${replayLabel(mode, script)}.txt`);
+}
+
+/** A replay's name in tests and errors: `tty`, `tty.<script>`, `pipe`, `json`. */
+export function replayLabel(mode: Mode, script?: AnswerScript): string {
+  return mode === 'tty' && script?.name ? `tty.${script.name}` : mode;
 }
 
 /** One replay of a Scenario, labelled `tty`, `tty.<script>`, `pipe` or `json`. */
@@ -104,7 +108,7 @@ export function replays(scenario: Scenario): Replay[] {
       ? scenario.answerScripts.map((script) => ({
           mode,
           script,
-          label: script.name ? `tty.${script.name}` : 'tty',
+          label: replayLabel(mode, script),
         }))
       : [{ mode, label: mode }],
   );
