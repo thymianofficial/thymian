@@ -1,0 +1,247 @@
+-- command --
+thymian lint
+-- stdout --
+
+@thymian/plugin-http-linter · lint · ───────────────────────────────────────────
+
+  DELETE /pets/{id} -> 204
+
+    ✖ error: Origin servers with a clock MUST generate Date header in 2xx, 3xx,
+    and 4xx responses.
+              › rfc9110/origin-server-with-clock-must-generate-date-for-2xx-3xx-4xx
+
+  DELETE /pets/{id} -> 401
+
+    ✖ error: Origin servers with a clock MUST generate Date header in 2xx, 3xx,
+    and 4xx responses.
+              › rfc9110/origin-server-with-clock-must-generate-date-for-2xx-3xx-4xx
+
+    ✖ error: The server generating a 401 response MUST send a WWW-Authenticate
+    header field containing at least one challenge applicable to the target
+    resource.
+              › rfc9110/server-must-send-www-authenticate-header-for-401-response
+
+  DELETE /pets/{id} -> 405
+
+    ✖ error: Origin servers with a clock MUST generate Date header in 2xx, 3xx,
+    and 4xx responses.
+              › rfc9110/origin-server-with-clock-must-generate-date-for-2xx-3xx-4xx
+
+    ✖ error: The origin server MUST generate an Allow header field in a 405
+    response containing a list of the target resource's currently supported
+    methods.
+              › rfc9110/origin-server-must-generate-allow-header-for-405-response
+
+  DELETE /pets/{id} -> 416
+
+    ✖ error: Origin servers with a clock MUST generate Date header in 2xx, 3xx,
+    and 4xx responses.
+              › rfc9110/origin-server-with-clock-must-generate-date-for-2xx-3xx-4xx
+
+  GET /owners -> 200
+
+    ✖ error: Origin servers with a clock MUST generate Date header in 2xx, 3xx,
+    and 4xx responses.
+              › rfc9110/origin-server-with-clock-must-generate-date-for-2xx-3xx-4xx
+
+  GET /owners -> 401
+
+    ✖ error: Origin servers with a clock MUST generate Date header in 2xx, 3xx,
+    and 4xx responses.
+              › rfc9110/origin-server-with-clock-must-generate-date-for-2xx-3xx-4xx
+
+    ✖ error: The server generating a 401 response MUST send a WWW-Authenticate
+    header field containing at least one challenge applicable to the target
+    resource.
+              › rfc9110/server-must-send-www-authenticate-header-for-401-response
+
+  GET /pets -> 200
+
+    ✖ error: Origin servers with a clock MUST generate Date header in 2xx, 3xx,
+    and 4xx responses.
+              › rfc9110/origin-server-with-clock-must-generate-date-for-2xx-3xx-4xx
+
+  GET /pets -> 401
+
+    ✖ error: Origin servers with a clock MUST generate Date header in 2xx, 3xx,
+    and 4xx responses.
+              › rfc9110/origin-server-with-clock-must-generate-date-for-2xx-3xx-4xx
+
+    ✖ error: The server generating a 401 response MUST send a WWW-Authenticate
+    header field containing at least one challenge applicable to the target
+    resource.
+              › rfc9110/server-must-send-www-authenticate-header-for-401-response
+
+  GET /pets/{id} -> 200
+
+    ✖ error: Origin servers with a clock MUST generate Date header in 2xx, 3xx,
+    and 4xx responses.
+              › rfc9110/origin-server-with-clock-must-generate-date-for-2xx-3xx-4xx
+
+  GET /pets/{id} -> 301
+
+    ✖ error: Origin servers with a clock MUST generate Date header in 2xx, 3xx,
+    and 4xx responses.
+              › rfc9110/origin-server-with-clock-must-generate-date-for-2xx-3xx-4xx
+
+  GET /pets/{id} -> 401
+
+    ✖ error: Origin servers with a clock MUST generate Date header in 2xx, 3xx,
+    and 4xx responses.
+              › rfc9110/origin-server-with-clock-must-generate-date-for-2xx-3xx-4xx
+
+    ✖ error: The server generating a 401 response MUST send a WWW-Authenticate
+    header field containing at least one challenge applicable to the target
+    resource.
+              › rfc9110/server-must-send-www-authenticate-header-for-401-response
+
+  GET /pets/{id} -> 404
+
+    ✖ error: Origin servers with a clock MUST generate Date header in 2xx, 3xx,
+    and 4xx responses.
+              › rfc9110/origin-server-with-clock-must-generate-date-for-2xx-3xx-4xx
+
+  POST /pets -> 201
+
+    ✖ error: Origin servers with a clock MUST generate Date header in 2xx, 3xx,
+    and 4xx responses.
+              › rfc9110/origin-server-with-clock-must-generate-date-for-2xx-3xx-4xx
+
+  POST /pets -> 401
+
+    ✖ error: Origin servers with a clock MUST generate Date header in 2xx, 3xx,
+    and 4xx responses.
+              › rfc9110/origin-server-with-clock-must-generate-date-for-2xx-3xx-4xx
+
+    ✖ error: The server generating a 401 response MUST send a WWW-Authenticate
+    header field containing at least one challenge applicable to the target
+    resource.
+              › rfc9110/server-must-send-www-authenticate-header-for-401-response
+
+  POST /pets -> 405
+
+    ✖ error: Origin servers with a clock MUST generate Date header in 2xx, 3xx,
+    and 4xx responses.
+              › rfc9110/origin-server-with-clock-must-generate-date-for-2xx-3xx-4xx
+
+    ✖ error: The origin server MUST generate an Allow header field in a 405
+    response containing a list of the target resource's currently supported
+    methods.
+              › rfc9110/origin-server-must-generate-allow-header-for-405-response
+
+
+
+Summary: 22 errors, 0 warnings, 0 hints, 0 infos.
+🚀  Tip: Found a bug or wanna give feedback? Run thymian feedback.
+
+-- stderr --
+-- exit: 1 --
+-- file: .thymian/reports/[REPORT_DIR]/report.md --
+# Thymian Report
+
+<span style="color:#d1242f">✖ 22 errors</span> · <span style="color:#9a6700">⚠ 0 warnings</span> · <span style="color:#0969da">✎ 0 hints</span> · <span style="color:#57606a">ℹ 0 info</span> — across 1 runs · generated [TIMESTAMP]
+
+<sub>✖ error · ⚠ warning · ✎ hint · ℹ info · ✓ passed · ⏭ skipped · ∅ not applicable</sub>
+
+| Run | Type | Outcome | Duration |
+| --- | --- | --- | --- |
+| @thymian/plugin-http-linter | lint | ✖ 22 failed · ⏭ 0 skipped · ∅ 0 not applicable · ✓ 0 passed |  |
+
+## @thymian/plugin-http-linter · lint
+
+### GET /pets -> 200
+
+| Severity | Status | Rule | Message |
+| --- | --- | --- | --- |
+| error | failed | <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-6.6.1"><code>rfc9110/origin-server-with-clock-must-generate-date-for-2xx-3xx-4xx</code></a> | Origin servers with a clock MUST generate Date header in 2xx, 3xx, and 4xx responses. |
+
+### GET /pets -> 401
+
+| Severity | Status | Rule | Message |
+| --- | --- | --- | --- |
+| error | failed | <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-6.6.1"><code>rfc9110/origin-server-with-clock-must-generate-date-for-2xx-3xx-4xx</code></a> | Origin servers with a clock MUST generate Date header in 2xx, 3xx, and 4xx responses. |
+| error | failed | <a href="https://www.rfc-editor.org/rfc/rfc9110.html#name-401-unauthorized"><code>rfc9110/server-must-send-www-authenticate-header-for-401-response</code></a> | The server generating a 401 response MUST send a WWW-Authenticate header field containing at least one challenge applicable to the target resource. |
+
+### POST /pets -> 201
+
+| Severity | Status | Rule | Message |
+| --- | --- | --- | --- |
+| error | failed | <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-6.6.1"><code>rfc9110/origin-server-with-clock-must-generate-date-for-2xx-3xx-4xx</code></a> | Origin servers with a clock MUST generate Date header in 2xx, 3xx, and 4xx responses. |
+
+### POST /pets -> 401
+
+| Severity | Status | Rule | Message |
+| --- | --- | --- | --- |
+| error | failed | <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-6.6.1"><code>rfc9110/origin-server-with-clock-must-generate-date-for-2xx-3xx-4xx</code></a> | Origin servers with a clock MUST generate Date header in 2xx, 3xx, and 4xx responses. |
+| error | failed | <a href="https://www.rfc-editor.org/rfc/rfc9110.html#name-401-unauthorized"><code>rfc9110/server-must-send-www-authenticate-header-for-401-response</code></a> | The server generating a 401 response MUST send a WWW-Authenticate header field containing at least one challenge applicable to the target resource. |
+
+### POST /pets -> 405
+
+| Severity | Status | Rule | Message |
+| --- | --- | --- | --- |
+| error | failed | <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-6.6.1"><code>rfc9110/origin-server-with-clock-must-generate-date-for-2xx-3xx-4xx</code></a> | Origin servers with a clock MUST generate Date header in 2xx, 3xx, and 4xx responses. |
+| error | failed | <a href="https://www.rfc-editor.org/rfc/rfc9110.html#name-405-method-not-allowed"><code>rfc9110/origin-server-must-generate-allow-header-for-405-response</code></a> | The origin server MUST generate an Allow header field in a 405 response containing a list of the target resource's currently supported methods. |
+
+### GET /pets/{id} -> 200
+
+| Severity | Status | Rule | Message |
+| --- | --- | --- | --- |
+| error | failed | <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-6.6.1"><code>rfc9110/origin-server-with-clock-must-generate-date-for-2xx-3xx-4xx</code></a> | Origin servers with a clock MUST generate Date header in 2xx, 3xx, and 4xx responses. |
+
+### GET /pets/{id} -> 301
+
+| Severity | Status | Rule | Message |
+| --- | --- | --- | --- |
+| error | failed | <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-6.6.1"><code>rfc9110/origin-server-with-clock-must-generate-date-for-2xx-3xx-4xx</code></a> | Origin servers with a clock MUST generate Date header in 2xx, 3xx, and 4xx responses. |
+
+### GET /pets/{id} -> 401
+
+| Severity | Status | Rule | Message |
+| --- | --- | --- | --- |
+| error | failed | <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-6.6.1"><code>rfc9110/origin-server-with-clock-must-generate-date-for-2xx-3xx-4xx</code></a> | Origin servers with a clock MUST generate Date header in 2xx, 3xx, and 4xx responses. |
+| error | failed | <a href="https://www.rfc-editor.org/rfc/rfc9110.html#name-401-unauthorized"><code>rfc9110/server-must-send-www-authenticate-header-for-401-response</code></a> | The server generating a 401 response MUST send a WWW-Authenticate header field containing at least one challenge applicable to the target resource. |
+
+### GET /pets/{id} -> 404
+
+| Severity | Status | Rule | Message |
+| --- | --- | --- | --- |
+| error | failed | <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-6.6.1"><code>rfc9110/origin-server-with-clock-must-generate-date-for-2xx-3xx-4xx</code></a> | Origin servers with a clock MUST generate Date header in 2xx, 3xx, and 4xx responses. |
+
+### DELETE /pets/{id} -> 204
+
+| Severity | Status | Rule | Message |
+| --- | --- | --- | --- |
+| error | failed | <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-6.6.1"><code>rfc9110/origin-server-with-clock-must-generate-date-for-2xx-3xx-4xx</code></a> | Origin servers with a clock MUST generate Date header in 2xx, 3xx, and 4xx responses. |
+
+### DELETE /pets/{id} -> 401
+
+| Severity | Status | Rule | Message |
+| --- | --- | --- | --- |
+| error | failed | <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-6.6.1"><code>rfc9110/origin-server-with-clock-must-generate-date-for-2xx-3xx-4xx</code></a> | Origin servers with a clock MUST generate Date header in 2xx, 3xx, and 4xx responses. |
+| error | failed | <a href="https://www.rfc-editor.org/rfc/rfc9110.html#name-401-unauthorized"><code>rfc9110/server-must-send-www-authenticate-header-for-401-response</code></a> | The server generating a 401 response MUST send a WWW-Authenticate header field containing at least one challenge applicable to the target resource. |
+
+### DELETE /pets/{id} -> 405
+
+| Severity | Status | Rule | Message |
+| --- | --- | --- | --- |
+| error | failed | <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-6.6.1"><code>rfc9110/origin-server-with-clock-must-generate-date-for-2xx-3xx-4xx</code></a> | Origin servers with a clock MUST generate Date header in 2xx, 3xx, and 4xx responses. |
+| error | failed | <a href="https://www.rfc-editor.org/rfc/rfc9110.html#name-405-method-not-allowed"><code>rfc9110/origin-server-must-generate-allow-header-for-405-response</code></a> | The origin server MUST generate an Allow header field in a 405 response containing a list of the target resource's currently supported methods. |
+
+### DELETE /pets/{id} -> 416
+
+| Severity | Status | Rule | Message |
+| --- | --- | --- | --- |
+| error | failed | <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-6.6.1"><code>rfc9110/origin-server-with-clock-must-generate-date-for-2xx-3xx-4xx</code></a> | Origin servers with a clock MUST generate Date header in 2xx, 3xx, and 4xx responses. |
+
+### GET /owners -> 200
+
+| Severity | Status | Rule | Message |
+| --- | --- | --- | --- |
+| error | failed | <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-6.6.1"><code>rfc9110/origin-server-with-clock-must-generate-date-for-2xx-3xx-4xx</code></a> | Origin servers with a clock MUST generate Date header in 2xx, 3xx, and 4xx responses. |
+
+### GET /owners -> 401
+
+| Severity | Status | Rule | Message |
+| --- | --- | --- | --- |
+| error | failed | <a href="https://www.rfc-editor.org/rfc/rfc9110.html#section-6.6.1"><code>rfc9110/origin-server-with-clock-must-generate-date-for-2xx-3xx-4xx</code></a> | Origin servers with a clock MUST generate Date header in 2xx, 3xx, and 4xx responses. |
+| error | failed | <a href="https://www.rfc-editor.org/rfc/rfc9110.html#name-401-unauthorized"><code>rfc9110/server-must-send-www-authenticate-header-for-401-response</code></a> | The server generating a 401 response MUST send a WWW-Authenticate header field containing at least one challenge applicable to the target resource. |

@@ -1,0 +1,19 @@
+-- command --
+thymian lint
+-- stdout --
+🚀  Tip: Found a bug or wanna give feedback? Run thymian feedback.
+
+-- stderr --
+No specification configured. The following specification files were detected:
+
+  - openapi.yaml
+
+Rerun with --spec to use a detected file, for example:
+
+  $ thymian lint --spec openapi:openapi.yaml
+
+Or generate a reusable config:
+
+  $ thymian generate config --for-spec openapi:openapi.yaml
+
+-- exit: 2 --
