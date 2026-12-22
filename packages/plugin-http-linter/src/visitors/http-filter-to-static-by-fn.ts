@@ -15,7 +15,9 @@ export type GroupByFn = (
 
 // A specification describes the values a header or query parameter may take,
 // but holds no value to group by.
-function refuseValueTheSpecificationOnlyDescribes(type: string): never {
+function refuseValueTheSpecificationOnlyDescribes(
+  type: 'queryParam' | 'requestHeader' | 'responseHeader',
+): never {
   throw new ThymianBaseError(
     `Unsupported group by expression "${type}" for grouping common HTTP transactions.`,
     {
