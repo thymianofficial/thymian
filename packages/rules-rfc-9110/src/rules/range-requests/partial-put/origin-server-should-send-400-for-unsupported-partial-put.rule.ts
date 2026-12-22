@@ -1,10 +1,15 @@
 import {
+  and,
   constant,
   httpRule,
   method,
+  not,
   requestHeader,
+  responseWith,
   type RuleFnResult,
   singleTestCase,
+  statusCode,
+  successfulStatusCode,
 } from '@thymian/core';
 
 // eslint-disable-next-line thymian-internal/require-rule-tags -- no concern-tag member fits this rule's topic
@@ -45,19 +50,25 @@ export default httpRule(
       }),
     }),
   )
-  // Test: probe only PUT operations that do NOT declare a 206 response — i.e.
-  // resources that do not advertise partial-PUT support — by replaying with an
-  // added Content-Range request header. Such a resource SHOULD answer 400; a 206
-  // means it does support partial PUT after all (also conformant). Any other
-  // status is a violation. Operations that declare a 206 are skipped, so a
-  // normal success status (200/204) on a partial-PUT-supporting resource is not
-  // flagged.
+  // Test: probe only PUT transactions with a declared 2xx status on operations
+  // that do NOT declare a 206 response — i.e. requests the server would
+  // otherwise carry out, on resources that do not advertise partial-PUT
+  // support — by replaying with an added Content-Range request header. A
+  // declared 401/403/404/409 is refused before Content-Range matters, so it is
+  // not probed. Such a resource SHOULD answer 400; a 206 means it does support
+  // partial PUT after all (also conformant). Any other status is a violation.
   .overrideTest(async (ctx) => {
     const results: RuleFnResult[] = [];
 
     await ctx.httpTest(
       singleTestCase()
-        .forTransactionsWith(method('PUT'))
+        .forTransactionsWith(
+          and(
+            method('PUT'),
+            successfulStatusCode(),
+            not(responseWith(statusCode(206))),
+          ),
+        )
         .run()
         .replayStep((step) =>
           step
@@ -65,19 +76,7 @@ export default httpRule(
             .run({ checkStatusCode: false })
             .done(),
         )
-        .transactions(([original, ranged]) => {
-          // A declared 206 response means the operation advertises partial-PUT
-          // support, so it is out of scope for this SHOULD (which constrains the
-          // unsupported case only). Skip it to avoid false positives on ordinary
-          // 200/204 success responses.
-          const declaresPartialPutSupport = ctx.format
-            .getNeighboursOfType(original.source.thymianReqId, 'http-response')
-            .some(([, response]) => response.statusCode === 206);
-
-          if (declaresPartialPutSupport) {
-            return;
-          }
-
+        .transactions(([, ranged]) => {
           const status = ranged.response.statusCode;
 
           if (status !== 400 && status !== 206) {

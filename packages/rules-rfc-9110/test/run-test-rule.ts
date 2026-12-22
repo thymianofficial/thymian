@@ -18,6 +18,16 @@ import {
 } from '@thymian/plugin-http-tester';
 
 /**
+ * The described transaction a rule runs against, with `siblings`: further
+ * responses the same operation declares.
+ */
+export type DescribedTransaction = {
+  req: ThymianHttpRequest;
+  res: ThymianHttpResponse;
+  siblings?: ThymianHttpResponse[];
+};
+
+/**
  * Runs a rule's `test` function through the real `HttpTestApiContext` against
  * one described transaction, answering every request with `live` (or with what
  * `live` returns for it), and returns the test cases it ran next to its results,
@@ -26,7 +36,7 @@ import {
  */
 export async function runTestRuleCases(
   rule: Rule,
-  described: { req: ThymianHttpRequest; res: ThymianHttpResponse },
+  described: DescribedTransaction,
   live: HttpResponse | ((request: HttpRequest) => HttpResponse),
 ): Promise<{
   results: RuleFnResult[];
@@ -37,6 +47,10 @@ export async function runTestRuleCases(
     described.req,
     described.res,
   );
+
+  for (const response of described.siblings ?? []) {
+    format.addHttpTransaction(described.req, response, 'test-source');
+  }
 
   const ctx = createHttpTestContext({
     format,
@@ -80,7 +94,7 @@ export async function runTestRuleCases(
 /** {@link runTestRuleCases}, returning only the rule's results. */
 export async function runTestRule(
   rule: Rule,
-  described: { req: ThymianHttpRequest; res: ThymianHttpResponse },
+  described: DescribedTransaction,
   live: HttpResponse | ((request: HttpRequest) => HttpResponse),
 ): Promise<RuleFnResult[]> {
   return (await runTestRuleCases(rule, described, live)).results;
