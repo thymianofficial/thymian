@@ -1,0 +1,6 @@
+summary: An Answer Script waits for a prompt, but the command ends without asking anything
+command: feedback
+answers:
+  unasked:
+    - prompt: Set up a project here?
+      keys: ⏎

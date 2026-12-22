@@ -1,0 +1,8 @@
+-- command --
+test-cli prompts
+-- screen --
+[blue]?[/] [bold]Set up a project here?[/] [dim](Y/n)[/]
+⟶ keys: n ⏎
+[green]✔[/] [bold]Set up a project here?[/] [cyan]No[/]
+Nothing was set up.
+-- exit: 0 --

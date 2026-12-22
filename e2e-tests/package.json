@@ -4,6 +4,7 @@
   "type": "module",
   "devDependencies": {
     "@homebridge/node-pty-prebuilt-multiarch": "^0.15.0",
+    "@inquirer/prompts": "^7.10.1",
     "@types/ws": "^8.18.1",
     "@xterm/headless": "^6.0.0",
     "cli-testing-library": "^3.0.1",

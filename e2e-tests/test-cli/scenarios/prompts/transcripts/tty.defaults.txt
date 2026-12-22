@@ -1,0 +1,30 @@
+-- command --
+test-cli prompts
+-- screen --
+[blue]?[/] [bold]Set up a project here?[/] [dim](Y/n)[/]
+⟶ keys: ⏎
+[green]✔[/] [bold]Set up a project here?[/] [cyan]Yes[/]
+[blue]?[/] [bold]Which plugins should it load?[/]
+[cyan]❯[/][green]◉[/][cyan] openapi[/]
+ ◯ http-linter
+ ◯ reporter
+
+[bold]↑↓[/] [dim]navigate • [/][bold]space[/] [dim]select • [/][bold]a[/] [dim]all • [/][bold]i[/] [dim]invert • [/][bold]⏎[/] [dim]submit[/]
+⟶ keys: ⏎
+[green]✔[/] [bold]Which plugins should it load?[/] [cyan]openapi[/]
+[blue]?[/] [bold]Which report format?[/]
+[cyan]❯ text[/]
+  markdown
+  json
+
+[bold]↑↓[/] [dim]navigate • [/][bold]⏎[/] [dim]select[/]
+⟶ keys: ⏎
+[green]✔[/] [bold]Which report format?[/] [cyan]text[/]
+[blue]?[/] [bold]Path of the configuration file[/] [dim](project.yaml)[/]
+⟶ keys: ⏎
+[green]✔[/] [bold]Path of the configuration file[/] [cyan]project.yaml[/]
+Wrote project.yaml.
+-- exit: 0 --
+-- file: project.yaml --
+plugins: [openapi]
+format: text

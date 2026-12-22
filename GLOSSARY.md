@@ -333,7 +333,8 @@ _Avoid_: output mode, validation mode, context
 **Answer Script**:
 One named path through a command's prompts in the `TTY` `Mode`: for each prompt, a substring
 to wait for and the keys to send. One `Scenario` may hold several, each giving its own
-`Transcript`.
+`Transcript`. A `Scenario` that names none replays one empty, unnamed Answer Script.
+_In code_: `AnswerScript`, the `answers` key of `scenario.yaml`.
 _Avoid_: answers file, input script, mock input
 
 **Transcript**:
@@ -343,7 +344,8 @@ the exit code, and every file the command created, changed or deleted, with valu
 between machines and replays replaced by named placeholders. Colour shows as tokens such as
 `[bold red]…[/]`, and a literal `[` as `[[` (stdout under `--json` stays raw JSON). The review
 surface for output changes: its diff in a pull request is the playthrough.
-_In code_: `transcripts/<mode>.txt` in the Scenario folder; `toMatchTranscript`.
+_In code_: `transcripts/<mode>.txt` in the Scenario folder, `tty.<answer-script>.txt` for a
+named Answer Script; `toMatchTranscript`.
 _Avoid_: snapshot (the mechanism, not the record), golden file, log, report
 
 **Command Check**:

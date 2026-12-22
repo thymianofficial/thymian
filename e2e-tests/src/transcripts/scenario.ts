@@ -18,6 +18,34 @@ export interface Scenario {
   env: Record<string, string>;
   /** The Modes this Scenario is not replayed in, each with the reason why. */
   skip: Partial<Record<Mode, string>>;
+  /**
+   * The paths through the command's prompts the TTY Mode replays, one
+   * Transcript each. Never empty: without `answers`, one unnamed, empty script.
+   */
+  answerScripts: AnswerScript[];
+}
+
+/**
+ * One named path through a command's prompts in the TTY Mode. The pipe Modes
+ * ignore it. The unnamed script (`name` empty) is the one a Scenario without
+ * `answers` gets; it writes `tty.txt`, a named one `tty.<name>.txt`.
+ */
+export interface AnswerScript {
+  name: string;
+  steps: AnswerStep[];
+}
+
+/** The Answer Script of a Scenario without `answers`: no prompt is answered. */
+export const noAnswers: AnswerScript = { name: '', steps: [] };
+
+/**
+ * Wait until `prompt` shows as a substring of the newly rendered lines, then
+ * send `keys`: whitespace-separated, each `⏎`, `space`, `↑`, `↓`, or literal
+ * text.
+ */
+export interface AnswerStep {
+  prompt: string;
+  keys: string;
 }
 
 /**
@@ -47,12 +75,50 @@ export function transcriptsDir(scenario: Scenario): string {
   return join(scenario.dir, 'transcripts');
 }
 
-export function transcriptPath(scenario: Scenario, mode: Mode): string {
-  return join(transcriptsDir(scenario), `${mode}.txt`);
+/**
+ * Where the Transcript of one replay lives: `tty.txt`, `tty.<script>.txt` for
+ * a named Answer Script, `pipe.txt` or `json.txt`. The pipe Modes ignore
+ * `script`.
+ */
+export function transcriptPath(
+  scenario: Scenario,
+  mode: Mode,
+  script?: AnswerScript,
+): string {
+  return join(transcriptsDir(scenario), `${replayLabel(mode, script)}.txt`);
+}
+
+/** A replay's name in tests and errors: `tty`, `tty.<script>`, `pipe`, `json`. */
+export function replayLabel(mode: Mode, script?: AnswerScript): string {
+  return mode === 'tty' && script?.name ? `tty.${script.name}` : mode;
+}
+
+/** One replay of a Scenario, labelled `tty`, `tty.<script>`, `pipe` or `json`. */
+export interface Replay {
+  mode: Mode;
+  /** Only in TTY; the pipe Modes ignore Answer Scripts. */
+  script?: AnswerScript;
+  label: string;
+}
+
+/** Every replay of the Scenario: one per Answer Script in TTY, one per pipe Mode. */
+export function replays(scenario: Scenario): Replay[] {
+  return activeModes(scenario).flatMap((mode): Replay[] =>
+    mode === 'tty'
+      ? scenario.answerScripts.map((script) => ({
+          mode,
+          script,
+          label: replayLabel(mode, script),
+        }))
+      : [{ mode, label: mode }],
+  );
 }
 
 const scenarioFile = 'scenario.yaml';
-const knownKeys = new Set(['summary', 'command', 'env', 'skip']);
+const knownKeys = new Set(['summary', 'command', 'env', 'answers', 'skip']);
+const stepKeys = new Set(['prompt', 'keys']);
+/** An Answer Script's name ends up in a file name, so it stays plain. */
+const scriptName = /^[a-z0-9][a-z0-9-]*$/;
 
 /** Every Scenario folder below `root`, sorted by name. */
 export function discoverScenarios(root: string): Scenario[] {
@@ -90,7 +156,7 @@ function loadScenario(root: string, dir: string): Scenario {
     }
   }
 
-  const { summary, command, env = {}, skip = {} } = data;
+  const { summary, command, env = {}, answers, skip = {} } = data;
   if (typeof summary !== 'string' || summary.trim() === '') {
     fail("'summary' must be a non-empty string");
   }
@@ -120,10 +186,62 @@ function loadScenario(root: string, dir: string): Scenario {
   return {
     name,
     dir,
+    answerScripts: answers === undefined ? [noAnswers] : answerScripts(answers),
     summary: summary as string,
     // Plain whitespace splitting: no quoting until a Scenario needs it.
     args: (command as string).trim().split(/\s+/),
     env: env as Record<string, string>,
     skip: skip as Partial<Record<Mode, string>>,
   };
+
+  function answerScripts(value: unknown): AnswerScript[] {
+    if (
+      typeof value !== 'object' ||
+      value === null ||
+      Array.isArray(value) ||
+      Object.keys(value).length === 0
+    ) {
+      return fail("'answers' must map Answer Script names to their steps");
+    }
+    return Object.entries(value).map(([script, steps]) => {
+      const at = `'answers.${script}'`;
+      if (!scriptName.test(script)) {
+        fail(`${at}: a name is lowercase letters, digits and dashes`);
+      }
+      if (!Array.isArray(steps) || steps.length === 0) {
+        fail(`${at} must be a non-empty list of steps`);
+      }
+      return {
+        name: script,
+        steps: (steps as unknown[]).map((step, i): AnswerStep => {
+          const where = `${at}[${i}]`;
+          if (
+            typeof step !== 'object' ||
+            step === null ||
+            Array.isArray(step)
+          ) {
+            return fail(`${where} must be a mapping with 'prompt' and 'keys'`);
+          }
+          for (const key of Object.keys(step)) {
+            if (!stepKeys.has(key)) {
+              fail(`${where}: unknown key '${key}'`);
+            }
+          }
+          const { prompt, keys } = step as Record<string, unknown>;
+          for (const [field, text] of [
+            ['prompt', prompt],
+            ['keys', keys],
+          ] as const) {
+            if (typeof text !== 'string' || text.trim() === '') {
+              fail(`${where}: '${field}' must be a non-empty string`);
+            }
+          }
+          return {
+            prompt: (prompt as string).trim(),
+            keys: (keys as string).trim().split(/\s+/).join(' '),
+          };
+        }),
+      };
+    });
+  }
 }

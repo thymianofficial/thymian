@@ -1,0 +1,11 @@
+-- command --
+test-cli prompts --json
+-- stdout --
+{
+  "error": {
+    "name": "NoTerminal",
+    "message": "prompts needs a terminal to ask in"
+  }
+}
+-- stderr --
+-- exit: 2 --

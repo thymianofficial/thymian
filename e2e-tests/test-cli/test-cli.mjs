@@ -84,6 +84,53 @@ switch (command) {
     console.error(sgr('33', 'a yellow line on stderr'));
     break;
   }
+  case 'prompts': {
+    // The four prompt kinds, one after another, as a command's setup asks
+    // them. What was chosen is printed and written, so each Answer Script's
+    // path shows in its Transcript.
+    // Without a terminal it asks nothing, so the pipe Modes ignore answers.
+    if (!process.stdin.isTTY) {
+      const message = 'needs a terminal to ask in';
+      if (process.argv.includes('--json')) {
+        const error = {
+          error: { name: 'NoTerminal', message: `prompts ${message}` },
+        };
+        process.stdout.write(`${JSON.stringify(error, null, 2)}\n`);
+      } else {
+        console.error(`prompts: ${message}`);
+      }
+      process.exitCode = 2;
+      break;
+    }
+    const { checkbox, confirm, input, select } =
+      await import('@inquirer/prompts');
+    if (!(await confirm({ message: 'Set up a project here?' }))) {
+      console.log('Nothing was set up.');
+      break;
+    }
+    const plugins = await checkbox({
+      message: 'Which plugins should it load?',
+      choices: [
+        { value: 'openapi', checked: true },
+        { value: 'http-linter' },
+        { value: 'reporter' },
+      ],
+    });
+    const format = await select({
+      message: 'Which report format?',
+      choices: [{ value: 'text' }, { value: 'markdown' }, { value: 'json' }],
+    });
+    const path = await input({
+      message: 'Path of the configuration file',
+      default: 'project.yaml',
+    });
+    writeFileSync(
+      path,
+      `plugins: [${plugins.join(', ')}]\nformat: ${format}\n`,
+    );
+    console.log(`Wrote ${path}.`);
+    break;
+  }
   case 'feedback':
     console.log(`feedback: ${process.env.THYMIAN_FEEDBACK}`);
     break;

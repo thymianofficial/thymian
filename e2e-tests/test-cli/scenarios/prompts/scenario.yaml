@@ -1,0 +1,24 @@
+summary: A confirm, a checkbox, a select and an input prompt, answered along three paths; without a terminal it asks nothing
+command: prompts
+answers:
+  defaults:
+    - prompt: Set up a project here?
+      keys: ⏎
+    - prompt: Which plugins should it load?
+      keys: ⏎
+    - prompt: Which report format?
+      keys: ⏎
+    - prompt: Path of the configuration file
+      keys: ⏎
+  chosen:
+    - prompt: Set up a project here?
+      keys: y ⏎
+    - prompt: Which plugins should it load?
+      keys: space ↓ space ↓ space ⏎
+    - prompt: Which report format?
+      keys: ↓ ↓ ↑ ⏎
+    - prompt: Path of the configuration file
+      keys: thymian.config.yaml ⏎
+  declined:
+    - prompt: Set up a project here?
+      keys: n ⏎

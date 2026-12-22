@@ -1,0 +1,6 @@
+summary: An Answer Script waits for a prompt the command never shows, while the command waits for an answer
+command: prompts
+answers:
+  reworded:
+    - prompt: Create a project here?
+      keys: ⏎

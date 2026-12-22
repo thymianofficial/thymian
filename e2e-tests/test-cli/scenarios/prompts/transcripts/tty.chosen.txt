@@ -1,0 +1,30 @@
+-- command --
+test-cli prompts
+-- screen --
+[blue]?[/] [bold]Set up a project here?[/] [dim](Y/n)[/]
+⟶ keys: y ⏎
+[green]✔[/] [bold]Set up a project here?[/] [cyan]Yes[/]
+[blue]?[/] [bold]Which plugins should it load?[/]
+[cyan]❯[/][green]◉[/][cyan] openapi[/]
+ ◯ http-linter
+ ◯ reporter
+
+[bold]↑↓[/] [dim]navigate • [/][bold]space[/] [dim]select • [/][bold]a[/] [dim]all • [/][bold]i[/] [dim]invert • [/][bold]⏎[/] [dim]submit[/]
+⟶ keys: space ↓ space ↓ space ⏎
+[green]✔[/] [bold]Which plugins should it load?[/] [cyan]http-linter, reporter[/]
+[blue]?[/] [bold]Which report format?[/]
+[cyan]❯ text[/]
+  markdown
+  json
+
+[bold]↑↓[/] [dim]navigate • [/][bold]⏎[/] [dim]select[/]
+⟶ keys: ↓ ↓ ↑ ⏎
+[green]✔[/] [bold]Which report format?[/] [cyan]markdown[/]
+[blue]?[/] [bold]Path of the configuration file[/] [dim](project.yaml)[/]
+⟶ keys: thymian.config.yaml ⏎
+[green]✔[/] [bold]Path of the configuration file[/] [cyan]thymian.config.yaml[/]
+Wrote thymian.config.yaml.
+-- exit: 0 --
+-- file: thymian.config.yaml --
+plugins: [http-linter, reporter]
+format: markdown

@@ -1,0 +1,6 @@
+-- command --
+test-cli prompts
+-- stdout --
+-- stderr --
+prompts: needs a terminal to ask in
+-- exit: 2 --
