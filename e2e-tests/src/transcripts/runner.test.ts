@@ -91,3 +91,34 @@ describe('an output invariant violation fails the replay', () => {
     );
   });
 });
+
+describe('a prompt an Answer Script waits for fails the replay', () => {
+  const failures = new Map(
+    discoverScenarios(join(testCli, 'prompt-failures')).map((s) => [s.name, s]),
+  );
+  const tty = (name: string) => {
+    const scenario = failures.get(name);
+    const script = scenario?.answerScripts[0];
+    if (!scenario || !script) {
+      throw new Error(`no prompt failure Scenario ${name}`);
+    }
+    return () => replay(scenario, 'tty', testCliBinary(), script);
+  };
+
+  it('when it is not shown within 10 s, showing the screen so far', async () => {
+    const started = Date.now();
+    await expect(tty('never-shown')()).rejects.toThrow(
+      "Scenario never-shown (tty.reworded): the prompt 'Create a project here?'" +
+        ' was not shown within 10000 ms.\n\nscreen so far:\n' +
+        '[blue]?[/] [bold]Set up a project here?[/] [dim](Y/n)[/]\n',
+    );
+    expect(Date.now() - started).toBeLessThan(15_000);
+  }, 20_000);
+
+  it('when the command ends without showing it', async () => {
+    await expect(tty('ends-first')()).rejects.toThrow(
+      "Scenario ends-first (tty.unasked): ended before the prompt 'Set up a project here?'" +
+        ' was shown.\n\nscreen so far:\nfeedback: never\n',
+    );
+  });
+});

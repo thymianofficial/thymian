@@ -35,6 +35,14 @@ export function createTerminal(): Terminal {
  * wrote stays, trailing spaces and trailing empty lines are dropped.
  */
 export function renderScreen(terminal: Terminal): string {
+  return renderLines(screenLines(terminal));
+}
+
+/**
+ * The terminal's whole buffer as lines of styled text, a line the terminal
+ * soft-wrapped joined back into one.
+ */
+export function screenLines(terminal: Terminal): Span[][] {
   const buffer = terminal.buffer.active;
   const lines: Span[][] = [];
   for (let y = 0; y < buffer.length; y++) {
@@ -50,7 +58,19 @@ export function renderScreen(terminal: Terminal): string {
       lines.push(spans);
     }
   }
+  return lines;
+}
 
+/** A line's text as a user reads it, without its colours. */
+export function plainText(line: Span[]): string {
+  return line.map(({ text }) => text).join('');
+}
+
+/**
+ * Lines as a Transcript shows them: with colour tokens, trailing spaces and
+ * trailing empty lines dropped, each ended by a line break.
+ */
+export function renderLines(lines: Span[][]): string {
   const rendered = lines.map((spans) => tokenise(spans).replace(/ +$/, ''));
   while (rendered.at(-1) === '') {
     rendered.pop();

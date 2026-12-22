@@ -15,9 +15,22 @@ import { join, relative, sep } from 'node:path';
 import pty from '@homebridge/node-pty-prebuilt-multiarch';
 
 import { checkOutputInvariants } from '../output-invariants.js';
-import { parseSgr, tokenise } from './colour.js';
-import { type Mode, modeArgs, projectDir, type Scenario } from './scenario.js';
-import { createTerminal, renderScreen, screenSize } from './screen.js';
+import { parseSgr, type Span, tokenise } from './colour.js';
+import {
+  type AnswerScript,
+  type Mode,
+  modeArgs,
+  noAnswers,
+  projectDir,
+  type Scenario,
+} from './scenario.js';
+import {
+  createTerminal,
+  plainText,
+  renderLines,
+  screenLines,
+  screenSize,
+} from './screen.js';
 
 /**
  * What a Scenario is replayed against: a display name for the Transcript's
@@ -66,8 +79,8 @@ const variance: [RegExp, string][] = [
 ];
 
 /**
- * Replay one Scenario in one Mode against `binary` and give back its
- * Transcript text. Each replay starts from a fresh copy of the Scenario's
+ * Replay one Scenario in one Mode against `binary`, in TTY with one of its
+ * Answer Scripts, and give back its Transcript text. Each replay starts from a fresh copy of the Scenario's
  * `project/` folder and its own home and XDG directories, so the user's own
  * setup cannot reach a Transcript. A replay whose output breaks an output
  * invariant fails, so no Transcript can record a broken contract.
@@ -76,6 +89,7 @@ export async function replay(
   scenario: Scenario,
   mode: Mode,
   binary: Binary,
+  script: AnswerScript = noAnswers,
 ): Promise<string> {
   const base = mkdtempSync(join(tmpdir(), 'thymian-transcript-'));
   try {
@@ -87,14 +101,19 @@ export async function replay(
       cpSync(projectDir(scenario), root, { recursive: true });
     }
 
+    const normalise = normaliser(root, home);
     const before = readTree(root);
-    const result =
+    const result = await (
       mode === 'tty'
-        ? await spawnTty(binary, scenario, root, home)
-        : await spawnPiped(binary, scenario, root, home, mode);
+        ? spawnTty(binary, scenario, script, root, home)
+        : spawnPiped(binary, scenario, root, home, mode)
+    ).catch((error: unknown) => {
+      throw error instanceof Error
+        ? new Error(normalise(error.message), { cause: error })
+        : error;
+    });
     const after = readTree(root);
 
-    const normalise = normaliser(root, home);
     assertInvariants(scenario, mode, result, normalise);
     return normalise(
       formatTranscript(
@@ -155,57 +174,154 @@ function childEnv(
   };
 }
 
+/** How long an Answer Script waits for each prompt before the replay fails. */
+const promptTimeoutMs = 10_000;
+/**
+ * How long the screen must stay unchanged before it is recorded or the next
+ * key is sent, so a prompt is recorded whole and each key lands on the
+ * prompt's settled state.
+ */
+const quietMs = 100;
+/** A command that never falls quiet is recorded after this long anyway. */
+const settleCapMs = 2_000;
+
+/** What each key name of an Answer Script sends; anything else is literal text. */
+const keySequences: Record<string, string> = {
+  '⏎': '\r',
+  space: ' ',
+  '↑': '\x1b[A',
+  '↓': '\x1b[B',
+};
+
+const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+
 /**
  * The TTY Mode: a real pseudo-terminal of a fixed size, its output rendered
  * the way a terminal shows it. Interactivity stays decided by the command's
  * own `isTTY`; nothing tells it that it is being replayed.
+ *
+ * The Answer Script is driven step by step: wait until the step's prompt
+ * shows in the lines rendered since the previous prompt, record those lines
+ * and a `⟶ keys: …` line, send the keys. The previous prompt's lines are
+ * recorded again in the next step, as its answer rewrote them. Once the
+ * command ends, the rest of the screen is recorded.
  */
-function spawnTty(
+async function spawnTty(
   binary: Binary,
   scenario: Scenario,
+  script: AnswerScript,
   root: string,
   home: string,
 ): Promise<SpawnResult> {
-  return new Promise((resolve, reject) => {
-    const terminal = createTerminal();
-    const child = pty.spawn(
-      binary.cmd,
-      [...binary.args, ...modeArgs(scenario, 'tty')],
-      {
-        name: 'xterm-256color',
-        ...screenSize,
-        cwd: root,
-        env: { ...childEnv(binary, scenario, home), TERM: 'xterm-256color' },
-      },
-    );
-    // Rendered once everything written so far is parsed.
-    const screen = () =>
-      new Promise<string>((done) =>
-        terminal.write('', () => done(renderScreen(terminal))),
-      );
+  const terminal = createTerminal();
+  const child = pty.spawn(
+    binary.cmd,
+    [...binary.args, ...modeArgs(scenario, 'tty')],
+    {
+      name: 'xterm-256color',
+      ...screenSize,
+      cwd: root,
+      env: { ...childEnv(binary, scenario, home), TERM: 'xterm-256color' },
+    },
+  );
 
-    const timeout = setTimeout(() => {
-      child.kill();
-      void screen().then((soFar) =>
-        reject(
-          new Error(
-            `Scenario ${scenario.name} (tty) did not end within ${replayTimeoutMs} ms.` +
-              `\n\nscreen so far:\n${soFar}`,
-          ),
-        ),
-      );
-    }, replayTimeoutMs);
-
-    child.onData((data) => terminal.write(data));
-    // node-pty reports the exit only once the terminal's output is drained.
-    child.onExit(({ exitCode }) => {
-      clearTimeout(timeout);
-      void screen().then((rendered) => {
-        terminal.dispose();
-        resolve({ screen: rendered, exitCode });
-      });
-    });
+  let lastOutput = Date.now();
+  let exitCode: number | undefined;
+  child.onData((data) => {
+    lastOutput = Date.now();
+    terminal.write(data);
   });
+  // node-pty reports the exit only once the terminal's output is drained.
+  const exited = new Promise<number>((done) =>
+    child.onExit(({ exitCode: code }) => {
+      exitCode = code;
+      done(code);
+    }),
+  );
+  // The screen, once everything written so far is parsed.
+  const lines = () =>
+    new Promise<Span[][]>((done) =>
+      terminal.write('', () => done(screenLines(terminal))),
+    );
+  const settle = async (since: number) => {
+    const cap = since + settleCapMs;
+    while (
+      exitCode === undefined &&
+      Date.now() < cap &&
+      Date.now() - Math.max(lastOutput, since) < quietMs
+    ) {
+      await sleep(10);
+    }
+  };
+  const fail = async (problem: string): Promise<never> => {
+    const soFar = renderLines(await lines());
+    throw new Error(
+      `Scenario ${scenario.name} (${ttyLabel(script)}): ${problem}` +
+        `\n\nscreen so far:\n${soFar}`,
+    );
+  };
+
+  // The first line the next step's prompt may show on.
+  let mark = 0;
+  try {
+    const recorded: string[] = [];
+    for (const step of script.steps) {
+      const shownAt = await waitForPrompt(step.prompt);
+      recorded.push(renderLines((await lines()).slice(mark)));
+      recorded.push(`⟶ keys: ${step.keys}\n`);
+      mark = shownAt;
+      for (const key of step.keys.split(' ')) {
+        const sent = Date.now();
+        child.write(keySequences[key] ?? key);
+        await settle(sent);
+      }
+    }
+
+    let timer: NodeJS.Timeout | undefined;
+    const exitCode = await Promise.race([
+      exited,
+      new Promise<void>((timedOut) => {
+        timer = setTimeout(timedOut, replayTimeoutMs);
+      }).then(() => fail(`did not end within ${replayTimeoutMs} ms.`)),
+    ]).finally(() => clearTimeout(timer));
+    recorded.push(renderLines((await lines()).slice(mark)));
+    return { screen: recorded.join(''), exitCode };
+  } finally {
+    if (exitCode === undefined) {
+      child.kill();
+    }
+    terminal.dispose();
+  }
+
+  /** The index of the first line from `mark` on that shows `prompt`. */
+  async function waitForPrompt(prompt: string): Promise<number> {
+    const deadline = Date.now() + promptTimeoutMs;
+    for (;;) {
+      const ended = exitCode !== undefined;
+      const screen = await lines();
+      const at = screen.findIndex(
+        (line, i) => i >= mark && plainText(line).includes(prompt),
+      );
+      if (at !== -1) {
+        // Recorded once the prompt is drawn whole.
+        await settle(Date.now());
+        return at;
+      }
+      if (ended) {
+        return fail(`ended before the prompt '${prompt}' was shown.`);
+      }
+      if (Date.now() >= deadline) {
+        return fail(
+          `the prompt '${prompt}' was not shown within ${promptTimeoutMs} ms.`,
+        );
+      }
+      await sleep(20);
+    }
+  }
+}
+
+function ttyLabel(script: AnswerScript): string {
+  return script.name ? `tty.${script.name}` : 'tty';
 }
 
 /** The pipe Mode: stdin closed and empty, stdout and stderr kept apart. */

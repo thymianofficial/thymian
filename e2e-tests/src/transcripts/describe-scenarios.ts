@@ -5,9 +5,9 @@ import { describe, expect, it } from 'vitest';
 
 import { type Binary, replay } from './runner.js';
 import {
-  activeModes,
   discoverScenarios,
   modes,
+  replays,
   transcriptPath,
   transcriptsDir,
 } from './scenario.js';
@@ -40,7 +40,8 @@ expect.extend({
 const updating = process.env.THYMIAN_TRANSCRIPTS_UPDATE === '1';
 
 /**
- * One test per Scenario and Mode for every Scenario folder below `root`,
+ * One test per Scenario, Mode and, in TTY, Answer Script for every Scenario
+ * folder below `root`,
  * replayed against `binary`, plus one check per Scenario that its
  * `transcripts/` folder holds no Transcript that no replay produces. A Mode
  * the Scenario skips shows as a skipped test with its reason, and its
@@ -54,25 +55,28 @@ export function describeScenarios(root: string, binary: () => Binary): void {
 
   for (const scenario of scenarios) {
     describe(`${scenario.name}: ${scenario.summary}`, () => {
+      const all = replays(scenario);
       for (const mode of modes) {
         const reason = scenario.skip[mode];
         if (reason !== undefined) {
           it.skip(`${mode}: skipped, ${reason}`, () => undefined);
           continue;
         }
-        it(mode, async () => {
-          const transcript = await replay(scenario, mode, binary());
-          await expect(transcript).toMatchTranscript(
-            transcriptPath(scenario, mode),
-          );
-        });
+        for (const { script, label } of all.filter((r) => r.mode === mode)) {
+          it(label, async () => {
+            const transcript = await replay(scenario, mode, binary(), script);
+            await expect(transcript).toMatchTranscript(
+              transcriptPath(scenario, mode, script),
+            );
+          });
+        }
       }
 
       it('has no obsolete Transcripts', () => {
         const dir = transcriptsDir(scenario);
         const expected = new Set(
-          activeModes(scenario).map((mode) =>
-            basename(transcriptPath(scenario, mode)),
+          replays(scenario).map(({ mode, script }) =>
+            basename(transcriptPath(scenario, mode, script)),
           ),
         );
         const obsolete = existsSync(dir)
