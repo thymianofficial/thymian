@@ -9,12 +9,12 @@ import {
   flags,
   paletteColour,
   rgbColour,
-  type Run,
+  type Span,
   type Style,
   tokenise,
 } from './colour.js';
 
-/** The size of the pseudo-terminal every TTY replay runs in. */
+/** The size of the pseudo-terminal every TTY replay spans in. */
 export const screenSize = { cols: 80, rows: 30 } as const;
 
 /**
@@ -36,30 +36,30 @@ export function createTerminal(): Terminal {
  */
 export function renderScreen(terminal: Terminal): string {
   const buffer = terminal.buffer.active;
-  const lines: Run[][] = [];
+  const lines: Span[][] = [];
   for (let y = 0; y < buffer.length; y++) {
     const line = buffer.getLine(y);
     if (!line) {
       continue;
     }
-    const runs = lineRuns(line, terminal.cols);
+    const spans = lineSpans(line, terminal.cols);
     const previous = lines.at(-1);
     if (line.isWrapped && previous) {
-      previous.push(...runs);
+      previous.push(...spans);
     } else {
-      lines.push(runs);
+      lines.push(spans);
     }
   }
 
-  const rendered = lines.map((runs) => tokenise(runs).replace(/ +$/, ''));
+  const rendered = lines.map((spans) => tokenise(spans).replace(/ +$/, ''));
   while (rendered.at(-1) === '') {
     rendered.pop();
   }
   return rendered.map((line) => `${line}\n`).join('');
 }
 
-function lineRuns(line: IBufferLine, cols: number): Run[] {
-  const runs: Run[] = [];
+function lineSpans(line: IBufferLine, cols: number): Span[] {
+  const spans: Span[] = [];
   let key = '';
   for (let x = 0; x < cols; x++) {
     const cell = line.getCell(x);
@@ -70,20 +70,20 @@ function lineRuns(line: IBufferLine, cols: number): Run[] {
     const style = cellStyle(cell);
     const text = cell.getChars() || ' ';
     const cellKey = JSON.stringify(style);
-    const previous = runs.at(-1);
+    const previous = spans.at(-1);
     if (previous && cellKey === key) {
       previous.text += text;
     } else {
-      runs.push({ style, text });
+      spans.push({ style, text });
       key = cellKey;
     }
   }
-  return runs;
+  return spans;
 }
 
 function cellStyle(cell: IBufferCell): Style {
   const style: Style = {};
-  const set: Record<Flag, number> = {
+  const attributes: Record<Flag, number> = {
     bold: cell.isBold(),
     dim: cell.isDim(),
     italic: cell.isItalic(),
@@ -95,7 +95,7 @@ function cellStyle(cell: IBufferCell): Style {
     overline: cell.isOverline(),
   };
   for (const flag of flags) {
-    if (set[flag]) {
+    if (attributes[flag]) {
       style[flag] = true;
     }
   }

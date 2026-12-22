@@ -6,7 +6,7 @@ thymian lint
 
 
 
-Summary: 0 [fg:#d1242f]errors[/], 0 [fg:#9a6700]warnings[/], 0 [fg:#0969da]hints[/], 0 [fg:#57606a]infos[/].
+Summary: 0 [fg:167]errors[/], 0 [fg:136]warnings[/], 0 [fg:32]hints[/], 0 [fg:102]infos[/].
 -- exit: 0 --
 -- file: .thymian/reports/[REPORT_DIR]/report.md --
 # Thymian Report

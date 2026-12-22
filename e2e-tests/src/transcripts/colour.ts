@@ -1,5 +1,5 @@
 /**
- * Colour as readable tokens, the same in every Mode. A run of text in one
+ * Colour as readable tokens, the same in every Mode. A span of text in one
  * style opens with one token naming every attribute it carries and closes
  * with `[/]`, e.g. `[bold red]Error[/]`:
  *
@@ -11,7 +11,7 @@
  * - the same with `bg:` for the background, `bg:red` for a named one.
  *
  * A literal `[` is written as `[[`, so a token and a placeholder such as
- * `[ROOT]` can never be mistaken for output. A run never crosses a line
+ * `[ROOT]` can never be mistaken for output. A span never crosses a line
  * break: it closes at the end of a line and opens again on the next.
  */
 
@@ -30,12 +30,12 @@ export interface Style {
   bg?: string;
 }
 
-export interface Run {
+export interface Span {
   style: Style;
   text: string;
 }
 
-const names = [
+const namedColours = [
   'black',
   'red',
   'green',
@@ -49,10 +49,10 @@ const names = [
 /** A palette colour: by name for the 16 named ones, by number above them. */
 export function paletteColour(index: number): string {
   if (index < 8) {
-    return names[index] as string;
+    return namedColours[index] as string;
   }
   if (index < 16) {
-    return `bright-${names[index - 8] as string}`;
+    return `bright-${namedColours[index - 8] as string}`;
   }
   return String(index);
 }
@@ -86,10 +86,10 @@ function token(style: Style): string {
   return parts.join(' ');
 }
 
-/** The runs as text with colour tokens. */
-export function tokenise(runs: Iterable<Run>): string {
+/** The spans as text with colour tokens. */
+export function tokenise(spans: Iterable<Span>): string {
   let result = '';
-  for (const { style, text } of runs) {
+  for (const { style, text } of spans) {
     const open = token(style);
     result += text
       .split('\n')
@@ -103,26 +103,26 @@ export function tokenise(runs: Iterable<Run>): string {
 }
 
 /**
- * Text with SGR escape sequences as it would read on a terminal, as runs of
+ * Text with SGR escape sequences as it would read on a terminal, as spans of
  * one style each. Every other escape sequence stays in the text, and an SGR
  * code without a token throws, so nothing a command writes is hidden.
  */
-export function parseSgr(text: string): Run[] {
-  const runs: Run[] = [];
+export function parseSgr(text: string): Span[] {
+  const spans: Span[] = [];
   let style: Style = {};
   let last = 0;
   // eslint-disable-next-line no-control-regex -- ESC starts every SGR sequence
   for (const match of text.matchAll(/\x1b\[([0-9;:]*)m/g)) {
     if (match.index > last) {
-      runs.push({ style, text: text.slice(last, match.index) });
+      spans.push({ style, text: text.slice(last, match.index) });
     }
     style = applySgr(style, match[1] ?? '');
     last = match.index + match[0].length;
   }
   if (last < text.length) {
-    runs.push({ style, text: text.slice(last) });
+    spans.push({ style, text: text.slice(last) });
   }
-  return runs;
+  return spans;
 }
 
 function applySgr(current: Style, params: string): Style {

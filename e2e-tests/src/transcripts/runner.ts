@@ -114,6 +114,17 @@ type SpawnResult =
   | { screen: string; exitCode: number }
   | { stdout: string; stderr: string; exitCode: number };
 
+/** Variables of the replaying machine that change how a command colours. */
+const inheritedVariance = new Set([
+  'FORCE_COLOR',
+  'NO_COLOR',
+  'CI',
+  'TERM',
+  'COLORTERM',
+  'TERM_PROGRAM',
+  'TERM_PROGRAM_VERSION',
+]);
+
 function childEnv(
   binary: Binary,
   scenario: Scenario,
@@ -122,15 +133,10 @@ function childEnv(
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(binary.env)) {
     // Colour is never forced either way, and no THYMIAN_* setting of the
-    // machine running the replay reaches the child. The terminal type is the
-    // Mode's: the pseudo-terminal's in TTY, none in a pipe.
-    if (
-      key === 'FORCE_COLOR' ||
-      key === 'NO_COLOR' ||
-      key === 'CI' ||
-      key === 'TERM' ||
-      key.startsWith('THYMIAN_')
-    ) {
+    // machine running the replay reaches the child. What the terminal is and
+    // how many colours it has is the Mode's alone: the pseudo-terminal's in
+    // TTY, none in a pipe, so the developer's own terminal cannot leak in.
+    if (inheritedVariance.has(key) || key.startsWith('THYMIAN_')) {
       continue;
     }
     env[key] = value;
@@ -161,12 +167,16 @@ function spawnTty(
 ): Promise<SpawnResult> {
   return new Promise((resolve, reject) => {
     const terminal = createTerminal();
-    const child = pty.spawn(binary.cmd, [...binary.args, ...scenario.args], {
-      name: 'xterm-256color',
-      ...screenSize,
-      cwd: root,
-      env: { ...childEnv(binary, scenario, home), TERM: 'xterm-256color' },
-    });
+    const child = pty.spawn(
+      binary.cmd,
+      [...binary.args, ...modeArgs(scenario, 'tty')],
+      {
+        name: 'xterm-256color',
+        ...screenSize,
+        cwd: root,
+        env: { ...childEnv(binary, scenario, home), TERM: 'xterm-256color' },
+      },
+    );
     // Rendered once everything written so far is parsed.
     const screen = () =>
       new Promise<string>((done) =>
@@ -175,11 +185,11 @@ function spawnTty(
 
     const timeout = setTimeout(() => {
       child.kill();
-      void screen().then((so) =>
+      void screen().then((soFar) =>
         reject(
           new Error(
             `Scenario ${scenario.name} (tty) did not end within ${replayTimeoutMs} ms.` +
-              `\n\nscreen so far:\n${so}`,
+              `\n\nscreen so far:\n${soFar}`,
           ),
         ),
       );

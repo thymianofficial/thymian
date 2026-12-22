@@ -24,8 +24,15 @@ const testCliBinary = (): Binary => ({
   name: 'test-cli',
   cmd: process.execPath,
   args: [join(testCli, 'test-cli.mjs')],
-  // Each forces colour one way; the runner must hand none of them on.
-  env: { ...getCleanEnv(), NO_COLOR: '1', CI: 'true' },
+  // Each forces colour one way or names the replaying machine's own terminal;
+  // the runner must hand none of them on.
+  env: {
+    ...getCleanEnv(),
+    FORCE_COLOR: '1',
+    NO_COLOR: '1',
+    CI: 'true',
+    COLORTERM: 'truecolor',
+  },
 });
 
 describeScenarios(join(testCli, 'scenarios'), testCliBinary);

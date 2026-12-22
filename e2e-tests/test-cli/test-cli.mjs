@@ -29,7 +29,7 @@ switch (command) {
     console.log('version: 0.0.0-PLACEHOLDER');
     console.log(`feedback: ${process.env.THYMIAN_FEEDBACK}`);
     console.log(
-      `colour: ${['FORCE_COLOR', 'NO_COLOR', 'CI']
+      `colour: ${['FORCE_COLOR', 'NO_COLOR', 'CI', 'COLORTERM']
         .map((name) => `${name}=${process.env[name] ?? '(unset)'}`)
         .join(' ')}, TERM=${process.env.TERM ?? '(unset)'}`,
     );
