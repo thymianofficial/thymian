@@ -4,7 +4,7 @@ title: 'UnsupportedGroupByExpression'
 
 ## The Cause
 
-The group by expression you're using is not supported for grouping common HTTP transactions. An expression is refused for one of two reasons.
+The group by expression you're using is not supported for grouping common HTTP transactions. Most refused expressions fall under one of two reasons.
 
 It asks for a fact that only a live response has, which a specification cannot answer:
 
@@ -19,6 +19,10 @@ It asks for a value that a specification only describes. A specification states 
 - `requestHeader` - A request header's value
 - `responseHeader` - A response header's value
 - `queryParam` - A query parameter's value
+
+Also unsupported:
+
+- `explicitlyDocumented` - Whether the specification documents a response under its own status code
 
 ## The Solution
 
