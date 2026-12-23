@@ -1,5 +1,6 @@
 import type { HttpFilterExpression } from '@thymian/core';
 import {
+  assertNoHeaderValueAskedOfSpecification,
   createFilterVisitor,
   equalsIgnoreCase,
   visitHttpFilter,
@@ -185,7 +186,9 @@ const visitor = createFilterVisitor<OperationObjectFilterFn>({
     }
     return ({ method: m }) => equalsIgnoreCase(m, method);
   },
-  visitRequestHeader({ header }) {
+  visitRequestHeader(expression) {
+    assertNoHeaderValueAskedOfSpecification(expression);
+    const { header } = expression;
     if (typeof header === 'undefined') {
       return () => false;
     }
@@ -258,7 +261,9 @@ const visitor = createFilterVisitor<OperationObjectFilterFn>({
     return ({ operationObject, document }) =>
       hasResponseBody(operationObject, document) === hasBody;
   },
-  visitResponseHeader({ header }) {
+  visitResponseHeader(expression) {
+    assertNoHeaderValueAskedOfSpecification(expression);
+    const { header } = expression;
     if (typeof header === 'undefined') {
       return () => false;
     }

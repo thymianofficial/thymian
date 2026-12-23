@@ -6,6 +6,7 @@ export * from './emitter/index.js';
 export * from './emitter/thymian-emitter.js';
 export * from './events/index.js';
 export * from './format/index.js';
+export * from './header-value-asked-of-specification.js';
 export * from './http.js';
 export * from './http-filter.js';
 export * from './http-filter-visitor.js';

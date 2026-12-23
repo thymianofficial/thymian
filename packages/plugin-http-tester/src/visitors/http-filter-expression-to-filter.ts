@@ -1,4 +1,5 @@
 import {
+  assertNoHeaderValueAskedOfSpecification,
   createFilterVisitor,
   createRegExpFromOriginWildcard,
   equalsIgnoreCase,
@@ -24,7 +25,9 @@ const visitor = createFilterVisitor<StaticFilter>({
     return (transaction: ThymianHttpTransaction) =>
       transaction.thymianReq.method.toLowerCase() === method.toLowerCase();
   },
-  visitRequestHeader({ header }) {
+  visitRequestHeader(expression) {
+    assertNoHeaderValueAskedOfSpecification(expression);
+    const { header } = expression;
     if (typeof header === 'undefined') {
       return () => false;
     }
@@ -113,7 +116,9 @@ const visitor = createFilterVisitor<StaticFilter>({
     return (transaction: ThymianHttpTransaction) =>
       !!transaction.thymianRes.schema === hasBody;
   },
-  visitResponseHeader({ header }) {
+  visitResponseHeader(expression) {
+    assertNoHeaderValueAskedOfSpecification(expression);
+    const { header } = expression;
     if (typeof header === 'undefined') {
       return () => false;
     }

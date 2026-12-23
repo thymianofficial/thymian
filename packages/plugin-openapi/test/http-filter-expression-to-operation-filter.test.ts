@@ -6,6 +6,7 @@ import {
   hasRequestBody,
   hasResponseBody,
   method,
+  not,
   or,
   origin,
   path as pathFilter,
@@ -88,6 +89,21 @@ describe('httpFilterExpressionToOperationFilter', () => {
 
       expect(filter(createOperationArgs({ path: '/users' }))).toBe(true);
       expect(filter(createOperationArgs({ path: '/posts' }))).toBe(false);
+    });
+  });
+
+  describe('a header value asked of the specification', () => {
+    it.each([
+      ['requestHeader', requestHeader('if-match', '"abc"')],
+      ['responseHeader', responseHeader('content-encoding', 'x-gzip')],
+      [
+        'a negated responseHeader',
+        not(responseHeader('content-encoding', 'x-gzip')),
+      ],
+    ])('throws for %s with a value', (_, expression) => {
+      expect(() => httpFilterExpressionToOperationFilter(expression)).toThrow(
+        /compares a header value, which only live traffic carries/,
+      );
     });
   });
 
