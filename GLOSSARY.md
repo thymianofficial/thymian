@@ -175,8 +175,16 @@ applicability it would also be asked of a specification, which cannot answer it.
 _In code_: `violatedWhen`.
 _Avoid_: check, assertion, validation
 
+**Filter Expression**:
+A declarative description of something a `Transaction` can be asked — a method, a status
+code, a declared response — that means the same in every `Validation Context`. A context
+that cannot answer one rejects it rather than answering something else. A rule uses filter
+expressions as its `Applicability`, its `Violation Condition`, and its `Group-by Expression`.
+_In code_: `HttpFilterExpression`.
+_Avoid_: filter, HTTP filter, predicate
+
 **Group-by Expression**:
-An HTTP filter expression used to sort `Transaction`s into groups, keyed by the value it picks
+A `Filter Expression` used to sort `Transaction`s into groups, keyed by the value it picks
 out of each, rather than to select them. Predicates that pick out no value, like `hasBody`,
 cannot be one.
 _In code_: the `groupBy` field of a rule context, compiled by `httpFilterExpressionToGroupByFn`.

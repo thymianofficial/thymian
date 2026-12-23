@@ -6,7 +6,7 @@ import {
   type GroupedCommonHttpRuleCriteria,
   type HttpFilterExpression,
   httpFilterExpressionToGroupByFn,
-  httpFilterExpressionToStaticFilter,
+  httpFilterExpressionToTransactionPredicate,
   type HttpRequest,
   httpRequestToCommonHttpRequest,
   type HttpResponse,
@@ -332,7 +332,8 @@ export class HttpTestApiContext<
       this.calledAppliesTo.length === 0
         ? transactions.length > 0 && !keptAny
         : this.calledAppliesTo.some((appliesTo) => {
-            const isApplicable = httpFilterExpressionToStaticFilter(appliesTo);
+            const isApplicable =
+              httpFilterExpressionToTransactionPredicate(appliesTo);
             return transactions.some((transaction) =>
               isApplicable(transaction, this.unfilteredFormat),
             );
@@ -376,7 +377,7 @@ export class HttpTestApiContext<
           ]
         : // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
           [appliesToOrCriteria, groupByArg!, violatedWhenArg!, undefined];
-    const isApplicable = httpFilterExpressionToStaticFilter(appliesTo);
+    const isApplicable = httpFilterExpressionToTransactionPredicate(appliesTo);
     const groupByFn = httpFilterExpressionToGroupByFn(groupByExpression);
 
     const test = httpTest(this.name, (test) =>

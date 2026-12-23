@@ -5,7 +5,7 @@ import {
   getContentType,
   getHeader,
   type HttpFilterExpression,
-  httpFilterExpressionToStaticFilter,
+  httpFilterExpressionToTransactionPredicate,
   type HttpFilterVisitor,
   type HttpRequest,
   type HttpResponse,
@@ -86,7 +86,7 @@ function createTransactionValidationVisitor(
     visitHasResponse(expr) {
       // Whether the operation declares such a response; one live pair cannot
       // answer that for its siblings.
-      const declaresResponse = httpFilterExpressionToStaticFilter(expr);
+      const declaresResponse = httpFilterExpressionToTransactionPredicate(expr);
       return (_req, _res, source) => declaresResponse(source, format);
     },
     visitIsAuthorized({ isAuthorized }) {

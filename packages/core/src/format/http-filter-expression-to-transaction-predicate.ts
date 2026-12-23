@@ -15,12 +15,12 @@ import {
   type ThymianHttpTransaction,
 } from './index.js';
 
-export type StaticFilter = (
+export type TransactionPredicate = (
   thymianTransaction: ThymianHttpTransaction,
   format: ThymianFormat,
 ) => boolean;
 
-const visitor = createFilterVisitor<StaticFilter>({
+const visitor = createFilterVisitor<TransactionPredicate>({
   visitMethod({ method }) {
     if (typeof method === 'undefined') {
       return () => false;
@@ -58,7 +58,7 @@ const visitor = createFilterVisitor<StaticFilter>({
       transaction.thymianReq.path === path;
   },
   visitHasResponse({ filter }) {
-    const nestedFilter = httpFilterExpressionToStaticFilter(filter);
+    const nestedFilter = httpFilterExpressionToTransactionPredicate(filter);
     return (transaction: ThymianHttpTransaction, format: ThymianFormat) =>
       format
         .getHttpResponsesOf(transaction.thymianReqId)
@@ -153,8 +153,8 @@ const visitor = createFilterVisitor<StaticFilter>({
   },
 });
 
-export function httpFilterExpressionToStaticFilter(
+export function httpFilterExpressionToTransactionPredicate(
   expression: HttpFilterExpression,
-): StaticFilter {
+): TransactionPredicate {
   return visitHttpFilter(expression, visitor);
 }

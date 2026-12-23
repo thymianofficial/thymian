@@ -4,7 +4,7 @@ export * from './edges/http-transaction.edge.js';
 export * from './edges/is-secured-with.edge.js';
 export * from './format-location.js';
 export * from './http-filter-expression-to-group-by-fn.js';
-export * from './http-filter-expression-to-static-filter.js';
+export * from './http-filter-expression-to-transaction-predicate.js';
 export * from './nodes/http-request.node.js';
 export * from './nodes/http-response.node.js';
 export * from './nodes/node.js';

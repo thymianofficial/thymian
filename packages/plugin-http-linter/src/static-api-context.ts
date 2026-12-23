@@ -6,7 +6,7 @@ import {
   type GroupedCommonHttpRuleCriteria,
   type HttpFilterExpression,
   httpFilterExpressionToGroupByFn,
-  httpFilterExpressionToStaticFilter,
+  httpFilterExpressionToTransactionPredicate,
   isNodeType,
   isRuleCriteria,
   type LintContext,
@@ -84,7 +84,7 @@ export class StaticApiContext implements LintContext {
     const [appliesTo, violatedWhen] = isRuleCriteria(appliesToOrCriteria)
       ? [appliesToOrCriteria.appliesTo, appliesToOrCriteria.violatedWhen]
       : [appliesToOrCriteria, violatedWhenArg ?? appliesToOrCriteria];
-    const isApplicable = httpFilterExpressionToStaticFilter(appliesTo);
+    const isApplicable = httpFilterExpressionToTransactionPredicate(appliesTo);
 
     const rawEntries: RuleFnResult[] = this.format
       .getThymianHttpTransactions()
@@ -108,7 +108,8 @@ export class StaticApiContext implements LintContext {
             location,
           );
         } else {
-          const isViolated = httpFilterExpressionToStaticFilter(violatedWhen);
+          const isViolated =
+            httpFilterExpressionToTransactionPredicate(violatedWhen);
           return isViolated(transaction, this.format)
             ? [
                 {
@@ -151,7 +152,7 @@ export class StaticApiContext implements LintContext {
         ]
       : // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
         [appliesToOrCriteria, groupByArg!, violatedWhenArg!];
-    const isApplicable = httpFilterExpressionToStaticFilter(appliesTo);
+    const isApplicable = httpFilterExpressionToTransactionPredicate(appliesTo);
     const groupByFn = httpFilterExpressionToGroupByFn(groupBy);
 
     const groups = this.format
