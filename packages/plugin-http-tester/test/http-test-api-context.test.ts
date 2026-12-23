@@ -899,6 +899,47 @@ describe('HttpTestApiContext', () => {
         /compares a header value, which only live traffic carries/,
       );
     });
+
+    it.each([
+      ['a different expectation', 'foo', 1],
+      ['100-continue', '100-continue', 0],
+    ])(
+      'honours the same value in violatedWhen against the live request with %s',
+      async (_, expect_, violations) => {
+        const live = new HttpTestApiContext(
+          'test-rule',
+          createMockHttpTestContext({
+            format: createThymianFormatWithTransaction(
+              createHttpRequest({ method: 'GET', path: '/users' }),
+              createHttpResponse({ statusCode: 200 }),
+            ),
+            sampleRequest: async (transaction) => ({
+              method: transaction.thymianReq.method,
+              origin: 'https://api.example.com',
+              path: transaction.thymianReq.path,
+              headers: { expect: expect_ },
+              pathParameters: {},
+              query: {},
+              authorize: true,
+              cookies: {},
+            }),
+            runRequest: async () => ({
+              statusCode: 200,
+              duration: 0,
+              headers: {},
+              trailers: {},
+            }),
+          }),
+        );
+
+        await expect(
+          live[validate]({
+            appliesTo: statusCode(200),
+            violatedWhen: not(requestHeader('expect', '100-continue')),
+          }),
+        ).resolves.toHaveLength(violations);
+      },
+    );
   });
 
   it('validateGroupedCommonHttpTransactions throws when appliesTo compares a header value', async () => {

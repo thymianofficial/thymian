@@ -39,13 +39,16 @@ export function httpFilterToTransactionFilter(
     case 'logic': {
       // Operands compile once, here, not on every evaluation: an expression
       // a compiler rejects then fails whatever the data.
-      if (filterExpression.type === 'and' || filterExpression.type === 'or') {
+      if (filterExpression.type === 'and') {
         const filters = filterExpression.filters.map((expr) =>
           httpFilterToTransactionFilter(expr, format),
         );
-        return filterExpression.type === 'and'
-          ? (...args) => filters.every((filter) => filter(...args))
-          : (...args) => filters.some((filter) => filter(...args));
+        return (...args) => filters.every((filter) => filter(...args));
+      } else if (filterExpression.type === 'or') {
+        const filters = filterExpression.filters.map((expr) =>
+          httpFilterToTransactionFilter(expr, format),
+        );
+        return (...args) => filters.some((filter) => filter(...args));
       } else if (filterExpression.type === 'xor') {
         const filters = filterExpression.filters.map((expr) =>
           httpFilterToTransactionFilter(expr, format),
@@ -174,23 +177,18 @@ export function requestScopedHttpFilterToTransactionFilter(
     }
     case 'path':
       return (req: ThymianHttpRequest) => req.path === filterExpression.path;
-    case 'hasResponse':
+    case 'hasResponse': {
+      const fn = httpFilterToTransactionFilter(filterExpression.filter, format);
+
       return (
         req: ThymianHttpRequest,
         reqId: string,
         res: ThymianHttpResponse,
         resId: string,
         responses: [string, ThymianHttpResponse][],
-      ) => {
-        const fn = httpFilterToTransactionFilter(
-          filterExpression.filter,
-          format,
-        );
-
-        return responses.some(([resId, res]) =>
-          fn(req, reqId, res, resId, responses),
-        );
-      };
+      ) =>
+        responses.some(([resId, res]) => fn(req, reqId, res, resId, responses));
+    }
     case 'protocol': {
       if (typeof filterExpression.protocol === 'undefined') {
         return () => false;
