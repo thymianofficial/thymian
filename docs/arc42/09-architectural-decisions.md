@@ -41,6 +41,7 @@ This chapter documents the significant architectural decisions made for Thymian.
 | [ADR-0031](adr/0031-a-hook-fail-verdict-is-a-violation-in-test.md)                              | A hook's fail verdict is a violation in `Test`                                             | Accepted | 2026-11-27 | —                                                                                                                      |
 | [ADR-0032](adr/0032-range-derived-responses-are-marked-and-judged-only-in-the-specification.md) | A Range-Derived Response is marked on its node, and only the specification is judged by it | Accepted | 2026-11-27 | —                                                                                                                      |
 | [ADR-0033](adr/0033-the-cli-does-not-list-not-applicable-executions.md)                         | The CLI does not list `notApplicable` executions                                           | Accepted | 2026-11-30 | —                                                                                                                      |
+| [ADR-0039](adr/0039-a-filter-expression-means-the-same-in-every-context.md)                     | A filter expression means the same in every validation context                             | Accepted | 2026-12-23 | —                                                                                                                      |
 
 ## Creating New ADRs
 

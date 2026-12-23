@@ -5,10 +5,13 @@ import {
   type CommonHttpResponse,
   equalsIgnoreCase,
   getHeader,
+  hasRequestBody,
+  hasResponseBody,
   type HttpFilterExpression,
   type HttpRequest,
   type HttpResponse,
   type LiveApiContext,
+  matchesOrigin,
   method,
   origin,
   path,
@@ -30,6 +33,7 @@ import { describe, expect, it } from 'vitest';
 import { createHttpRequest } from './factories/http-request.factory.js';
 import { createHttpResponse } from './factories/http-response.factory.js';
 import { createParameter } from './factories/parameter.factory.js';
+import { createStringSchema } from './factories/schema.factory.js';
 
 /**
  * One transaction as the specification describes it and as it actually
@@ -102,6 +106,10 @@ type TransactionOptions = {
   secured?: boolean;
   requestHeaders?: string[];
   responseHeaders?: string[];
+  /** The request body the operation declares; the actual request sends one when it does. */
+  requestBody?: 'required' | 'optional';
+  /** The response declares a body, and the actual response carries one. */
+  responseBody?: boolean;
 };
 
 type ActualOverrides = Pick<
@@ -121,6 +129,8 @@ function transaction(
     secured = false,
     requestHeaders = [],
     responseHeaders = [],
+    requestBody,
+    responseBody = false,
   } = options;
   const actual = {
     path,
@@ -142,12 +152,17 @@ function transaction(
         headers: Object.fromEntries(
           requestHeaders.map((name) => [name, createParameter()]),
         ),
+        ...(requestBody && {
+          bodyRequired: requestBody === 'required',
+          body: createStringSchema(),
+        }),
       }),
       response: createHttpResponse({
         statusCode,
         headers: Object.fromEntries(
           responseHeaders.map((name) => [name, createParameter()]),
         ),
+        ...(responseBody && { schema: createStringSchema() }),
       }),
       secured,
     },
@@ -159,6 +174,7 @@ function transaction(
         headers: Object.fromEntries(
           actual.requestHeaders.map((name) => [name, 'value']),
         ),
+        ...(requestBody && { body: 'content' }),
       },
       response: {
         statusCode: actual.statusCode,
@@ -169,6 +185,7 @@ function transaction(
             actual.responseHeaders.map((name) => [name, 'value']),
           ),
         },
+        ...(responseBody && { body: 'content' }),
         trailers: {},
         duration: 0,
       },
@@ -418,6 +435,105 @@ const scenarios: RuleContextScenario[] = [
       ),
     ],
     appliesTo: responseWith(responseHeader('x-rate-limit')),
+    applicable: [0],
+  },
+  {
+    name: 'hasRequestBody() applies to a declared body, required or optional',
+    transactions: [
+      transaction({
+        path: '/required',
+        method: 'POST',
+        requestBody: 'required',
+        responseHeaders: [VIOLATING_HEADER],
+      }),
+      transaction({
+        path: '/optional',
+        method: 'POST',
+        requestBody: 'optional',
+        responseHeaders: [VIOLATING_HEADER],
+      }),
+      transaction({
+        path: '/none',
+        method: 'POST',
+        responseHeaders: [VIOLATING_HEADER],
+      }),
+    ],
+    appliesTo: hasRequestBody(),
+    applicable: [0, 1],
+  },
+  {
+    name: 'hasRequestBody(false) applies to an operation that declares no body',
+    transactions: [
+      transaction({
+        path: '/required',
+        method: 'POST',
+        requestBody: 'required',
+        responseHeaders: [VIOLATING_HEADER],
+      }),
+      transaction({
+        path: '/optional',
+        method: 'POST',
+        requestBody: 'optional',
+        responseHeaders: [VIOLATING_HEADER],
+      }),
+      transaction({
+        path: '/none',
+        method: 'POST',
+        responseHeaders: [VIOLATING_HEADER],
+      }),
+    ],
+    appliesTo: hasRequestBody(false),
+    applicable: [2],
+  },
+  {
+    name: 'hasResponseBody(false) applies to a response without a body',
+    transactions: [
+      transaction({
+        path: '/with-body',
+        responseBody: true,
+        responseHeaders: [VIOLATING_HEADER],
+      }),
+      transaction({
+        path: '/without-body',
+        responseHeaders: [VIOLATING_HEADER],
+      }),
+    ],
+    appliesTo: hasResponseBody(false),
+    applicable: [1],
+  },
+  {
+    name: 'protocol() ignores the casing of the scheme',
+    transactions: [
+      transaction({
+        path: '/secure',
+        protocol: 'https',
+        responseHeaders: [VIOLATING_HEADER],
+      }),
+      transaction({
+        path: '/plain',
+        protocol: 'http',
+        responseHeaders: [VIOLATING_HEADER],
+      }),
+    ],
+    // The builder only takes lowercase; a hand-written expression may not.
+    appliesTo: { type: 'protocol', kind: 'request', protocol: 'HTTPS' },
+    applicable: [0],
+  },
+  {
+    name: 'matchesOrigin() matches the origin against a wildcard pattern',
+    transactions: [
+      transaction({
+        path: '/secure',
+        protocol: 'https',
+        responseHeaders: [VIOLATING_HEADER],
+      }),
+      transaction({
+        path: '/plain',
+        protocol: 'http',
+        responseHeaders: [VIOLATING_HEADER],
+      }),
+    ],
+    appliesTo: matchesOrigin('https://*.example.com'),
     applicable: [0],
   },
 ];

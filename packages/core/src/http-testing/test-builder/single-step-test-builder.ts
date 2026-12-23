@@ -7,6 +7,7 @@ import type {
 import {
   and,
   type HttpFilterExpression,
+  httpFilterExpressionToTransactionPredicate,
   type RequestFilterExpression,
 } from '../../index.js';
 import {
@@ -27,7 +28,6 @@ import {
   type RunRequestsOptions,
 } from '../operators/index.js';
 import type { BuilderPipeline } from './builder-pipeline.js';
-import { httpFilterToTransactionFilter } from './compilers/http-filter-to-transaction-filter.js';
 import { compileResponseScopedToResponseChecker } from './compilers/response-scoped-to-response-checker.js';
 import { compileResponseScopedExpressionToTransactionValidationFn } from './compilers/response-scoped-to-transaction-validator.js';
 import { overrideTemplate } from './override-request-template.js';
@@ -106,25 +106,13 @@ export class SingleStepTestBuilder<
   }
 
   forTransactionsWith(filterExpression: HttpFilterExpression): RunRequests {
-    this.pipeline.push(
-      filter<PipelineItem<ThymianHttpTransaction>>(({ current, ctx }) => {
-        const filterFn = httpFilterToTransactionFilter(
-          filterExpression,
-          ctx.format,
-        );
-        const responses = ctx.format.getNeighboursOfType(
-          current.thymianReqId,
-          'http-response',
-        );
+    const matches =
+      httpFilterExpressionToTransactionPredicate(filterExpression);
 
-        return filterFn(
-          current.thymianReq,
-          current.thymianReqId,
-          current.thymianRes,
-          current.thymianResId,
-          responses,
-        );
-      }),
+    this.pipeline.push(
+      filter<PipelineItem<ThymianHttpTransaction>>(({ current, ctx }) =>
+        matches(current, ctx.format),
+      ),
     );
 
     return this;
