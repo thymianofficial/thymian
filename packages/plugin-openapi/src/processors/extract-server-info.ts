@@ -40,35 +40,125 @@ function normalisedHost(protocol: string, host: string): string {
   }
 }
 
-// Normalised like any URL path, but a placeholder stays readable as `{name}`.
-function normalisedPath(path: string): string {
-  return new URL(path, 'http://base').pathname
-    .replaceAll('%7B', '{')
-    .replaceAll('%7D', '}');
+// Normalised like any URL path, but an unresolved placeholder stays readable as `{name}`.
+function normalisedPath(path: string, placeholders: string[]): string {
+  return placeholders.reduce(
+    (normalised, name) =>
+      normalised.replaceAll(`%7B${encodeURIComponent(name)}%7D`, `{${name}}`),
+    new URL(path, 'http://base').pathname,
+  );
 }
 
-function resolveVariables(
-  template: string,
-  server: OpenApiV31.ServerObject,
-  unresolved: Set<string>,
-): { value: string; complete: boolean } {
-  let complete = true;
+function quoted(names: string[], format = (name: string) => name): string {
+  return names.map((name) => `'${format(name)}'`).join(', ');
+}
 
-  const value = template.replaceAll(VARIABLE, (match, variable: string) => {
-    const resolved =
-      server.variables?.[variable]?.default ??
-      server.variables?.[variable]?.enum?.[0];
+function variablesThat(names: string[], singular: string, plural: string) {
+  return `${names.length > 1 ? 'variables' : 'variable'} ${quoted(names)} ${
+    names.length > 1 ? plural : singular
+  }`;
+}
 
-    if (resolved === undefined) {
-      unresolved.add(variable);
-      complete = false;
-      return match;
+/** What a server URL left open, and what was assumed in its place. */
+class Assumptions {
+  /** The URL as a whole: relative, or without a scheme. */
+  readonly shape: ('it is relative' | 'it has no scheme')[] = [];
+  readonly unresolved: string[] = [];
+  readonly placeholders: string[] = [];
+  readonly assumed: string[] = [];
+
+  constructor(private readonly server: OpenApiV31.ServerObject) {}
+
+  /** Substitutes the server's variables in one part of its URL. */
+  resolve(template: string): { value: string; unresolved: string[] } {
+    const unresolved: string[] = [];
+
+    const value = template.replaceAll(VARIABLE, (match, name: string) => {
+      const variable = this.server.variables?.[name];
+      const resolved = variable?.default ?? variable?.enum?.[0];
+
+      if (resolved === undefined) {
+        unresolved.push(name);
+        if (!this.unresolved.includes(name)) {
+          this.unresolved.push(name);
+        }
+        return match;
+      }
+
+      return resolved;
+    });
+
+    return { value, unresolved };
+  }
+
+  /** Resolves one part of the URL, or takes the fallback for it and notes that. */
+  part<T>(
+    template: string,
+    label: string,
+    fallback: T,
+    parse: (value: string) => T,
+  ): T {
+    const { value, unresolved } = this.resolve(template);
+
+    if (!unresolved.length) {
+      return parse(value);
     }
 
-    return resolved;
-  });
+    this.assumed.push(`${label} ${fallback}`);
+    return fallback;
+  }
 
-  return { value, complete };
+  path(template: string): string {
+    const { value, unresolved } = this.resolve(template);
+    this.placeholders.push(...new Set(unresolved));
+
+    return normalisedPath(value, this.placeholders);
+  }
+
+  describe(sourceName: string | undefined): string | undefined {
+    if (!this.shape.length && !this.unresolved.length) {
+      return undefined;
+    }
+
+    const declared = this.unresolved.filter(
+      (name) => this.server.variables?.[name] !== undefined,
+    );
+    const undeclared = this.unresolved.filter(
+      (name) => this.server.variables?.[name] === undefined,
+    );
+
+    const problems = [
+      ...this.shape,
+      ...(declared.length
+        ? [
+            variablesThat(
+              declared,
+              'has no default or enum',
+              'have no default or enum',
+            ),
+          ]
+        : []),
+      ...(undeclared.length
+        ? [variablesThat(undeclared, 'is not declared', 'are not declared')]
+        : []),
+    ];
+    const remedies = [
+      ...(this.shape.length ? ['make the URL absolute'] : []),
+      ...(declared.length ? ['set a default for the variable'] : []),
+      ...(undeclared.length ? ['declare the variable with a default'] : []),
+    ].join(' and ');
+
+    return [
+      `Server URL '${this.server.url}' in '${sourceName}': ${problems.join(', ')}.`,
+      ...(this.assumed.length ? [`Assuming ${this.assumed.join(', ')}.`] : []),
+      ...(this.placeholders.length
+        ? [
+            `Leaving ${quoted(this.placeholders, (name) => `{${name}}`)} in the path.`,
+          ]
+        : []),
+      `${remedies.charAt(0).toUpperCase()}${remedies.slice(1)}, or pass serverInfo for this input.`,
+    ].join(' ');
+  }
 }
 
 export function extractServerInfo(
@@ -77,106 +167,74 @@ export function extractServerInfo(
   logger: Logger = new NoopLogger(),
   context: ServerInfoContext = {},
 ): ServerInfo {
+  const report = (message: string) =>
+    context.fallbackFromUser ? logger.debug(message) : logger.warn(message);
+
   const localServer =
     serverObjects.find((serverObject) =>
       serverObject.url.includes('localhost'),
     ) ?? serverObjects[0];
 
-  const log = context.fallbackFromUser ? logger.debug : logger.warn;
-  const reportNoAbsoluteUrl = () => {
+  if (!localServer) {
     const { protocol, host, port } = defaultInfo;
-
-    log.call(
-      logger,
+    report(
       `'${context.sourceName}' declares no absolute server URL. Assuming ${protocol}://${host}:${port}. Add one to servers, or pass serverInfo for this input.`,
     );
-  };
 
-  if (!localServer) {
-    reportNoAbsoluteUrl();
     return { ...defaultInfo };
   }
 
-  const [, scheme = '', authority, path = ''] =
+  const [, scheme, authority, path = ''] =
     URL_PARTS.exec(localServer.url) ?? [];
+  const assumptions = new Assumptions(localServer);
+  let serverInfo: ServerInfo;
 
-  if (!scheme || authority === undefined) {
-    reportNoAbsoluteUrl();
+  if (authority === undefined) {
+    const { protocol, host, port } = defaultInfo;
+    assumptions.shape.push('it is relative');
+    assumptions.assumed.push(`origin ${protocol}://${host}:${port}`);
 
-    return {
-      ...defaultInfo,
-      basePath: normalisedPath(
-        resolveVariables(localServer.url, localServer, new Set()).value,
-      ),
-    };
-  }
-
-  const [, hostTemplate = '', portTemplate = ''] =
-    AUTHORITY_PARTS.exec(authority) ?? [];
-
-  const unresolved = new Set<string>();
-  const assumed: string[] = [];
-
-  const resolvedScheme = resolveVariables(scheme, localServer, unresolved);
-  let protocol = resolvedScheme.value.toLowerCase() as ServerInfo['protocol'];
-  if (!resolvedScheme.complete) {
-    protocol = defaultInfo.protocol;
-    assumed.push(`protocol ${protocol}`);
-  }
-
-  const resolvedHost = resolveVariables(hostTemplate, localServer, unresolved);
-  let host = defaultInfo.host;
-  if (resolvedHost.complete) {
-    host = normalisedHost(protocol, resolvedHost.value);
+    serverInfo = { protocol, host, port, basePath: assumptions.path(path) };
   } else {
-    assumed.push(`host ${host}`);
+    const [, hostTemplate = '', portTemplate = ''] =
+      AUTHORITY_PARTS.exec(authority) ?? [];
+
+    let protocol = defaultInfo.protocol;
+    if (scheme === undefined) {
+      assumptions.shape.push('it has no scheme');
+      assumptions.assumed.push(`protocol ${protocol}`);
+    } else {
+      protocol = assumptions.part(
+        scheme,
+        'protocol',
+        defaultInfo.protocol,
+        (value) => value.toLowerCase() as ServerInfo['protocol'],
+      );
+    }
+
+    const host = assumptions.part(
+      hostTemplate,
+      'host',
+      defaultInfo.host,
+      (value) => normalisedHost(protocol, value),
+    );
+    const port = assumptions.part(
+      portTemplate,
+      'port',
+      defaultPort(protocol),
+      (value) => {
+        const declared = parseInt(value);
+        return Number.isNaN(declared) ? defaultPort(protocol) : declared;
+      },
+    );
+
+    serverInfo = { protocol, host, port, basePath: assumptions.path(path) };
   }
 
-  const resolvedPort = resolveVariables(portTemplate, localServer, unresolved);
-  const declaredPort = parseInt(resolvedPort.value);
-  let port = Number.isNaN(declaredPort) ? defaultPort(protocol) : declaredPort;
-  if (!resolvedPort.complete) {
-    port = defaultPort(protocol);
-    assumed.push(`port ${port}`);
+  const message = assumptions.describe(context.sourceName);
+  if (message) {
+    report(message);
   }
 
-  const pathVariables = new Set<string>();
-  const resolvedPath = resolveVariables(path, localServer, pathVariables);
-  pathVariables.forEach((name) => unresolved.add(name));
-  const basePath = normalisedPath(resolvedPath.value);
-
-  if (unresolved.size > 0) {
-    const declared = [...unresolved].filter(
-      (name) => localServer.variables?.[name] !== undefined,
-    );
-    const undeclared = [...unresolved].filter(
-      (name) => localServer.variables?.[name] === undefined,
-    );
-    const variables = (names: string[], singular: string, plural: string) =>
-      names.length
-        ? `${names.length > 1 ? 'variables' : 'variable'} ${names
-            .map((name) => `'${name}'`)
-            .join(', ')} ${names.length > 1 ? plural : singular}`
-        : '';
-    const problems = [
-      variables(declared, 'has no default or enum', 'have no default or enum'),
-      variables(undeclared, 'is not declared', 'are not declared'),
-    ].filter(Boolean);
-    const remedy = undeclared.length
-      ? 'Declare the variable with a default'
-      : 'Set a default for the variable';
-
-    log.call(
-      logger,
-      `Server URL '${localServer.url}' in '${context.sourceName}': ${problems.join(', ')}.${
-        assumed.length ? ` Assuming ${assumed.join(', ')}.` : ''
-      }${
-        pathVariables.size
-          ? ` Leaving ${[...pathVariables].map((name) => `'{${name}}'`).join(', ')} in the path.`
-          : ''
-      } ${remedy}, or pass serverInfo for this input.`,
-    );
-  }
-
-  return { protocol, host, port, basePath };
+  return serverInfo;
 }

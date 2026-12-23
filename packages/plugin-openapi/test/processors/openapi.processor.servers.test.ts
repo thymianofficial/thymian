@@ -139,7 +139,7 @@ describe('OpenapiProcessor: server URLs', () => {
       { protocol: 'http', host: 'localhost', port: 8080, path: '/v1/pets' },
     ]);
     expect(warnings).toStrictEqual([
-      "'Pets' declares no absolute server URL. Assuming http://localhost:8080. Add one to servers, or pass serverInfo for this input.",
+      "Server URL '/v1' in 'Pets': it is relative. Assuming origin http://localhost:8080. Make the URL absolute, or pass serverInfo for this input.",
     ]);
   });
 
@@ -320,8 +320,8 @@ describe('OpenapiProcessor: server URLs', () => {
     ]);
   });
 
-  it('resolves the variables of a relative server URL', () => {
-    const { origins } = process(
+  it('resolves the variables of a relative server URL and reports the unresolved ones', () => {
+    const { origins, warnings } = process(
       documentWith([
         {
           url: '/{version}/{tenant}',
@@ -336,6 +336,57 @@ describe('OpenapiProcessor: server URLs', () => {
         host: 'localhost',
         port: 8080,
         path: '/v2/{tenant}/pets',
+      },
+    ]);
+    expect(warnings).toStrictEqual([
+      "Server URL '/{version}/{tenant}' in 'Pets': it is relative, variable 'tenant' has no default or enum. Assuming origin http://localhost:8080. Leaving '{tenant}' in the path. Make the URL absolute and set a default for the variable, or pass serverInfo for this input.",
+    ]);
+  });
+
+  it("takes the document's origin for a relative operation-level server", () => {
+    const { origins, warnings } = process(
+      documentWith([{ url: 'https://api.example.com/v1' }], {
+        '/pets': { get: { servers: [{ url: '/v2' }], responses } },
+      }),
+    );
+
+    expect(origins).toStrictEqual([
+      {
+        protocol: 'https',
+        host: 'api.example.com',
+        port: 443,
+        path: '/v2/pets',
+      },
+    ]);
+    expect(warnings).toStrictEqual([
+      "Server URL '/v2' in 'Pets': it is relative. Assuming origin https://api.example.com:443. Make the URL absolute, or pass serverInfo for this input.",
+    ]);
+  });
+
+  it('keeps the declared host of a server URL without a scheme', () => {
+    const { origins, warnings } = process(
+      documentWith([{ url: '//api.example.com/v1' }]),
+    );
+
+    expect(origins).toStrictEqual([
+      { protocol: 'http', host: 'api.example.com', port: 80, path: '/v1/pets' },
+    ]);
+    expect(warnings).toStrictEqual([
+      "Server URL '//api.example.com/v1' in 'Pets': it has no scheme. Assuming protocol http. Make the URL absolute, or pass serverInfo for this input.",
+    ]);
+  });
+
+  it('keeps braces the document itself percent-encoded', () => {
+    const { origins } = process(
+      documentWith([{ url: 'https://api.example.com/a%7Bb%7D' }]),
+    );
+
+    expect(origins).toStrictEqual([
+      {
+        protocol: 'https',
+        host: 'api.example.com',
+        port: 443,
+        path: '/a%7Bb%7D/pets',
       },
     ]);
   });
