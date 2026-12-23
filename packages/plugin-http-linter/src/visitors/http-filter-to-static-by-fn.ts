@@ -1,5 +1,4 @@
 import {
-  equalsIgnoreCase,
   type HttpFilterExpression,
   type HttpFilterVisitor,
   type LogicalExpression,
@@ -38,16 +37,15 @@ const visitor: HttpFilterVisitor<GroupByFn> = {
   visitResponseMediaType() {
     return (transaction) => transaction.thymianRes.mediaType;
   },
-  visitQueryParam({ param }) {
-    return (transaction) => {
-      if (!param) {
-        return '';
-      }
-
-      const keys = Object.keys(transaction.thymianReq.queryParameters);
-      const found = keys.find((k) => equalsIgnoreCase(k, param));
-      return found ? String(transaction.thymianReq.queryParameters[found]) : '';
-    };
+  visitQueryParam() {
+    throw new ThymianBaseError(
+      `Unsupported group by expression "queryParam" for grouping common HTTP transactions.`,
+      {
+        name: 'UnsupportedGroupByExpression',
+        ref: 'https://thymian.dev/references/errors/unsupported-group-by-expression/',
+        suggestions: ['Use another expression type.'],
+      },
+    );
   },
   visitIsAuthorized() {
     return (transaction, format) =>
@@ -56,15 +54,15 @@ const visitor: HttpFilterVisitor<GroupByFn> = {
   visitMethod() {
     return (transaction) => transaction.thymianReq.method.toUpperCase();
   },
-  visitRequestHeader({ header }) {
-    return (transaction) => {
-      if (!header) {
-        return '';
-      }
-      const keys = Object.keys(transaction.thymianReq.headers);
-      const found = keys.find((k) => equalsIgnoreCase(k, header));
-      return found ? String(transaction.thymianReq.headers[found]) : '';
-    };
+  visitRequestHeader() {
+    throw new ThymianBaseError(
+      `Unsupported group by expression "requestHeader" for grouping common HTTP transactions.`,
+      {
+        name: 'UnsupportedGroupByExpression',
+        ref: 'https://thymian.dev/references/errors/unsupported-group-by-expression/',
+        suggestions: ['Use another expression type.'],
+      },
+    );
   },
   visitPath() {
     return (transaction) => transaction.thymianReq.path;
@@ -72,15 +70,15 @@ const visitor: HttpFilterVisitor<GroupByFn> = {
   visitStatusCode() {
     return (transaction) => String(transaction.thymianRes.statusCode);
   },
-  visitResponseHeader({ header }) {
-    return (transaction) => {
-      if (!header) {
-        return '';
-      }
-      const keys = Object.keys(transaction.thymianRes.headers);
-      const found = keys.find((k) => equalsIgnoreCase(k, header));
-      return found ? String(transaction.thymianRes.headers[found]) : '';
-    };
+  visitResponseHeader() {
+    throw new ThymianBaseError(
+      `Unsupported group by expression "responseHeader" for grouping common HTTP transactions.`,
+      {
+        name: 'UnsupportedGroupByExpression',
+        ref: 'https://thymian.dev/references/errors/unsupported-group-by-expression/',
+        suggestions: ['Use another expression type.'],
+      },
+    );
   },
   visitHasResponse() {
     throw new ThymianBaseError(
@@ -146,10 +144,11 @@ const visitor: HttpFilterVisitor<GroupByFn> = {
     );
   },
   visitAnd(expr: Extract<LogicalExpression, { type: 'and' }>): GroupByFn {
+    // Compiled here, not per transaction, so an unsupported nested expression
+    // throws even when no transaction is applicable.
+    const fns = expr.filters.map(httpFilterToGroupByFn);
     return (transaction, format) =>
-      expr.filters
-        .map((filter) => httpFilterToGroupByFn(filter)(transaction, format))
-        .join(' ');
+      fns.map((fn) => fn(transaction, format)).join(' ');
   },
 };
 
