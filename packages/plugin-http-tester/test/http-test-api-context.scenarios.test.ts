@@ -71,6 +71,7 @@ describeRuleContextScenarios({
           origin: request.origin,
           path: request.path,
           headers: request.headers ?? {},
+          ...(request.body !== undefined && { body: request.body }),
           pathParameters: {},
           query: {},
           cookies: {},

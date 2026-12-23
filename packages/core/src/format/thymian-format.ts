@@ -29,7 +29,7 @@ import type { HttpLink } from './edges/http-link.edge.js';
 import type { HttpTransaction } from './edges/http-transaction.edge.js';
 import type { IsSecuredWith } from './edges/is-secured-with.edge.js';
 import type { SampleHttpTransaction } from './edges/sample-http-transaction.edge.js';
-import { httpFilterExpressionToTransactionFilter } from './http-filter-expression-to-transaction-filter.js';
+import { httpFilterExpressionToTransactionPredicate } from './http-filter-expression-to-transaction-predicate.js';
 import type { ThymianHttpRequest } from './nodes/http-request.node.js';
 import type { ThymianHttpResponse } from './nodes/http-response.node.js';
 import type { SampleHttpRequest } from './nodes/sample-http-request.node.js';
@@ -860,16 +860,12 @@ export class ThymianFormat {
   ): ThymianFormat {
     const copied = this.graph.copy();
 
-    const filterFn =
-      typeof fn === 'function'
-        ? fn
-        : httpFilterExpressionToTransactionFilter(fn);
+    const filterFn = typeof fn === 'function' ? fn : this.matching(fn);
 
     // 1. if the filter function returns false for a transaction, its corresponding edge is dropped
     this.getThymianHttpTransactions()
       .filter(
-        (transaction, _, transactions) =>
-          !filterFn(transaction, transactions, this),
+        (transaction, _, transactions) => !filterFn(transaction, transactions),
       )
       .forEach((transaction) => {
         copied.dropEdge(transaction.transactionId);
@@ -887,6 +883,13 @@ export class ThymianFormat {
     });
 
     return new ThymianFormat(copied);
+  }
+
+  private matching(
+    expression: HttpFilterExpression,
+  ): (transaction: ThymianHttpTransaction) => boolean {
+    const matches = httpFilterExpressionToTransactionPredicate(expression);
+    return (transaction) => matches(transaction, this);
   }
 
   static fromHttpTransactions(

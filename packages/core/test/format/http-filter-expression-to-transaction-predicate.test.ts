@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { httpFilterExpressionToTransactionFilter } from '../../src/format/http-filter-expression-to-transaction-filter.js';
+import { httpFilterExpressionToTransactionPredicate } from '../../src/format/http-filter-expression-to-transaction-predicate.js';
 import { ThymianFormat } from '../../src/format/thymian-format.js';
 import type {
   ThymianHttpRequest,
@@ -12,6 +12,7 @@ import {
   explicitlyDocumented,
   hasRequestBody,
   hasResponseBody,
+  matchesOrigin,
   method,
   not,
   or,
@@ -30,7 +31,7 @@ import {
   url,
 } from '../../src/index.js';
 
-describe('http-filter-expression-to-transaction-filter', () => {
+describe('httpFilterExpressionToTransactionPredicate', () => {
   const sourceName = 'test-source';
 
   function createHttpRequest(
@@ -89,12 +90,10 @@ describe('http-filter-expression-to-transaction-filter', () => {
         [{ method: 'post', path: '/users' }, {}],
       ]);
 
-      const filter = httpFilterExpressionToTransactionFilter(method('get'));
+      const filter = httpFilterExpressionToTransactionPredicate(method('get'));
       const transactions = format.getThymianHttpTransactions();
 
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
+      const result = transactions.filter((t) => filter(t, format));
 
       expect(result).toHaveLength(1);
       expect(result[0]?.thymianReq.method).toBe('get');
@@ -103,12 +102,10 @@ describe('http-filter-expression-to-transaction-filter', () => {
     it('should be case-insensitive', () => {
       const format = createFormatWithTransactions([[{ method: 'GET' }, {}]]);
 
-      const filter = httpFilterExpressionToTransactionFilter(method('get'));
+      const filter = httpFilterExpressionToTransactionPredicate(method('get'));
       const transactions = format.getThymianHttpTransactions();
 
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
+      const result = transactions.filter((t) => filter(t, format));
 
       expect(result).toHaveLength(1);
     });
@@ -116,16 +113,14 @@ describe('http-filter-expression-to-transaction-filter', () => {
     it('should return false for undefined method', () => {
       const format = createFormatWithTransactions([[{ method: 'get' }, {}]]);
 
-      const filter = httpFilterExpressionToTransactionFilter({
+      const filter = httpFilterExpressionToTransactionPredicate({
         type: 'method',
         kind: 'request',
         method: undefined,
       });
       const transactions = format.getThymianHttpTransactions();
 
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
+      const result = transactions.filter((t) => filter(t, format));
 
       expect(result).toHaveLength(0);
     });
@@ -148,14 +143,12 @@ describe('http-filter-expression-to-transaction-filter', () => {
         ],
       ]);
 
-      const filter = httpFilterExpressionToTransactionFilter(
+      const filter = httpFilterExpressionToTransactionPredicate(
         requestHeader('content-type'),
       );
       const transactions = format.getThymianHttpTransactions();
 
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
+      const result = transactions.filter((t) => filter(t, format));
 
       expect(result).toHaveLength(1);
     });
@@ -176,14 +169,12 @@ describe('http-filter-expression-to-transaction-filter', () => {
         ],
       ]);
 
-      const filter = httpFilterExpressionToTransactionFilter(
+      const filter = httpFilterExpressionToTransactionPredicate(
         requestHeader('CONTENT-TYPE'),
       );
       const transactions = format.getThymianHttpTransactions();
 
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
+      const result = transactions.filter((t) => filter(t, format));
 
       expect(result).toHaveLength(1);
     });
@@ -191,16 +182,14 @@ describe('http-filter-expression-to-transaction-filter', () => {
     it('should return false for undefined header', () => {
       const format = createFormatWithTransactions([[{}, {}]]);
 
-      const filter = httpFilterExpressionToTransactionFilter({
+      const filter = httpFilterExpressionToTransactionPredicate({
         type: 'requestHeader',
         kind: 'request',
         header: undefined,
       });
       const transactions = format.getThymianHttpTransactions();
 
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
+      const result = transactions.filter((t) => filter(t, format));
 
       expect(result).toHaveLength(0);
     });
@@ -223,14 +212,12 @@ describe('http-filter-expression-to-transaction-filter', () => {
         ],
       ]);
 
-      const filter = httpFilterExpressionToTransactionFilter(
+      const filter = httpFilterExpressionToTransactionPredicate(
         queryParameter('limit'),
       );
       const transactions = format.getThymianHttpTransactions();
 
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
+      const result = transactions.filter((t) => filter(t, format));
 
       expect(result).toHaveLength(1);
     });
@@ -251,14 +238,12 @@ describe('http-filter-expression-to-transaction-filter', () => {
         ],
       ]);
 
-      const filter = httpFilterExpressionToTransactionFilter(
+      const filter = httpFilterExpressionToTransactionPredicate(
         queryParameter('limit'),
       );
       const transactions = format.getThymianHttpTransactions();
 
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
+      const result = transactions.filter((t) => filter(t, format));
 
       expect(result).toHaveLength(1);
     });
@@ -266,52 +251,46 @@ describe('http-filter-expression-to-transaction-filter', () => {
     it('should return false for undefined param', () => {
       const format = createFormatWithTransactions([[{}, {}]]);
 
-      const filter = httpFilterExpressionToTransactionFilter({
+      const filter = httpFilterExpressionToTransactionPredicate({
         type: 'queryParam',
         kind: 'request',
         param: undefined,
       });
       const transactions = format.getThymianHttpTransactions();
 
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
+      const result = transactions.filter((t) => filter(t, format));
 
       expect(result).toHaveLength(0);
     });
   });
 
   describe('visitPath', () => {
-    it('should match path ending', () => {
+    it('compares the path template exactly, not its ending', () => {
       const format = createFormatWithTransactions([
+        [{ path: '/users' }, {}],
         [{ path: '/api/users' }, {}],
-        [{ path: '/api/posts' }, {}],
       ]);
 
-      const filter = httpFilterExpressionToTransactionFilter(path('/users'));
+      const filter = httpFilterExpressionToTransactionPredicate(path('/users'));
       const transactions = format.getThymianHttpTransactions();
 
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
+      const result = transactions.filter((t) => filter(t, format));
 
       expect(result).toHaveLength(1);
-      expect(result[0]?.thymianReq.path).toBe('/api/users');
+      expect(result[0]?.thymianReq.path).toBe('/users');
     });
 
     it('should return false for undefined path', () => {
       const format = createFormatWithTransactions([[{}, {}]]);
 
-      const filter = httpFilterExpressionToTransactionFilter({
+      const filter = httpFilterExpressionToTransactionPredicate({
         type: 'path',
         kind: 'request',
         path: undefined,
       });
       const transactions = format.getThymianHttpTransactions();
 
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
+      const result = transactions.filter((t) => filter(t, format));
 
       expect(result).toHaveLength(0);
     });
@@ -324,17 +303,34 @@ describe('http-filter-expression-to-transaction-filter', () => {
         [{ protocol: 'https', host: 'api.example.com', port: 443 }, {}],
       ]);
 
-      const filter = httpFilterExpressionToTransactionFilter(
+      const filter = httpFilterExpressionToTransactionPredicate(
         origin('http://localhost:8080'),
       );
       const transactions = format.getThymianHttpTransactions();
 
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
+      const result = transactions.filter((t) => filter(t, format));
 
       expect(result).toHaveLength(1);
       expect(result[0]?.thymianReq.host).toBe('localhost');
+    });
+  });
+
+  describe('visitMatchesOrigin', () => {
+    it('matches an origin against a wildcard pattern', () => {
+      const format = createFormatWithTransactions([
+        [{ protocol: 'https', host: 'api.example.com', port: 443 }, {}],
+        [{ protocol: 'https', host: 'example.org', port: 443 }, {}],
+      ]);
+
+      const filter = httpFilterExpressionToTransactionPredicate(
+        matchesOrigin('https://*.example.com'),
+      );
+
+      const result = format
+        .getThymianHttpTransactions()
+        .filter((t) => filter(t, format));
+
+      expect(result.map((t) => t.thymianReq.host)).toEqual(['api.example.com']);
     });
   });
 
@@ -345,12 +341,10 @@ describe('http-filter-expression-to-transaction-filter', () => {
         [{ port: 3000 }, {}],
       ]);
 
-      const filter = httpFilterExpressionToTransactionFilter(port(8080));
+      const filter = httpFilterExpressionToTransactionPredicate(port(8080));
       const transactions = format.getThymianHttpTransactions();
 
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
+      const result = transactions.filter((t) => filter(t, format));
 
       expect(result).toHaveLength(1);
       expect(result[0]?.thymianReq.port).toBe(8080);
@@ -364,15 +358,29 @@ describe('http-filter-expression-to-transaction-filter', () => {
         [{ protocol: 'http' }, {}],
       ]);
 
-      const filter = httpFilterExpressionToTransactionFilter(protocol('https'));
+      const filter = httpFilterExpressionToTransactionPredicate(
+        protocol('https'),
+      );
       const transactions = format.getThymianHttpTransactions();
 
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
+      const result = transactions.filter((t) => filter(t, format));
 
       expect(result).toHaveLength(1);
       expect(result[0]?.thymianReq.protocol).toBe('https');
+    });
+
+    it('ignores the casing of the scheme', () => {
+      const format = createFormatWithTransactions([
+        [{ protocol: 'https' }, {}],
+      ]);
+
+      const filter = httpFilterExpressionToTransactionPredicate(
+        protocol('HTTPS'),
+      );
+
+      expect(filter(format.getThymianHttpTransactions()[0]!, format)).toBe(
+        true,
+      );
     });
   });
 
@@ -390,54 +398,52 @@ describe('http-filter-expression-to-transaction-filter', () => {
         ],
       ]);
 
-      const filter = httpFilterExpressionToTransactionFilter(
+      const filter = httpFilterExpressionToTransactionPredicate(
         url('http://localhost:8080/users'),
       );
       const transactions = format.getThymianHttpTransactions();
 
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
+      const result = transactions.filter((t) => filter(t, format));
 
       expect(result).toHaveLength(1);
     });
   });
 
   describe('visitHasBody', () => {
-    it('should match when request has body', () => {
-      const format = createFormatWithTransactions([
+    const transactions = (): ThymianFormat =>
+      createFormatWithTransactions([
         [{ method: 'post', bodyRequired: true }, {}],
-        [{ method: 'get', bodyRequired: false }, {}],
+        [{ method: 'patch', bodyRequired: false }, {}],
+        [{ method: 'get' }, {}],
       ]);
 
-      const filter = httpFilterExpressionToTransactionFilter(
-        hasRequestBody(true),
-      );
-      const transactions = format.getThymianHttpTransactions();
+    function methodsMatching(
+      expression: Parameters<
+        typeof httpFilterExpressionToTransactionPredicate
+      >[0],
+    ): string[] {
+      const format = transactions();
+      const filter = httpFilterExpressionToTransactionPredicate(expression);
 
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
+      return format
+        .getThymianHttpTransactions()
+        .filter((t) => filter(t, format))
+        .map((t) => t.thymianReq.method);
+    }
 
-      expect(result).toHaveLength(1);
-      expect(result[0]?.thymianReq.bodyRequired).toBe(true);
+    it('hasRequestBody() matches a declared body, required or optional', () => {
+      expect(methodsMatching(hasRequestBody())).toEqual(['post', 'patch']);
     });
 
-    it('should match when request does not have body', () => {
-      const format = createFormatWithTransactions([
-        [{ method: 'get', bodyRequired: false }, {}],
+    it('hasRequestBody(false) matches an operation that declares no body', () => {
+      expect(methodsMatching(hasRequestBody(false))).toEqual(['get']);
+    });
+
+    it('a hasBody expression without a value asks for a body', () => {
+      expect(methodsMatching({ type: 'hasBody', kind: 'request' })).toEqual([
+        'post',
+        'patch',
       ]);
-
-      const filter = httpFilterExpressionToTransactionFilter(
-        hasRequestBody(false),
-      );
-      const transactions = format.getThymianHttpTransactions();
-
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
-
-      expect(result).toHaveLength(1);
     });
   });
 
@@ -448,14 +454,12 @@ describe('http-filter-expression-to-transaction-filter', () => {
         [{ method: 'post', mediaType: 'application/xml' }, {}],
       ]);
 
-      const filter = httpFilterExpressionToTransactionFilter(
+      const filter = httpFilterExpressionToTransactionPredicate(
         requestMediaType('application/json'),
       );
       const transactions = format.getThymianHttpTransactions();
 
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
+      const result = transactions.filter((t) => filter(t, format));
 
       expect(result).toHaveLength(1);
       expect(result[0]?.thymianReq.mediaType).toBe('application/json');
@@ -469,12 +473,12 @@ describe('http-filter-expression-to-transaction-filter', () => {
         [{}, { statusCode: 404 }],
       ]);
 
-      const filter = httpFilterExpressionToTransactionFilter(statusCode(200));
+      const filter = httpFilterExpressionToTransactionPredicate(
+        statusCode(200),
+      );
       const transactions = format.getThymianHttpTransactions();
 
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
+      const result = transactions.filter((t) => filter(t, format));
 
       expect(result).toHaveLength(1);
       expect(result[0]?.thymianRes.statusCode).toBe(200);
@@ -483,17 +487,19 @@ describe('http-filter-expression-to-transaction-filter', () => {
 
   describe('default responses', () => {
     const statusesMatching = (
-      expression: Parameters<typeof httpFilterExpressionToTransactionFilter>[0],
+      expression: Parameters<
+        typeof httpFilterExpressionToTransactionPredicate
+      >[0],
     ): (number | 'default')[] => {
       const format = createFormatWithTransactions([
         [{}, { statusCode: 200 }],
         [{}, { statusCode: 'default' }],
       ]);
-      const filter = httpFilterExpressionToTransactionFilter(expression);
+      const filter = httpFilterExpressionToTransactionPredicate(expression);
       const transactions = format.getThymianHttpTransactions();
 
       return transactions
-        .filter((t) => filter(t, transactions, format))
+        .filter((t) => filter(t, format))
         .map((t) => t.thymianRes.statusCode);
     };
 
@@ -513,18 +519,20 @@ describe('http-filter-expression-to-transaction-filter', () => {
 
   describe('visitExplicitlyDocumented', () => {
     const pathsMatching = (
-      expression: Parameters<typeof httpFilterExpressionToTransactionFilter>[0],
+      expression: Parameters<
+        typeof httpFilterExpressionToTransactionPredicate
+      >[0],
     ): string[] => {
       const format = createFormatWithTransactions([
         [{ path: '/explicit' }, { statusCode: 402 }],
         [{ path: '/range' }, { statusCode: 402, derivedFromRange: '4XX' }],
         [{ path: '/default' }, { statusCode: 'default' }],
       ]);
-      const filter = httpFilterExpressionToTransactionFilter(expression);
+      const filter = httpFilterExpressionToTransactionPredicate(expression);
       const transactions = format.getThymianHttpTransactions();
 
       return transactions
-        .filter((t) => filter(t, transactions, format))
+        .filter((t) => filter(t, format))
         .map((t) => t.thymianReq.path);
     };
 
@@ -550,14 +558,12 @@ describe('http-filter-expression-to-transaction-filter', () => {
         [{}, { statusCode: 404 }],
       ]);
 
-      const filter = httpFilterExpressionToTransactionFilter(
+      const filter = httpFilterExpressionToTransactionPredicate(
         statusCodeRange(200, 299),
       );
       const transactions = format.getThymianHttpTransactions();
 
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
+      const result = transactions.filter((t) => filter(t, format));
 
       expect(result).toHaveLength(2);
     });
@@ -569,14 +575,12 @@ describe('http-filter-expression-to-transaction-filter', () => {
         [{}, { statusCode: 300 }],
       ]);
 
-      const filter = httpFilterExpressionToTransactionFilter(
+      const filter = httpFilterExpressionToTransactionPredicate(
         statusCodeRange(200, 299),
       );
       const transactions = format.getThymianHttpTransactions();
 
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
+      const result = transactions.filter((t) => filter(t, format));
 
       expect(result).toHaveLength(2);
     });
@@ -589,14 +593,12 @@ describe('http-filter-expression-to-transaction-filter', () => {
         [{}, { statusCode: 204 }],
       ]);
 
-      const filter = httpFilterExpressionToTransactionFilter(
+      const filter = httpFilterExpressionToTransactionPredicate(
         hasResponseBody(true),
       );
       const transactions = format.getThymianHttpTransactions();
 
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
+      const result = transactions.filter((t) => filter(t, format));
 
       expect(result).toHaveLength(1);
       expect(result[0]?.thymianRes.schema).toBeDefined();
@@ -605,14 +607,12 @@ describe('http-filter-expression-to-transaction-filter', () => {
     it('should match when response does not have body', () => {
       const format = createFormatWithTransactions([[{}, { statusCode: 204 }]]);
 
-      const filter = httpFilterExpressionToTransactionFilter(
+      const filter = httpFilterExpressionToTransactionPredicate(
         hasResponseBody(false),
       );
       const transactions = format.getThymianHttpTransactions();
 
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
+      const result = transactions.filter((t) => filter(t, format));
 
       expect(result).toHaveLength(1);
     });
@@ -636,14 +636,12 @@ describe('http-filter-expression-to-transaction-filter', () => {
         ],
       ]);
 
-      const filter = httpFilterExpressionToTransactionFilter(
+      const filter = httpFilterExpressionToTransactionPredicate(
         responseHeader('x-rate-limit'),
       );
       const transactions = format.getThymianHttpTransactions();
 
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
+      const result = transactions.filter((t) => filter(t, format));
 
       expect(result).toHaveLength(1);
     });
@@ -665,14 +663,12 @@ describe('http-filter-expression-to-transaction-filter', () => {
         ],
       ]);
 
-      const filter = httpFilterExpressionToTransactionFilter(
+      const filter = httpFilterExpressionToTransactionPredicate(
         responseHeader('CONTENT-TYPE'),
       );
       const transactions = format.getThymianHttpTransactions();
 
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
+      const result = transactions.filter((t) => filter(t, format));
 
       expect(result).toHaveLength(1);
     });
@@ -680,16 +676,14 @@ describe('http-filter-expression-to-transaction-filter', () => {
     it('should return false for undefined header', () => {
       const format = createFormatWithTransactions([[{}, {}]]);
 
-      const filter = httpFilterExpressionToTransactionFilter({
+      const filter = httpFilterExpressionToTransactionPredicate({
         type: 'responseHeader',
         header: undefined,
         kind: 'response',
       });
       const transactions = format.getThymianHttpTransactions();
 
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
+      const result = transactions.filter((t) => filter(t, format));
 
       expect(result).toHaveLength(0);
     });
@@ -702,14 +696,12 @@ describe('http-filter-expression-to-transaction-filter', () => {
         [{}, { statusCode: 200, mediaType: 'application/xml' }],
       ]);
 
-      const filter = httpFilterExpressionToTransactionFilter(
+      const filter = httpFilterExpressionToTransactionPredicate(
         responseMediaType('application/json'),
       );
       const transactions = format.getThymianHttpTransactions();
 
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
+      const result = transactions.filter((t) => filter(t, format));
 
       expect(result).toHaveLength(1);
       expect(result[0]?.thymianRes.mediaType).toBe('application/json');
@@ -737,14 +729,12 @@ describe('http-filter-expression-to-transaction-filter', () => {
         sourceName: 'test',
       });
 
-      const filter = httpFilterExpressionToTransactionFilter(
+      const filter = httpFilterExpressionToTransactionPredicate(
         authorization(true),
       );
       const transactions = format.getThymianHttpTransactions();
 
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
+      const result = transactions.filter((t) => filter(t, format));
 
       expect(result).toHaveLength(1);
     });
@@ -752,42 +742,52 @@ describe('http-filter-expression-to-transaction-filter', () => {
     it('should match unsecured requests', () => {
       const format = createFormatWithTransactions([[{}, {}]]);
 
-      const filter = httpFilterExpressionToTransactionFilter(
+      const filter = httpFilterExpressionToTransactionPredicate(
         authorization(false),
       );
       const transactions = format.getThymianHttpTransactions();
 
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
+      const result = transactions.filter((t) => filter(t, format));
 
       expect(result).toHaveLength(1);
     });
   });
 
   describe('visitHasResponse', () => {
-    it('should apply nested filter', () => {
-      const format = createFormatWithTransactions([[{}, { statusCode: 200 }]]);
-
-      const filter = httpFilterExpressionToTransactionFilter({
-        type: 'hasResponse',
-        kind: 'request',
-        filter: statusCode(200),
-      });
-      const transactions = format.getThymianHttpTransactions();
-
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
+    it('asks the responses the request declares, not the transaction itself', () => {
+      const format = new ThymianFormat();
+      const req = createHttpRequest();
+      format.addHttpTransaction(
+        req,
+        createHttpResponse({ statusCode: 200, label: '200' }),
+        sourceName,
+      );
+      format.addHttpTransaction(
+        req,
+        createHttpResponse({ statusCode: 404, label: '404' }),
+        sourceName,
       );
 
-      expect(result).toHaveLength(1);
+      const filter = httpFilterExpressionToTransactionPredicate(
+        and(statusCode(200), {
+          type: 'hasResponse',
+          kind: 'request',
+          filter: statusCode(404),
+        }),
+      );
+
+      const result = format
+        .getThymianHttpTransactions()
+        .filter((t) => filter(t, format));
+
+      expect(result.map((t) => t.thymianRes.statusCode)).toEqual([200]);
     });
   });
 
   describe('visitResponseTrailer', () => {
     it('should throw error', () => {
       expect(() =>
-        httpFilterExpressionToTransactionFilter({
+        httpFilterExpressionToTransactionPredicate({
           type: 'responseTrailer',
           kind: 'response',
         }),
@@ -803,14 +803,12 @@ describe('http-filter-expression-to-transaction-filter', () => {
         [{ method: 'get' }, { statusCode: 404 }],
       ]);
 
-      const filter = httpFilterExpressionToTransactionFilter(
+      const filter = httpFilterExpressionToTransactionPredicate(
         and(method('get'), statusCode(200)),
       );
       const transactions = format.getThymianHttpTransactions();
 
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
+      const result = transactions.filter((t) => filter(t, format));
 
       expect(result).toHaveLength(1);
       expect(result[0]?.thymianReq.method).toBe('get');
@@ -824,14 +822,12 @@ describe('http-filter-expression-to-transaction-filter', () => {
         [{ method: 'delete' }, {}],
       ]);
 
-      const filter = httpFilterExpressionToTransactionFilter(
+      const filter = httpFilterExpressionToTransactionPredicate(
         or(method('get'), method('post')),
       );
       const transactions = format.getThymianHttpTransactions();
 
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
+      const result = transactions.filter((t) => filter(t, format));
 
       expect(result).toHaveLength(2);
     });
@@ -843,14 +839,12 @@ describe('http-filter-expression-to-transaction-filter', () => {
         [{ method: 'get', port: 3000 }, {}],
       ]);
 
-      const filter = httpFilterExpressionToTransactionFilter(
+      const filter = httpFilterExpressionToTransactionPredicate(
         and(or(method('get'), method('post')), port(8080)),
       );
       const transactions = format.getThymianHttpTransactions();
 
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
+      const result = transactions.filter((t) => filter(t, format));
 
       expect(result).toHaveLength(2);
     });
@@ -859,12 +853,10 @@ describe('http-filter-expression-to-transaction-filter', () => {
   describe('edge cases', () => {
     it('should handle empty transactions array', () => {
       const format = new ThymianFormat();
-      const filter = httpFilterExpressionToTransactionFilter(method('get'));
+      const filter = httpFilterExpressionToTransactionPredicate(method('get'));
       const transactions = format.getThymianHttpTransactions();
 
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
+      const result = transactions.filter((t) => filter(t, format));
 
       expect(result).toHaveLength(0);
     });
@@ -872,14 +864,12 @@ describe('http-filter-expression-to-transaction-filter', () => {
     it('should handle transactions with empty headers', () => {
       const format = createFormatWithTransactions([[{ headers: {} }, {}]]);
 
-      const filter = httpFilterExpressionToTransactionFilter(
+      const filter = httpFilterExpressionToTransactionPredicate(
         requestHeader('content-type'),
       );
       const transactions = format.getThymianHttpTransactions();
 
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
+      const result = transactions.filter((t) => filter(t, format));
 
       expect(result).toHaveLength(0);
     });
@@ -889,14 +879,12 @@ describe('http-filter-expression-to-transaction-filter', () => {
         [{ queryParameters: {} }, {}],
       ]);
 
-      const filter = httpFilterExpressionToTransactionFilter(
+      const filter = httpFilterExpressionToTransactionPredicate(
         queryParameter('limit'),
       );
       const transactions = format.getThymianHttpTransactions();
 
-      const result = transactions.filter((t) =>
-        filter(t, transactions, format),
-      );
+      const result = transactions.filter((t) => filter(t, format));
 
       expect(result).toHaveLength(0);
     });

@@ -12,6 +12,7 @@ import {
 import {
   isExplicitlyDocumented,
   type ThymianFormat,
+  type ThymianHttpRequest,
   type ThymianHttpTransaction,
 } from './index.js';
 
@@ -83,9 +84,11 @@ const visitor = createFilterVisitor<TransactionPredicate>({
       return `${req.protocol}://${req.host}:${req.port}` === origin;
     };
   },
-  visitHasBody({ hasBody }) {
+  visitHasBody({ hasBody = true }) {
+    // Whether the operation declares a request body at all, required or
+    // optional: the specification's answer to "does this request carry one".
     return (transaction: ThymianHttpTransaction) =>
-      transaction.thymianReq.bodyRequired === hasBody;
+      declaresRequestBody(transaction.thymianReq) === hasBody;
   },
   visitPort({ port }) {
     return (transaction: ThymianHttpTransaction) =>
@@ -106,14 +109,17 @@ const visitor = createFilterVisitor<TransactionPredicate>({
     };
   },
   visitProtocol({ protocol }) {
+    if (typeof protocol === 'undefined') {
+      return () => false;
+    }
     return (transaction: ThymianHttpTransaction) =>
-      transaction.thymianReq.protocol === protocol;
+      equalsIgnoreCase(transaction.thymianReq.protocol, protocol);
   },
   visitStatusCode({ code }) {
     return (transaction: ThymianHttpTransaction) =>
       transaction.thymianRes.statusCode === code;
   },
-  visitHasResponseBody({ hasBody }) {
+  visitHasResponseBody({ hasBody = true }) {
     return (transaction: ThymianHttpTransaction) =>
       !!transaction.thymianRes.schema === hasBody;
   },
@@ -153,6 +159,18 @@ const visitor = createFilterVisitor<TransactionPredicate>({
   },
 });
 
+function declaresRequestBody(req: ThymianHttpRequest): boolean {
+  // Only a declared request body sets `bodyRequired`; a body without a schema
+  // leaves `body` unset, so both are asked.
+  return req.bodyRequired !== undefined || req.body !== undefined;
+}
+
+/**
+ * Compiles a filter expression into a predicate over a specification
+ * transaction and the format it belongs to. It is the one answer core gives to
+ * a filter expression: the linter, the tester's selection of what to send and
+ * `ThymianFormat.filter` all ask it, so an expression means the same in each.
+ */
 export function httpFilterExpressionToTransactionPredicate(
   expression: HttpFilterExpression,
 ): TransactionPredicate {
