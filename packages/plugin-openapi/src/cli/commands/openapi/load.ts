@@ -25,12 +25,6 @@ export default class Load extends BaseCliRunCommand<typeof Load> {
       filter: constant(true),
       cwd: this.flags.cwd,
       logger: this.logger,
-      serverInfo: {
-        port: 8080,
-        host: 'localhost',
-        protocol: 'http',
-        basePath: '',
-      },
     });
 
     this.log(JSON.stringify(format.export()));

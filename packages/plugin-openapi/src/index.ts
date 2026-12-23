@@ -13,6 +13,7 @@ import { loadAndTransform, validateOpenApi } from './load-openapi.js';
 import type { ServerInfo } from './processors/extract-server-info.js';
 import type { ExternalRefOptions } from './ref-loaders.js';
 
+export { defaultServerInfo } from './processors/extract-server-info.js';
 export type { ExternalRefOptions } from './ref-loaders.js';
 
 export type OpenApiPluginOptions = {
@@ -60,13 +61,6 @@ declare module '@thymian/core' {
     };
   }
 }
-
-export const defaultServerInfo: ServerInfo = {
-  port: 8080,
-  host: 'localhost',
-  protocol: 'http',
-  basePath: '',
-};
 
 export const openApiPlugin: ThymianPlugin<OpenApiPluginOptions> = {
   name: '@thymian/plugin-openapi',
@@ -126,7 +120,6 @@ export const openApiPlugin: ThymianPlugin<OpenApiPluginOptions> = {
     emitter.onAction('openapi.transform', async ({ content, filter }, ctx) => {
       const [, thymianFormat] = await loadAndTransform(content, {
         logger,
-        serverInfo: defaultServerInfo,
         cwd: opts.cwd,
         filter: filter ?? constant(true),
         externalRefs,
@@ -168,7 +161,7 @@ export const openApiPlugin: ThymianPlugin<OpenApiPluginOptions> = {
             {
               logger,
               format,
-              serverInfo: description.serverInfo ?? defaultServerInfo,
+              serverInfo: description.serverInfo,
               sourceName: description.sourceName,
               cwd: opts.cwd,
               filter: constant(true),

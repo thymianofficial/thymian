@@ -476,7 +476,7 @@ export async function openapiToThymianFormat(
   document: OpenAPIV3_1.Document,
   options: {
     logger?: Logger;
-    serverInfo: ServerInfo;
+    serverInfo?: ServerInfo;
     filter: HttpFilterExpression;
     filePath?: string;
     format?: ThymianFormat;
@@ -520,7 +520,7 @@ export async function loadAndTransform(
   value: string,
   options: {
     logger: Logger;
-    serverInfo: ServerInfo;
+    serverInfo?: ServerInfo;
     cwd: string;
     filter: HttpFilterExpression;
     format?: ThymianFormat;
