@@ -5,6 +5,8 @@ import {
   createRegExpFromOriginWildcard,
   type GroupedCommonHttpRuleCriteria,
   type HttpFilterExpression,
+  httpFilterExpressionToGroupByFn,
+  httpFilterExpressionToTransactionPredicate,
   isNodeType,
   isRuleCriteria,
   type LintContext,
@@ -25,9 +27,6 @@ import {
   thymianToCommonHttpResponse,
   type ValidationFn,
 } from '@thymian/core';
-
-import { httpFilterExpressionToFilter } from './visitors/http-filter-expression-to-filter.js';
-import { httpFilterToGroupByFn } from './visitors/http-filter-to-static-by-fn.js';
 
 export class StaticApiContext implements LintContext {
   readonly format: ThymianFormat;
@@ -85,7 +84,7 @@ export class StaticApiContext implements LintContext {
     const [appliesTo, violatedWhen] = isRuleCriteria(appliesToOrCriteria)
       ? [appliesToOrCriteria.appliesTo, appliesToOrCriteria.violatedWhen]
       : [appliesToOrCriteria, violatedWhenArg ?? appliesToOrCriteria];
-    const isApplicable = httpFilterExpressionToFilter(appliesTo);
+    const isApplicable = httpFilterExpressionToTransactionPredicate(appliesTo);
 
     const rawEntries: RuleFnResult[] = this.format
       .getThymianHttpTransactions()
@@ -109,7 +108,8 @@ export class StaticApiContext implements LintContext {
             location,
           );
         } else {
-          const isViolated = httpFilterExpressionToFilter(violatedWhen);
+          const isViolated =
+            httpFilterExpressionToTransactionPredicate(violatedWhen);
           return isViolated(transaction, this.format)
             ? [
                 {
@@ -152,8 +152,8 @@ export class StaticApiContext implements LintContext {
         ]
       : // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
         [appliesToOrCriteria, groupByArg!, violatedWhenArg!];
-    const isApplicable = httpFilterExpressionToFilter(appliesTo);
-    const groupByFn = httpFilterToGroupByFn(groupBy);
+    const isApplicable = httpFilterExpressionToTransactionPredicate(appliesTo);
+    const groupByFn = httpFilterExpressionToGroupByFn(groupBy);
 
     const groups = this.format
       .getThymianHttpTransactions()

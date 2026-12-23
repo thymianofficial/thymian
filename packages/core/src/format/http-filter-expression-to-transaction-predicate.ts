@@ -1,22 +1,26 @@
+import type { HttpFilterExpression } from '../http-filter.js';
 import {
   createFilterVisitor,
+  visitHttpFilter,
+} from '../http-filter-visitor.js';
+import { isStatusCodeInRange } from '../http-status-codes/http-status-code-ranges.js';
+import {
   createRegExpFromOriginWildcard,
   equalsIgnoreCase,
-  type HttpFilterExpression,
+  thymianRequestToOrigin,
+} from '../utils.js';
+import {
   isExplicitlyDocumented,
-  isStatusCodeInRange,
   type ThymianFormat,
   type ThymianHttpTransaction,
-  thymianRequestToOrigin,
-  visitHttpFilter,
-} from '@thymian/core';
+} from './index.js';
 
-export type StaticFilter = (
+export type TransactionPredicate = (
   thymianTransaction: ThymianHttpTransaction,
   format: ThymianFormat,
 ) => boolean;
 
-const visitor = createFilterVisitor<StaticFilter>({
+const visitor = createFilterVisitor<TransactionPredicate>({
   visitMethod({ method }) {
     if (typeof method === 'undefined') {
       return () => false;
@@ -54,7 +58,7 @@ const visitor = createFilterVisitor<StaticFilter>({
       transaction.thymianReq.path === path;
   },
   visitHasResponse({ filter }) {
-    const nestedFilter = httpFilterExpressionToFilter(filter);
+    const nestedFilter = httpFilterExpressionToTransactionPredicate(filter);
     return (transaction: ThymianHttpTransaction, format: ThymianFormat) =>
       format
         .getHttpResponsesOf(transaction.thymianReqId)
@@ -149,8 +153,8 @@ const visitor = createFilterVisitor<StaticFilter>({
   },
 });
 
-export function httpFilterExpressionToFilter(
+export function httpFilterExpressionToTransactionPredicate(
   expression: HttpFilterExpression,
-): StaticFilter {
+): TransactionPredicate {
   return visitHttpFilter(expression, visitor);
 }
