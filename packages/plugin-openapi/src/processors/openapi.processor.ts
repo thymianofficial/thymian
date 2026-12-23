@@ -92,6 +92,24 @@ export class OpenapiProcessor {
     };
   }
 
+  /**
+   * The server of one level of the document: its own servers, with the level above as the
+   * fallback for what they leave open. Without servers of its own, it inherits that level's.
+   */
+  private serverInfoOf(
+    servers: OpenApiV31.ServerObject[] | undefined,
+    above: ServerInfo,
+  ): ServerInfo {
+    return servers?.length
+      ? extractServerInfo(
+          servers,
+          above,
+          this.serverLogger,
+          this.serverInfoContext(),
+        )
+      : above;
+  }
+
   private processLinkObject(linkObjectToProcess: LinkObjectToProcess): void {
     if (!linkObjectToProcess.linkObj.operationId) {
       return;
@@ -128,7 +146,7 @@ export class OpenapiProcessor {
     params: Parameters,
     method: string,
     path: string,
-    serverInfo: ServerInfo,
+    operationServerInfo: ServerInfo,
   ): void {
     if (operationObject.deprecated) {
       this.logger.debug(
@@ -142,16 +160,6 @@ export class OpenapiProcessor {
       params,
       processParameterObjects(operationObject.parameters, document),
     );
-
-    // Without servers of its own, an operation inherits the document's.
-    const operationServerInfo = operationObject.servers?.length
-      ? extractServerInfo(
-          operationObject.servers,
-          serverInfo,
-          this.serverLogger,
-          this.serverInfoContext(),
-        )
-      : serverInfo;
 
     const requests = processRequestBodyObjet(
       operationObject.requestBody
@@ -293,6 +301,12 @@ export class OpenapiProcessor {
         document,
       );
 
+      // Extracted even if no operation inherits it, so a broken one is always reported.
+      const pathItemServerInfo = this.serverInfoOf(
+        resolvedPathItem.servers,
+        serverInfo,
+      );
+
       for (const [method, op] of Object.entries(resolvedPathItem)) {
         if (!supportedMethods.includes(method)) {
           continue;
@@ -307,6 +321,12 @@ export class OpenapiProcessor {
 
         const allParameters = mergeParameters(parameters, operationParameters);
 
+        // The filter sees the server the operation's transactions get.
+        const operationServerInfo = this.serverInfoOf(
+          operation.servers,
+          pathItemServerInfo,
+        );
+
         if (
           filterFn({
             document,
@@ -314,7 +334,7 @@ export class OpenapiProcessor {
             params: allParameters,
             path,
             operationObject: operation,
-            serverInfo,
+            serverInfo: operationServerInfo,
           })
         ) {
           this.processOperationObject(
@@ -323,7 +343,7 @@ export class OpenapiProcessor {
             allParameters,
             method,
             path,
-            serverInfo,
+            operationServerInfo,
           );
         }
       }
