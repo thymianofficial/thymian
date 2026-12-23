@@ -131,6 +131,37 @@ describe('http-filter-expression-to-transaction-filter', () => {
     });
   });
 
+  describe('a header value asked of the specification', () => {
+    it.each([
+      ['requestHeader', requestHeader('if-match', '"abc"')],
+      ['responseHeader', responseHeader('content-encoding', 'x-gzip')],
+      [
+        'a negated responseHeader',
+        not(responseHeader('content-encoding', 'x-gzip')),
+      ],
+    ])('throws for %s with a value', (_, expression) => {
+      expect(() => httpFilterExpressionToTransactionFilter(expression)).toThrow(
+        /compares a header value, which only live traffic carries/,
+      );
+    });
+
+    it('names the expression in the error', () => {
+      expect(() =>
+        httpFilterExpressionToTransactionFilter(
+          responseHeader('content-encoding', 'x-gzip'),
+        ),
+      ).toThrow(`responseHeader("content-encoding", "x-gzip")`);
+    });
+
+    it('does not throw for a header name alone', () => {
+      expect(() =>
+        httpFilterExpressionToTransactionFilter(
+          and(requestHeader('if-match'), responseHeader('etag')),
+        ),
+      ).not.toThrow();
+    });
+  });
+
   describe('visitRequestHeader', () => {
     it('should match when request has header', () => {
       const format = createFormatWithTransactions([

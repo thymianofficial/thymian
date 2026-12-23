@@ -284,33 +284,31 @@ export function visitHttpFilter<TResult>(
 export function createFilterVisitor<T extends (...args: any[]) => boolean>(
   visitor: HttpFilterVisitor<T>,
 ): HttpFilterVisitor<T> {
+  // Operands compile once, when the expression does, not on every
+  // evaluation: a visitor that rejects an expression then fails whatever the
+  // data, instead of only when evaluation happens to reach that operand.
+  const compile = (filter: HttpFilterExpression): T =>
+    visitHttpFilter<T>(filter, extendedVisitor);
+
   const extendedVisitor: HttpFilterVisitor<T> = {
     visitAnd(expr) {
+      const filters = expr.filters.map(compile);
       return ((...args: unknown[]) =>
-        expr.filters.every((filter) =>
-          visitHttpFilter<T>(filter, extendedVisitor)(...args),
-        )) as T;
+        filters.every((filter) => filter(...args))) as T;
     },
     visitOr(expr) {
+      const filters = expr.filters.map(compile);
       return ((...args: unknown[]) =>
-        expr.filters.some((filter) =>
-          visitHttpFilter<T>(filter, extendedVisitor)(...args),
-        )) as T;
+        filters.some((filter) => filter(...args))) as T;
     },
     visitNot(expr) {
-      return ((...args: unknown[]) =>
-        !visitHttpFilter<T>(expr.filter, extendedVisitor)(...args)) as T;
+      const filter = compile(expr.filter);
+      return ((...args: unknown[]) => !filter(...args)) as T;
     },
     visitXor(expr) {
-      return ((...args: unknown[]) => {
-        const [first, second] = expr.filters;
-        const firstResult = visitHttpFilter<T>(first, extendedVisitor)(...args);
-        const secondResult = visitHttpFilter<T>(
-          second,
-          extendedVisitor,
-        )(...args);
-        return firstResult !== secondResult;
-      }) as T;
+      const first = compile(expr.filters[0]);
+      const second = compile(expr.filters[1]);
+      return ((...args: unknown[]) => first(...args) !== second(...args)) as T;
     },
     visitConstant(expr) {
       return ((...args: unknown[]) => Boolean(expr.value)) as T;

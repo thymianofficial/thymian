@@ -873,6 +873,59 @@ describe('HttpTestApiContext', () => {
   describe.each([
     'validateCommonHttpTransactions',
     'validateHttpTransactions',
+  ] as const)('%s with a header value', (validate) => {
+    function context(): HttpTestApiContext {
+      return new HttpTestApiContext(
+        'test-rule',
+        createMockHttpTestContext({
+          format: createThymianFormatWithTransaction(
+            createHttpRequest({ method: 'GET', path: '/users' }),
+            createHttpResponse({ statusCode: 200 }),
+          ),
+        }),
+      );
+    }
+
+    it('throws when appliesTo compares one, since appliesTo is also asked of the specification', async () => {
+      await expect(
+        context()[validate]({
+          appliesTo: and(
+            requestHeader('expect'),
+            not(requestHeader('expect', '100-continue')),
+          ),
+          violatedWhen: not(statusCode(417)),
+        }),
+      ).rejects.toThrow(
+        /compares a header value, which only live traffic carries/,
+      );
+    });
+  });
+
+  it('validateGroupedCommonHttpTransactions throws when appliesTo compares a header value', async () => {
+    const context = new HttpTestApiContext(
+      'test-rule',
+      createMockHttpTestContext({
+        format: createThymianFormatWithTransaction(
+          createHttpRequest({ method: 'GET', path: '/users' }),
+          createHttpResponse({ statusCode: 200 }),
+        ),
+      }),
+    );
+
+    await expect(
+      context.validateGroupedCommonHttpTransactions(
+        responseHeader('content-encoding', 'x-gzip'),
+        method(),
+        () => false,
+      ),
+    ).rejects.toThrow(
+      /compares a header value, which only live traffic carries/,
+    );
+  });
+
+  describe.each([
+    'validateCommonHttpTransactions',
+    'validateHttpTransactions',
   ] as const)(
     '%s evaluates an expression against the live pair like the specification side and SQL do',
     (validate) => {

@@ -4,6 +4,8 @@ import {
   method,
   not,
   path,
+  requestHeader,
+  responseHeader,
   responseMediaType,
   responseWith,
   statusCode,
@@ -239,6 +241,78 @@ describe('StaticApiContext', () => {
           }),
         ]),
       );
+    });
+  });
+
+  describe('a header value', () => {
+    const format = () =>
+      createThymianFormatWithTransaction(
+        createHttpRequest({ method: 'get', path: '/users' }),
+        createHttpResponse({ statusCode: 200, headers: {} }),
+      );
+    const valueError =
+      /compares a header value, which only live traffic carries/;
+
+    it('throws when appliesTo compares one', () => {
+      const context = new StaticApiContext(format(), new NoopLogger());
+
+      expect(() =>
+        context.validateCommonHttpTransactions({
+          appliesTo: and(
+            requestHeader('expect'),
+            not(requestHeader('expect', '100-continue')),
+          ),
+          violatedWhen: not(statusCode(417)),
+        }),
+      ).toThrow(valueError);
+    });
+
+    it('throws when violatedWhen compares one', () => {
+      const context = new StaticApiContext(format(), new NoopLogger());
+
+      expect(() =>
+        context.validateCommonHttpTransactions({
+          appliesTo: statusCode(200),
+          violatedWhen: responseHeader('content-encoding', 'x-gzip'),
+        }),
+      ).toThrow(valueError);
+    });
+
+    it('names the fix in the error', () => {
+      const context = new StaticApiContext(format(), new NoopLogger());
+
+      expect(() =>
+        context.validateCommonHttpTransactions(
+          responseHeader('content-encoding', 'x-gzip'),
+        ),
+      ).toThrow(
+        /compare the value in violatedWhen of a rule for analyze or test/,
+      );
+    });
+
+    it('still matches a header by name alone', () => {
+      const context = new StaticApiContext(
+        createThymianFormatWithTransaction(
+          createHttpRequest({ method: 'get', path: '/users' }),
+          createHttpResponse({
+            statusCode: 200,
+            headers: {
+              'Content-Encoding': {
+                required: false,
+                schema: { type: 'string' },
+                style: { style: 'simple', explode: false },
+              },
+            },
+          }),
+        ),
+        new NoopLogger(),
+      );
+
+      expect(
+        context.validateCommonHttpTransactions(
+          responseHeader('content-encoding'),
+        ),
+      ).toHaveLength(1);
     });
   });
 

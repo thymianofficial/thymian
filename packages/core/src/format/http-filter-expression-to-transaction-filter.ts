@@ -1,3 +1,4 @@
+import { assertNoHeaderValueAskedOfSpecification } from '../header-value-asked-of-specification.js';
 import type { HttpFilterExpression } from '../http-filter.js';
 import {
   createFilterVisitor,
@@ -25,7 +26,9 @@ const visitor = createFilterVisitor<TransactionFilterFn>({
     return (transaction: ThymianHttpTransaction) =>
       equalsIgnoreCase(transaction.thymianReq.method, method);
   },
-  visitRequestHeader({ header }) {
+  visitRequestHeader(expression) {
+    assertNoHeaderValueAskedOfSpecification(expression);
+    const { header } = expression;
     if (typeof header === 'undefined') {
       return () => false;
     }
@@ -103,7 +106,9 @@ const visitor = createFilterVisitor<TransactionFilterFn>({
     return (transaction: ThymianHttpTransaction) =>
       !!transaction.thymianRes.schema === hasBody;
   },
-  visitResponseHeader({ header }) {
+  visitResponseHeader(expression) {
+    assertNoHeaderValueAskedOfSpecification(expression);
+    const { header } = expression;
     if (typeof header === 'undefined') {
       return () => false;
     }

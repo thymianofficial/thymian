@@ -1,3 +1,4 @@
+import { assertNoHeaderValueAskedOfSpecification } from '../../../header-value-asked-of-specification.js';
 import {
   isExplicitlyDocumented,
   isStatusCodeInRange,
@@ -36,74 +37,29 @@ export function httpFilterToTransactionFilter(
     case 'response':
       return responseScopeHttpFilterToTransactionFilter(filterExpression);
     case 'logic': {
-      if (filterExpression.type === 'and') {
-        return (
-          req: ThymianHttpRequest,
-          reqId: string,
-          res: ThymianHttpResponse,
-          resId: string,
-          responses: [string, ThymianHttpResponse][],
-        ) =>
-          filterExpression.filters.every((expr) =>
-            httpFilterToTransactionFilter(expr, format)(
-              req,
-              reqId,
-              res,
-              resId,
-              responses,
-            ),
-          );
-      } else if (filterExpression.type === 'or') {
-        return (
-          req: ThymianHttpRequest,
-          reqId: string,
-          res: ThymianHttpResponse,
-          resId: string,
-          responses: [string, ThymianHttpResponse][],
-        ) =>
-          filterExpression.filters.some((expr) =>
-            httpFilterToTransactionFilter(expr, format)(
-              req,
-              reqId,
-              res,
-              resId,
-              responses,
-            ),
-          );
+      // Operands compile once, here, not on every evaluation: an expression
+      // a compiler rejects then fails whatever the data.
+      if (filterExpression.type === 'and' || filterExpression.type === 'or') {
+        const filters = filterExpression.filters.map((expr) =>
+          httpFilterToTransactionFilter(expr, format),
+        );
+        return filterExpression.type === 'and'
+          ? (...args) => filters.every((filter) => filter(...args))
+          : (...args) => filters.some((filter) => filter(...args));
       } else if (filterExpression.type === 'xor') {
-        return (
-          req: ThymianHttpRequest,
-          reqId: string,
-          res: ThymianHttpResponse,
-          resId: string,
-          responses: [string, ThymianHttpResponse][],
-        ) =>
-          filterExpression.filters
-            .map((expr) =>
-              httpFilterToTransactionFilter(expr, format)(
-                req,
-                reqId,
-                res,
-                resId,
-                responses,
-              ),
-            )
+        const filters = filterExpression.filters.map((expr) =>
+          httpFilterToTransactionFilter(expr, format),
+        );
+        return (...args) =>
+          filters
+            .map((filter) => filter(...args))
             .reduce((acc, curr) => acc !== curr);
       } else if (filterExpression.type === 'not') {
-        return (
-          req: ThymianHttpRequest,
-          reqId: string,
-          res: ThymianHttpResponse,
-          resId: string,
-          responses: [string, ThymianHttpResponse][],
-        ) =>
-          !httpFilterToTransactionFilter(filterExpression.filter, format)(
-            req,
-            reqId,
-            res,
-            resId,
-            responses,
-          );
+        const filter = httpFilterToTransactionFilter(
+          filterExpression.filter,
+          format,
+        );
+        return (...args) => !filter(...args);
       } else {
         return () => Boolean(filterExpression.value);
       }
@@ -137,6 +93,7 @@ export function responseScopeHttpFilterToTransactionFilter(
         res: ThymianHttpResponse,
       ) => !!res.schema;
     case 'responseHeader': {
+      assertNoHeaderValueAskedOfSpecification(expression);
       if (typeof expression.header === 'undefined') {
         return () => false;
       }
@@ -194,6 +151,7 @@ export function requestScopedHttpFilterToTransactionFilter(
         equalsIgnoreCase(req.method, filterExpression.method!);
     }
     case 'requestHeader': {
+      assertNoHeaderValueAskedOfSpecification(filterExpression);
       if (typeof filterExpression.header === 'undefined') {
         return () => false;
       }
