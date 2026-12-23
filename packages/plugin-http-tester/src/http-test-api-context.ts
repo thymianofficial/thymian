@@ -5,6 +5,8 @@ import {
   createRegExpFromOriginWildcard,
   type GroupedCommonHttpRuleCriteria,
   type HttpFilterExpression,
+  httpFilterExpressionToGroupByFn,
+  httpFilterExpressionToStaticFilter,
   type HttpRequest,
   httpRequestToCommonHttpRequest,
   type HttpResponse,
@@ -42,8 +44,6 @@ import {
 } from '@thymian/core';
 import { filter, groupBy } from 'rxjs';
 
-import { httpFilterExpressionToFilter } from './visitors/http-filter-expression-to-filter.js';
-import { httpFilterToGroupByFn } from './visitors/http-filter-to-static-by-fn.js';
 import { httpFilterToTransactionValidationFn } from './visitors/http-filter-to-transaction-validation-fn.js';
 
 function hasSource(
@@ -332,7 +332,7 @@ export class HttpTestApiContext<
       this.calledAppliesTo.length === 0
         ? transactions.length > 0 && !keptAny
         : this.calledAppliesTo.some((appliesTo) => {
-            const isApplicable = httpFilterExpressionToFilter(appliesTo);
+            const isApplicable = httpFilterExpressionToStaticFilter(appliesTo);
             return transactions.some((transaction) =>
               isApplicable(transaction, this.unfilteredFormat),
             );
@@ -376,8 +376,8 @@ export class HttpTestApiContext<
           ]
         : // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
           [appliesToOrCriteria, groupByArg!, violatedWhenArg!, undefined];
-    const isApplicable = httpFilterExpressionToFilter(appliesTo);
-    const groupByFn = httpFilterToGroupByFn(groupByExpression);
+    const isApplicable = httpFilterExpressionToStaticFilter(appliesTo);
+    const groupByFn = httpFilterExpressionToGroupByFn(groupByExpression);
 
     const test = httpTest(this.name, (test) =>
       test.pipe(

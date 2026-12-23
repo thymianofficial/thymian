@@ -5,6 +5,7 @@ import {
   getContentType,
   getHeader,
   type HttpFilterExpression,
+  httpFilterExpressionToStaticFilter,
   type HttpFilterVisitor,
   type HttpRequest,
   type HttpResponse,
@@ -13,8 +14,6 @@ import {
   type ThymianHttpTransaction,
   visitHttpFilter,
 } from '@thymian/core';
-
-import { httpFilterExpressionToFilter } from './http-filter-expression-to-filter.js';
 
 type TransactionFilterFn = (
   req: HttpRequest,
@@ -87,7 +86,7 @@ function createTransactionValidationVisitor(
     visitHasResponse(expr) {
       // Whether the operation declares such a response; one live pair cannot
       // answer that for its siblings.
-      const declaresResponse = httpFilterExpressionToFilter(expr);
+      const declaresResponse = httpFilterExpressionToStaticFilter(expr);
       return (_req, _res, source) => declaresResponse(source, format);
     },
     visitIsAuthorized({ isAuthorized }) {
