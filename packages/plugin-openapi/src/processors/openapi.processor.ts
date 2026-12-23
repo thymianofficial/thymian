@@ -93,21 +93,22 @@ export class OpenapiProcessor {
   }
 
   /**
-   * The server of one level of the document: its own servers, with the level above as the
-   * fallback for what they leave open. Without servers of its own, it inherits that level's.
+   * The server of one level of the document: its own servers, with the server inherited
+   * from the level above as the fallback for what they leave open, or that inherited
+   * server as it is when the level declares none.
    */
   private serverInfoOf(
     servers: OpenApiV31.ServerObject[] | undefined,
-    above: ServerInfo,
+    inherited: ServerInfo,
   ): ServerInfo {
     return servers?.length
       ? extractServerInfo(
           servers,
-          above,
+          inherited,
           this.serverLogger,
           this.serverInfoContext(),
         )
-      : above;
+      : inherited;
   }
 
   private processLinkObject(linkObjectToProcess: LinkObjectToProcess): void {

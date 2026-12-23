@@ -543,6 +543,37 @@ describe('OpenapiProcessor: path item servers', () => {
     ]);
   });
 
+  it("takes what an operation's server URL leaves open from its path item's server", () => {
+    const { origins, warnings } = process(
+      documentWith([{ url: 'http://api.example.com/v1' }], {
+        '/pets': {
+          servers: [{ url: 'https://pets.example.com/v2' }],
+          get: {
+            servers: [
+              {
+                url: 'https://{region}.example.com/v3',
+                variables: { region: withoutDefault },
+              },
+            ],
+            responses,
+          },
+        },
+      }),
+    );
+
+    expect(origins).toStrictEqual([
+      {
+        protocol: 'https',
+        host: 'pets.example.com',
+        port: 443,
+        path: '/v3/pets',
+      },
+    ]);
+    expect(warnings).toStrictEqual([
+      "Server URL 'https://{region}.example.com/v3' in 'Pets': variable 'region' has no default or enum. Assuming host pets.example.com. Set a default for the variable, or pass serverInfo for this input.",
+    ]);
+  });
+
   describe('a broken path item server is reported even when no transaction uses it', () => {
     const brokenPathItem = (operationServers?: OpenApiV31.ServerObject[]) =>
       documentWith([{ url: 'https://api.example.com/v1' }], {
@@ -589,6 +620,32 @@ describe('OpenapiProcessor: path item servers', () => {
     ]);
   });
 
+  it('reports a broken server URL shared by the document and a path item once', () => {
+    const shared = [
+      {
+        url: 'https://api.example.com:{port}/v1',
+        variables: { port: withoutDefault },
+      },
+    ];
+    const { origins, warnings } = process(
+      documentWith(shared, {
+        '/pets': { servers: shared, get: { responses } },
+      }),
+    );
+
+    expect(origins).toStrictEqual([
+      {
+        protocol: 'https',
+        host: 'api.example.com',
+        port: 443,
+        path: '/v1/pets',
+      },
+    ]);
+    expect(warnings).toStrictEqual([
+      "Server URL 'https://api.example.com:{port}/v1' in 'Pets': variable 'port' has no default or enum. Assuming port 443. Set a default for the variable, or pass serverInfo for this input.",
+    ]);
+  });
+
   it('logs a broken path item server at debug when serverInfo was passed', () => {
     const { warnings, debugs } = process(
       documentWith([{ url: 'https://api.example.com/v1' }], {
@@ -625,6 +682,22 @@ describe('OpenapiProcessor: path item servers', () => {
         port: 443,
         path: '/v2/pets',
       },
+    ]);
+  });
+
+  it('ignores servers written next to a path item $ref, like every field there', () => {
+    const document: OpenApiV31.Document = {
+      ...documentWith([{ url: 'http://api.example.com/v1' }], {
+        '/pets': {
+          $ref: '#/components/pathItems/Pets',
+          servers: [{ url: 'https://beside.example.com' }],
+        } as OpenApiV31.PathItemObject,
+      }),
+      components: { pathItems: { Pets: { get: { responses } } } },
+    };
+
+    expect(process(document).origins).toStrictEqual([
+      { protocol: 'http', host: 'api.example.com', port: 80, path: '/v1/pets' },
     ]);
   });
 
@@ -670,6 +743,40 @@ describe('OpenapiProcessor: path item servers', () => {
           port: 80,
           path: '/v1/owners',
         },
+      ]);
+    });
+
+    it('does not select by protocol an operation that ends up on http under an https document', () => {
+      const reverse = documentWith([{ url: 'https://api.example.com/v1' }], {
+        '/pets': {
+          servers: [{ url: 'http://pets.example.com/v2' }],
+          get: { responses },
+        },
+        '/owners': {
+          get: {
+            servers: [{ url: 'http://owners.example.com/v3' }],
+            responses,
+          },
+        },
+      });
+
+      expect(
+        process(reverse, undefined, protocol('https')).origins,
+      ).toStrictEqual([]);
+    });
+
+    it('reports a broken operation server even when the filter excludes the operation', () => {
+      const { origins, warnings } = process(
+        documentWith([{ url: 'https://api.example.com/v1' }], {
+          '/pets': { get: { servers: [{ url: '/v2' }], responses } },
+        }),
+        undefined,
+        path('/elsewhere'),
+      );
+
+      expect(origins).toStrictEqual([]);
+      expect(warnings).toStrictEqual([
+        "Server URL '/v2' in 'Pets': it is relative. Assuming origin https://api.example.com:443. Make the URL absolute, or pass serverInfo for this input.",
       ]);
     });
 
