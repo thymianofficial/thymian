@@ -10,7 +10,12 @@ import type { OpenAPIV3_1 as OpenApiV31 } from 'openapi-types';
 import { httpFilterExpressionToOperationFilter } from '../http-filter-expression-to-operation-filter.js';
 import type { LocMapper } from '../loc-mapper/loc-mapper.js';
 import { joinUrlPath } from '../url-path.js';
-import { extractServerInfo, type ServerInfo } from './extract-server-info.js';
+import {
+  defaultServerInfo,
+  extractServerInfo,
+  type ServerInfo,
+  type ServerInfoContext,
+} from './extract-server-info.js';
 import { processLinkObjectParameters } from './link-object.processor.js';
 import { resolveOpenApiReference } from './openapi-reference-resolver.js';
 import { processParameterObjects } from './parameter-object.processor.js';
@@ -38,6 +43,26 @@ export const supportedMethods = [
   'trace',
 ];
 
+/** A logger that lets each identical `warn` or `debug` message through only once. */
+function onceLogger(logger: Logger): Logger {
+  const seen = new Set<string>();
+  const once =
+    (level: 'warn' | 'debug') =>
+    (formatter: unknown, ...args: unknown[]) => {
+      const key = `${level}:${String(formatter)}`;
+
+      if (!seen.has(key)) {
+        seen.add(key);
+        logger[level](formatter, ...args);
+      }
+    };
+
+  return Object.assign(Object.create(logger) as Logger, {
+    warn: once('warn'),
+    debug: once('debug'),
+  });
+}
+
 /*
 https://swagger.io/specification/v3/
  */
@@ -50,12 +75,22 @@ export class OpenapiProcessor {
 
   private sourceName!: string;
 
+  // Server messages repeat for every operation sharing a server: once per document is enough.
+  private serverLogger!: Logger;
+
   constructor(
     private readonly logger: Logger,
-    private readonly options: OpenapiV30ParserOptions,
+    private readonly options: OpenapiV30ParserOptions | undefined,
     private readonly locMapper: LocMapper,
     private readonly format = new ThymianFormat(),
   ) {}
+
+  private serverInfoContext(): ServerInfoContext {
+    return {
+      sourceName: this.sourceName,
+      fallbackFromUser: this.options !== undefined,
+    };
+  }
 
   private processLinkObject(linkObjectToProcess: LinkObjectToProcess): void {
     if (!linkObjectToProcess.linkObj.operationId) {
@@ -108,10 +143,15 @@ export class OpenapiProcessor {
       processParameterObjects(operationObject.parameters, document),
     );
 
-    const operationServerInfo = extractServerInfo(
-      operationObject.servers,
-      serverInfo,
-    );
+    // Without servers of its own, an operation inherits the document's.
+    const operationServerInfo = operationObject.servers?.length
+      ? extractServerInfo(
+          operationObject.servers,
+          serverInfo,
+          this.serverLogger,
+          this.serverInfoContext(),
+        )
+      : serverInfo;
 
     const requests = processRequestBodyObjet(
       operationObject.requestBody
@@ -202,6 +242,7 @@ export class OpenapiProcessor {
     sourceName: string = document.info.title,
   ): ThymianFormat {
     this.sourceName = sourceName;
+    this.serverLogger = onceLogger(this.logger);
     const filterFn = httpFilterExpressionToOperationFilter(filter);
 
     const securitySchemes = processSecuritySchemes(
@@ -228,7 +269,12 @@ export class OpenapiProcessor {
       }
     });
 
-    const serverInfo = extractServerInfo(document.servers, this.options);
+    const serverInfo = extractServerInfo(
+      document.servers,
+      this.options ?? defaultServerInfo,
+      this.serverLogger,
+      this.serverInfoContext(),
+    );
 
     for (const [path, pathItem] of Object.entries(document.paths ?? {})) {
       if (typeof pathItem === 'undefined') {
